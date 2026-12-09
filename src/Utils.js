@@ -1,0 +1,332 @@
+/**
+ * Shared utility functions for WorkbookLib.
+ *
+ * Kept pure (no Sheets/Drive calls except `formatTimestamp_`) so helpers can be
+ * shared cleanly across all managers and unit-tested locally via `npm test`.
+ */
+
+/**
+ * Converts column letters (e.g. "A", "F", "AA") to 1-based column indices.
+ *
+ * @param {string} letter
+ * @returns {number}
+ */
+function letterToColumn(letter) {
+  const normalized = String(letter || '').trim().toUpperCase();
+  if (!/^[A-Z]+$/.test(normalized)) return 0;
+  let column = 0;
+  for (let i = 0; i < normalized.length; i++) {
+    column += (normalized.charCodeAt(i) - 64) * Math.pow(26, normalized.length - i - 1);
+  }
+  return column;
+}
+
+/**
+ * Converts a 1-based column index to column letters (e.g. 1 -> "A", 27 -> "AA").
+ *
+ * @param {number} column
+ * @returns {string}
+ */
+function columnToLetter_(column) {
+  let col = Math.floor(Number(column) || 0);
+  if (col < 1) return '';
+  let letter = '';
+  while (col > 0) {
+    const temp = (col - 1) % 26;
+    letter = String.fromCharCode(temp + 65) + letter;
+    col = (col - temp - 1) / 26;
+  }
+  return letter;
+}
+
+/**
+ * Extracts a Google Drive file, spreadsheet, or folder ID from a full URL or bare ID.
+ * Returns an empty string for blank or spreadsheet error values (e.g. #N/A).
+ *
+ * @param {string} urlOrId
+ * @returns {string}
+ */
+function extractId_(urlOrId) {
+  const raw = String(urlOrId || '').trim();
+  if (!raw || raw.startsWith('#')) return '';
+
+  // Spreadsheets / Docs / Slides / Drive file URLs: .../d/<ID>/...
+  const dMatch = raw.match(/\/d\/([a-zA-Z0-9_-]{10,})/);
+  if (dMatch) return dMatch[1];
+
+  // Drive folder URLs: .../folders/<ID>
+  const folderMatch = raw.match(/\/folders\/([a-zA-Z0-9_-]{10,})/);
+  if (folderMatch) return folderMatch[1];
+
+  // Query parameter URLs: ?id=<ID> or &id=<ID>
+  const queryMatch = raw.match(/[?&]id=([a-zA-Z0-9_-]{10,})/);
+  if (queryMatch) return queryMatch[1];
+
+  // Bare Drive ID
+  if (/^[a-zA-Z0-9_-]{15,}$/.test(raw)) return raw;
+
+  return '';
+}
+
+/**
+ * Returns true if the input looks like a Google Drive folder URL or bare Drive ID
+ * (as opposed to a human-readable folder name like "Student Workbooks").
+ *
+ * @param {string} input
+ * @returns {boolean}
+ */
+function looksLikeDriveIdOrUrl_(input) {
+  const raw = String(input || '').trim();
+  if (!raw) return false;
+  if (/^https?:\/\//i.test(raw)) return Boolean(extractId_(raw));
+  // Bare Google Drive IDs are typically 25+ URL-safe chars with no spaces
+  return /^[a-zA-Z0-9_-]{25,}$/.test(raw);
+}
+
+/**
+ * Parses a cell reference that optionally includes a sheet name, e.g.:
+ *   "A1"             -> { sheetName: null, cell: "A1" }
+ *   "Overview!B2"    -> { sheetName: "Overview", cell: "B2" }
+ *   "'My Sheet'!C3"  -> { sheetName: "My Sheet", cell: "C3" }
+ *
+ * @param {string} ref
+ * @returns {{ sheetName: string|null, cell: string }}
+ */
+function parseSheetAndCell_(ref) {
+  const raw = String(ref || '').trim();
+  const bangIdx = raw.lastIndexOf('!');
+  if (bangIdx === -1) {
+    return { sheetName: null, cell: raw };
+  }
+  let sheetName = raw.slice(0, bangIdx).trim();
+  if (sheetName.startsWith("'") && sheetName.endsWith("'")) {
+    sheetName = sheetName.slice(1, -1).replace(/''/g, "'");
+  }
+  const cell = raw.slice(bangIdx + 1).trim();
+  return { sheetName: sheetName || null, cell: cell };
+}
+
+/**
+ * Replaces column placeholders like <A> or <AA> in a pattern string using
+ * an already-fetched row values array (avoids extra getRange() API calls).
+ *
+ * @param {string} pattern
+ * @param {Array<*>} rowValues
+ * @returns {string}
+ */
+function formatPatternFromRow_(pattern, rowValues) {
+  return String(pattern || '').replace(/<([A-Za-z]+)>/g, (match, colLetter) => {
+    const idx = letterToColumn(colLetter);
+    if (!idx || idx > rowValues.length) return '';
+    const val = rowValues[idx - 1];
+    return val === null || val === undefined ? '' : String(val).trim();
+  });
+}
+
+/**
+ * Escapes HTML special characters for safe rendering in sidebars and emails.
+ *
+ * @param {string} str
+ * @returns {string}
+ */
+function escapeHtml_(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+/**
+ * Basic email validation check.
+ *
+ * @param {string} email
+ * @returns {boolean}
+ */
+function isValidEmail_(email) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email || '').trim());
+}
+
+/**
+ * Formats an RFC 5322 recipient header ("Display Name" <email@domain>) so Gmail
+ * displays the student's name cleanly in the To field (even if the name has commas).
+ *
+ * @param {string} displayName
+ * @param {string} email
+ * @returns {string}
+ */
+function formatRecipientAddress_(displayName, email) {
+  const cleanEmail = String(email || '').trim();
+  const cleanName = String(displayName || '')
+    .replace(/[\r\n<>]/g, ' ')
+    .replace(/"/g, "'")
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!cleanName || cleanName === 'Student') {
+    return cleanEmail;
+  }
+  return `"${cleanName}" <${cleanEmail}>`;
+}
+
+/**
+ * Returns true if text looks like a pronoun annotation (e.g. "she/her", "they/them",
+ * "any pronouns") so pronouns are not mistaken for a preferred name.
+ *
+ * @param {string} text
+ * @returns {boolean}
+ */
+function isPronounText_(text) {
+  const t = String(text || '').trim().toLowerCase();
+  if (!t) return false;
+  if (/\bpronouns?\b/.test(t)) return true;
+  const pronounTokens = {
+    he: true, him: true, his: true,
+    she: true, her: true, hers: true,
+    they: true, them: true, their: true, theirs: true,
+    ze: true, zir: true, zirs: true, hir: true,
+    xe: true, xem: true, xyr: true,
+    ey: true, em: true, eir: true,
+    fae: true, faer: true,
+    any: true, all: true,
+  };
+  const parts = t.split(/[\s/,;]+/).filter(Boolean);
+  return parts.length >= 2 && parts.every(p => Boolean(pronounTokens[p]));
+}
+
+/**
+ * Splits a plain name ("First Last" or "Last, First") into first, last, and full display name.
+ *
+ * @param {string} nameStr
+ * @returns {{ first: string, last: string, full: string }}
+ */
+function splitNameParts_(nameStr) {
+  const s = String(nameStr || '').replace(/\s+/g, ' ').trim();
+  if (!s) return { first: '', last: '', full: '' };
+  if (s.includes(',')) {
+    const commaIdx = s.indexOf(',');
+    const last = s.slice(0, commaIdx).trim();
+    const given = s.slice(commaIdx + 1).trim();
+    const first = given ? given.split(/\s+/)[0] : last;
+    const full = given ? `${given} ${last}` : last;
+    return { first: first, last: last, full: full };
+  }
+  const words = s.split(/\s+/);
+  return {
+    first: words[0],
+    last: words.length > 1 ? words.slice(1).join(' ') : '',
+    full: s,
+  };
+}
+
+/**
+ * Parses a student's name cell, optionally extracting a preferred name written
+ * inside parentheses `(...)` or after a slash `/`, while ignoring pronoun tags
+ * like `(she/her)` or `(they/them)`.
+ *
+ * @param {string} rawName
+ * @param {boolean} [usePreferredName=true]
+ * @returns {{ raw: string, displayName: string, firstName: string, preferredUsed: boolean }}
+ */
+function parseStudentName_(rawName, usePreferredName) {
+  const raw = String(rawName || '').replace(/\s+/g, ' ').trim();
+  if (!raw) {
+    return { raw: '', displayName: 'Student', firstName: 'Student', preferredUsed: false };
+  }
+
+  // Strip pronoun parentheticals such as "(she/her)" or "(they/them)"
+  const cleaned = raw
+    .replace(/\(([^)]+)\)/g, (match, inner) => (isPronounText_(inner) ? '' : match))
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (usePreferredName === false) {
+    const plain = splitNameParts_(cleaned);
+    return {
+      raw: raw,
+      displayName: plain.full || 'Student',
+      firstName: plain.first || 'Student',
+      preferredUsed: false,
+    };
+  }
+
+  // 1. Preferred name inside parentheses: (...)
+  const parenMatch = cleaned.match(/^([^(]*)\(([^)]+)\)(.*)$/);
+  if (parenMatch) {
+    const before = parenMatch[1].trim();
+    const inside = parenMatch[2]
+      .replace(/^(?:prefers?|preferred|goes\s+by|nickname)\s*:?\s*/i, '')
+      .replace(/^["']+|["']+$/g, '')
+      .trim();
+    const after = parenMatch[3].trim();
+
+    if (inside) {
+      const insideWords = inside.split(/\s+/);
+      let displayName;
+      let firstName;
+
+      if (insideWords.length >= 2) {
+        const insideParts = splitNameParts_(inside);
+        displayName = insideParts.full;
+        firstName = insideParts.first;
+      } else {
+        firstName = inside;
+        if (after) {
+          displayName = `${inside} ${after}`;
+        } else {
+          const beforeParts = splitNameParts_(before);
+          displayName = beforeParts.last ? `${inside} ${beforeParts.last}` : inside;
+        }
+      }
+
+      return { raw: raw, displayName: displayName, firstName: firstName, preferredUsed: true };
+    }
+  }
+
+  // 2. Preferred name after a slash: /
+  const slashIdx = cleaned.indexOf('/');
+  if (slashIdx > 0 && slashIdx < cleaned.length - 1 && !isPronounText_(cleaned)) {
+    const left = cleaned.slice(0, slashIdx).trim();
+    const right = cleaned
+      .slice(slashIdx + 1)
+      .replace(/^(?:prefers?|preferred|goes\s+by|nickname)\s*:?\s*/i, '')
+      .replace(/^["']+|["']+$/g, '')
+      .trim();
+
+    if (left && right) {
+      const rightWords = right.split(/\s+/);
+      let displayName;
+      let firstName;
+
+      if (rightWords.length >= 2) {
+        const rightParts = splitNameParts_(right);
+        displayName = rightParts.full;
+        firstName = rightParts.first;
+      } else {
+        firstName = right;
+        const leftParts = splitNameParts_(left);
+        displayName = leftParts.last ? `${right} ${leftParts.last}` : right;
+      }
+
+      return { raw: raw, displayName: displayName, firstName: firstName, preferredUsed: true };
+    }
+  }
+
+  // 3. Standard name ("First Last" or "Last, First")
+  const parts = splitNameParts_(cleaned);
+  return {
+    raw: raw,
+    displayName: parts.full || 'Student',
+    firstName: parts.first || 'Student',
+    preferredUsed: false,
+  };
+}
+
+/**
+ * Formats a timestamp string using the script's configured timezone.
+ *
+ * @param {Date} [date]
+ * @returns {string}
+ */
+function formatTimestamp_(date) {
+  return Utilities.formatDate(date || new Date(), Session.getScriptTimeZone(), 'MM/dd/yyyy HH:mm');
+}

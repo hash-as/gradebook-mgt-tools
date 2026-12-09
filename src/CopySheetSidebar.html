@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <base target="_top">
+    <link rel="stylesheet" href="https://ssl.gstatic.com/docs/script/css/add-ons1.css">
+    <style>
+      body { padding: 12px; font-family: Roboto, sans-serif; font-size: 13px; color: #202124; }
+      .form-group { margin-bottom: 12px; }
+      label { font-weight: bold; margin-bottom: 4px; display: block; }
+      select, input[type="text"], input[type="number"] { width: 100%; box-sizing: border-box; padding: 6px; border: 1px solid #dadce0; border-radius: 4px; }
+      .row-flex { display: flex; gap: 8px; }
+      .row-flex div { flex: 1; }
+      .prot-info { font-size: 11px; color: #5f6368; margin-top: 4px; line-height: 1.3; }
+      #status { margin-top: 15px; font-weight: bold; word-break: break-word; }
+      .preview-box { background: #f8f9fa; border: 1px solid #dadce0; padding: 8px; font-size: 11px; max-height: 120px; overflow-y: auto; margin-top: 6px; border-radius: 4px; }
+      .checkbox-label { font-weight: normal; display: flex; align-items: center; gap: 6px; cursor: pointer; margin-top: 6px; }
+      .btn-row { display: flex; gap: 6px; margin-top: 6px; }
+      hr { border: 0; border-top: 1px solid #dadce0; margin: 12px 0; }
+    </style>
+  </head>
+  <body>
+    <h3>Copy Sheet to Student Workbooks</h3>
+
+    <!-- 1. Template Workbook ID & Open Button -->
+    <div class="form-group">
+      <label for="templateId">Template Workbook ID:</label>
+      <input type="text" id="templateId" placeholder="Enter Template Spreadsheet ID...">
+      <div class="btn-row">
+        <button class="action" onclick="fetchTemplateSheets()" style="flex: 2;">Load Template Sheets</button>
+        <button onclick="openTemplateWorkbook()" style="flex: 1;">Open ↗</button>
+      </div>
+    </div>
+
+    <!-- 2. Select Template Sheet (Includes Sheet ID#) -->
+    <div class="form-group">
+      <label for="templateSheetSelect">Select Sheet to Copy:</label>
+      <select id="templateSheetSelect" disabled>
+        <option value="">-- Load Template First --</option>
+      </select>
+      <div id="protectionDetails" class="prot-info"></div>
+
+      <!-- Unhide option -->
+      <label class="checkbox-label">
+        <input type="checkbox" id="makeVisible"> Make sheet visible in student workbooks
+      </label>
+
+      <!-- Allow copying to a new sheet if GID is missing -->
+      <label class="checkbox-label">
+        <input type="checkbox" id="allowNewSheet"> Allow copying to a new sheet if target ID is missing
+      </label>
+    </div>
+
+    <hr>
+
+    <!-- 3. Current Workbook Info Sheet & Column -->
+    <div class="form-group">
+      <label for="studentSheetSelect">Student Info / Roster Sheet:</label>
+      <select id="studentSheetSelect">
+        <option value="">Loading active sheets...</option>
+      </select>
+    </div>
+
+    <div class="form-group">
+      <label for="idColumn">Student Workbook ID Column Letter:</label>
+      <input type="text" id="idColumn" placeholder="e.g., J, B, C" style="text-transform: uppercase;">
+    </div>
+
+    <!-- Range of Rows to Copy To -->
+    <div class="form-group">
+      <label>Row Range to Process:</label>
+      <div class="row-flex">
+        <div>
+          <input type="number" id="startRow" placeholder="Start Row" value="2" min="1">
+        </div>
+        <div>
+          <input type="number" id="endRow" placeholder="End Row (Optional)">
+        </div>
+      </div>
+    </div>
+
+    <!-- Preview Affected Students -->
+    <div class="form-group">
+      <button onclick="previewStudents()" style="width: 100%;">Preview Target Students</button>
+      <div id="previewArea" class="preview-box" style="display:none;"></div>
+    </div>
+
+    <button class="create" id="copyBtn" onclick="runCopyProcess()" style="width: 100%; margin-top: 10px;" disabled>Copy Sheet to Students</button>
+
+    <div id="status"></div>
+
+    <script>
+      let templateSheetsData = [];
+
+      window.addEventListener('DOMContentLoaded', () => {
+        loadSavedSettings();
+
+        // Auto-save settings anytime you type or change a dropdown/checkbox
+        document.querySelectorAll('input, select').forEach(el => {
+          el.addEventListener('change', saveCurrentSettings);
+        });
+      });
+
+      function loadSavedSettings() {
+        const select = document.getElementById('studentSheetSelect');
+        select.innerHTML = '<option>Loading active sheets...</option>';
+
+        google.script.run
+          .withSuccessHandler(saved => {
+            if (!saved) return;
+
+            // 1. Populate the Sheets Dropdown
+            if (saved.sheets) {
+              select.innerHTML = '';
+              saved.sheets.forEach(name => {
+                const opt = document.createElement('option');
+                opt.value = name;
+                opt.text = name;
+                if (name === saved.activeSheet) opt.selected = true;
+                select.appendChild(opt);
+              });
+            }
+
+            // 2. Apply Saved Settings
+            if (saved.templateId) document.getElementById('templateId').value = saved.templateId;
+            if (saved.studentIdCol) document.getElementById('idColumn').value = saved.studentIdCol;
+            if (saved.startRow) document.getElementById('startRow').value = saved.startRow;
+            if (saved.endRow) document.getElementById('endRow').value = saved.endRow;
+            if (saved.studentSheetName) select.value = saved.studentSheetName;
+            if (saved.makeVisible !== undefined) document.getElementById('makeVisible').checked = saved.makeVisible;
+            if (saved.allowNewSheet !== undefined) document.getElementById('allowNewSheet').checked = saved.allowNewSheet;
+          })
+          .withFailureHandler(err => {
+            select.innerHTML = `<option>Error: ${err.message}</option>`;
+          })
+          .getSavedCopySheetSettings();
+      }
+
+      function saveCurrentSettings() {
+        const settings = {
+          templateId: document.getElementById('templateId').value.trim(),
+          studentSheetName: document.getElementById('studentSheetSelect').value,
+          studentIdCol: document.getElementById('idColumn').value,
+          startRow: document.getElementById('startRow').value,
+          endRow: document.getElementById('endRow').value,
+          makeVisible: document.getElementById('makeVisible').checked,
+          allowNewSheet: document.getElementById('allowNewSheet').checked
+        };
+        google.script.run.saveCopySheetSettings(settings);
+      }
+
+      function openTemplateWorkbook() {
+        const templateId = document.getElementById('templateId').value.trim();
+        if (!templateId) {
+          return alert('Please enter a Template Workbook ID first.');
+        }
+
+        let url = `https://docs.google.com/spreadsheets/d/${templateId}/edit`;
+
+        const sheetSelect = document.getElementById('templateSheetSelect');
+        if (sheetSelect && sheetSelect.value) {
+          url += `#gid=${sheetSelect.value}`;
+        }
+
+        window.open(url, '_blank');
+      }
+
+      function fetchTemplateSheets() {
+        const id = document.getElementById('templateId').value.trim();
+        if (!id) return alert('Please supply a Template Workbook ID.');
+
+        saveCurrentSettings();
+        document.getElementById('status').innerText = 'Fetching template sheets...';
+
+        google.script.run
+          .withSuccessHandler(sheets => {
+            templateSheetsData = sheets;
+            const select = document.getElementById('templateSheetSelect');
+            select.innerHTML = '';
+
+            sheets.forEach(s => {
+              const opt = document.createElement('option');
+              opt.value = s.id;
+              opt.text = `${s.name} [ID: ${s.id}] (${s.isHidden ? 'Hidden' : 'Visible'})`;
+              select.appendChild(opt);
+            });
+
+            select.disabled = false;
+            document.getElementById('copyBtn').disabled = false;
+            document.getElementById('status').innerText = '';
+            updateProtectionSummary();
+          })
+          .withFailureHandler(err => {
+            document.getElementById('status').innerText = 'Error: ' + err.message;
+          })
+          .getTemplateSheetDetails(id);
+      }
+
+      document.getElementById('templateSheetSelect').addEventListener('change', updateProtectionSummary);
+
+      function updateProtectionSummary() {
+        const selectedId = document.getElementById('templateSheetSelect').value;
+        const sheet = templateSheetsData.find(s => s.id == selectedId);
+        const infoDiv = document.getElementById('protectionDetails');
+        if (infoDiv) {
+          infoDiv.innerText = sheet ? `Protection: ${sheet.protectionInfo}` : '';
+        }
+      }
+
+      function previewStudents() {
+        const options = {
+          studentSheetName: document.getElementById('studentSheetSelect').value,
+          studentIdCol: document.getElementById('idColumn').value,
+          startRow: document.getElementById('startRow').value,
+          endRow: document.getElementById('endRow').value
+        };
+
+        if (!options.studentSheetName || !options.studentIdCol) {
+          return alert('Please select a Roster Sheet and ID Column Letter.');
+        }
+
+        const previewDiv = document.getElementById('previewArea');
+        previewDiv.style.display = 'block';
+        previewDiv.innerText = 'Loading student preview...';
+
+        google.script.run
+          .withSuccessHandler(res => {
+            if (!res || res.total === 0) {
+              previewDiv.innerText = 'No valid student IDs found in specified row range.';
+              return;
+            }
+            let html = `<strong>${res.total} Student(s) Selected:</strong><br>`;
+            res.students.forEach(s => {
+              html += `• Row ${s.row}: ${s.name}<br>`;
+            });
+            previewDiv.innerHTML = html;
+          })
+          .withFailureHandler(err => {
+            previewDiv.innerText = 'Error previewing: ' + err.message;
+          })
+          .previewStudentsToAffect(options);
+      }
+
+      function runCopyProcess() {
+        const options = {
+          templateId: document.getElementById('templateId').value.trim(),
+          sheetId: document.getElementById('templateSheetSelect').value,
+          studentSheetName: document.getElementById('studentSheetSelect').value,
+          studentIdCol: document.getElementById('idColumn').value,
+          startRow: document.getElementById('startRow').value,
+          endRow: document.getElementById('endRow').value,
+          makeVisible: document.getElementById('makeVisible').checked,
+          allowNewSheet: document.getElementById('allowNewSheet').checked
+        };
+
+        if (!options.templateId || !options.sheetId || !options.studentSheetName || !options.studentIdCol) {
+          return alert('Please complete all required fields.');
+        }
+
+        saveCurrentSettings();
+        document.getElementById('status').innerText = 'Copying sheet to students... Please wait.';
+
+        google.script.run
+          .withSuccessHandler(res => {
+            let msg = `Successfully copied sheet to ${res.success} student workbook(s).`;
+            if (res.errors && res.errors.length > 0) {
+              msg += `<br><br><strong>Errors (${res.errors.length}):</strong><br>` + res.errors.join('<br>');
+            }
+            document.getElementById('status').innerHTML = msg;
+          })
+          .withFailureHandler(err => {
+            document.getElementById('status').innerText = 'Error copying sheet: ' + err.message;
+          })
+          .copyTemplateSheetToStudents(options);
+      }
+    </script>
+  </body>
+</html>

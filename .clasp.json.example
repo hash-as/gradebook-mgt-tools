@@ -1,0 +1,4 @@
+{
+  "scriptId": "YOUR_STANDALONE_LIBRARY_SCRIPT_ID",
+  "rootDir": "src"
+}

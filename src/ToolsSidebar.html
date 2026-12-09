@@ -1,0 +1,1719 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <base target="_top">
+    <style>
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        font-family: Roboto, Arial, sans-serif;
+        font-size: 12.5px;
+        color: #202124;
+        background: #ffffff;
+      }
+
+      /* Top tab bar */
+      .tabs-bar {
+        position: sticky;
+        top: 0;
+        z-index: 10;
+        display: flex;
+        align-items: center;
+        background: #f8f9fa;
+        border-bottom: 1px solid #dadce0;
+        padding: 4px 6px 0 6px;
+        gap: 2px;
+      }
+      .tab-btn {
+        flex: 1;
+        border: none;
+        background: transparent;
+        padding: 8px 3px;
+        font-size: 11px;
+        font-weight: 600;
+        color: #5f6368;
+        border-bottom: 2px solid transparent;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .tab-btn:hover { color: #202124; background: #eef1f5; border-radius: 4px 4px 0 0; }
+      .tab-btn.active {
+        color: #1a73e8;
+        border-bottom-color: #1a73e8;
+      }
+      .refresh-btn {
+        border: none;
+        background: transparent;
+        color: #5f6368;
+        cursor: pointer;
+        font-size: 14px;
+        padding: 4px 6px;
+        border-radius: 4px;
+        margin-bottom: 2px;
+      }
+      .refresh-btn:hover { background: #e8eaed; color: #202124; }
+
+      /* Tab panels */
+      .panel { display: none; padding: 12px; }
+      .panel.active { display: block; }
+
+      h3 {
+        font-size: 13px;
+        margin: 14px 0 8px 0;
+        padding-bottom: 4px;
+        border-bottom: 1px solid #e0e0e0;
+        color: #202124;
+      }
+      h3:first-child { margin-top: 2px; }
+
+      .form-group { margin-bottom: 10px; }
+      .form-inline {
+        margin-bottom: 8px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .form-inline label { flex-basis: 46%; margin-bottom: 0; }
+      .form-inline input, .form-inline select { width: 52%; }
+
+      label {
+        display: block;
+        font-weight: 600;
+        font-size: 12px;
+        margin-bottom: 4px;
+      }
+      .sub-label {
+        display: block;
+        font-weight: 400;
+        font-size: 11px;
+        color: #5f6368;
+        margin-bottom: 3px;
+      }
+
+      input[type="text"], input[type="number"], input[type="email"], select, textarea {
+        width: 100%;
+        padding: 6px 7px;
+        border: 1px solid #dadce0;
+        border-radius: 4px;
+        font-size: 12px;
+        font-family: inherit;
+        background: #fff;
+      }
+      textarea { resize: vertical; line-height: 1.4; }
+      input:focus, select:focus, textarea:focus { outline: none; border-color: #1a73e8; }
+
+      .row-flex { display: flex; gap: 8px; }
+      .row-flex > div { flex: 1; }
+
+      .btn-row { display: flex; gap: 6px; margin-top: 8px; }
+      .btn {
+        flex: 1;
+        padding: 8px 6px;
+        border: 1px solid #dadce0;
+        border-radius: 4px;
+        background: #f8f9fa;
+        color: #202124;
+        font-weight: 600;
+        font-size: 11px;
+        cursor: pointer;
+      }
+      .btn:hover:not(:disabled) { background: #eef1f5; }
+      .btn-full { width: 100%; }
+      .btn-primary { background: #1a73e8; color: #fff; border-color: #1a73e8; }
+      .btn-primary:hover:not(:disabled) { background: #1558b0; }
+      .btn-success { background: #34a853; color: #fff; border-color: #34a853; }
+      .btn-success:hover:not(:disabled) { background: #26823f; }
+      .btn-warn { background: #fbbc04; color: #202124; border-color: #fbbc04; }
+      .btn-warn:hover:not(:disabled) { background: #e3a700; }
+      .btn-danger { background: #d93025; color: #fff; border-color: #d93025; }
+      .btn-danger:hover:not(:disabled) { background: #b3261e; }
+      .btn-dashed {
+        background: #f8f9fa;
+        border: 1px dashed #bdc1c6;
+        padding: 6px;
+        width: 100%;
+        border-radius: 4px;
+        cursor: pointer;
+        font-size: 11.5px;
+        font-weight: 600;
+        margin-top: 4px;
+      }
+      button:disabled { opacity: 0.55; cursor: not-allowed; }
+
+      .map-row { display: flex; align-items: center; gap: 4px; margin-bottom: 6px; }
+      .map-row input { width: 22%; padding: 4px; font-size: 11.5px; }
+      .map-row span { font-size: 11px; color: #5f6368; }
+      .map-del {
+        background: #ea4335;
+        color: #fff;
+        border: none;
+        border-radius: 3px;
+        cursor: pointer;
+        font-weight: 700;
+        padding: 3px 6px;
+        font-size: 11px;
+      }
+
+      .checkbox-label {
+        font-weight: 400;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        cursor: pointer;
+        margin-top: 6px;
+        font-size: 12px;
+      }
+      .checkbox-label input { width: auto; margin: 0; }
+
+      .preview-box, .status-box {
+        background: #f8f9fa;
+        border: 1px solid #dadce0;
+        border-radius: 4px;
+        padding: 8px;
+        font-size: 11.5px;
+        max-height: 190px;
+        overflow-y: auto;
+        margin-top: 8px;
+        word-break: break-word;
+      }
+      .status-box:empty { display: none; }
+      .prot-info { font-size: 11px; color: #5f6368; margin-top: 4px; line-height: 1.35; }
+      .col-checklist {
+        max-height: 145px;
+        overflow-y: auto;
+        border: 1px solid #dadce0;
+        border-radius: 4px;
+        padding: 6px 8px;
+        background: #fafafa;
+      }
+      .col-item {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-weight: 400;
+        font-size: 11.5px;
+        margin: 0 0 4px 0;
+        cursor: pointer;
+      }
+      .col-item:last-child { margin-bottom: 0; }
+      .col-item input { width: auto; margin: 0; }
+      .col-badge {
+        display: inline-block;
+        min-width: 22px;
+        text-align: center;
+        font-size: 10px;
+        font-weight: 700;
+        color: #1a73e8;
+        background: #e8f0fe;
+        border-radius: 3px;
+        padding: 1px 4px;
+      }
+      .table-preview-box {
+        background: #eef4ff;
+        border: 1px solid #c6dafc;
+        border-radius: 4px;
+        padding: 7px 8px;
+        font-size: 11px;
+        color: #174ea6;
+        margin-top: 6px;
+        line-height: 1.4;
+      }
+      .quota-badge { font-size: 11px; color: #5f6368; margin-top: 4px; }
+      details.optional-box {
+        border: 1px solid #e0e0e0;
+        border-radius: 4px;
+        padding: 6px 8px;
+        margin-bottom: 10px;
+        background: #fafafa;
+      }
+      details.optional-box summary {
+        font-size: 11.5px;
+        font-weight: 600;
+        color: #3c4043;
+        cursor: pointer;
+      }
+      details.optional-box[open] summary { margin-bottom: 8px; }
+      .mini-actions { display: flex; gap: 6px; margin-bottom: 5px; }
+      .mini-btn {
+        border: 1px solid #dadce0;
+        background: #fff;
+        border-radius: 3px;
+        padding: 3px 7px;
+        font-size: 10.5px;
+        font-weight: 600;
+        color: #3c4043;
+        cursor: pointer;
+      }
+      .mini-btn:hover { background: #f1f3f4; }
+      .progress-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        margin-bottom: 4px;
+      }
+      .progress-track {
+        width: 100%;
+        background: #e0e0e0;
+        height: 8px;
+        border-radius: 4px;
+        overflow: hidden;
+        margin-top: 4px;
+      }
+      .progress-fill { height: 100%; background: #1a73e8; transition: width 0.15s ease; }
+      .stop-btn {
+        border: none;
+        background: #d93025;
+        color: #fff;
+        border-radius: 3px;
+        padding: 2px 8px;
+        font-size: 10.5px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .stop-btn:hover { background: #b3261e; }
+      hr { border: 0; border-top: 1px solid #e0e0e0; margin: 12px 0; }
+    </style>
+  </head>
+  <body>
+    <div class="tabs-bar">
+      <button class="tab-btn active" data-tab="generator" onclick="switchTab('generator')">Generate</button>
+      <button class="tab-btn" data-tab="feedback" onclick="switchTab('feedback')">Feedback</button>
+      <button class="tab-btn" data-tab="copysheet" onclick="switchTab('copysheet')">Copy Sheet</button>
+      <button class="tab-btn" data-tab="email" onclick="switchTab('email')">Email</button>
+      <button class="refresh-btn" title="Refresh sheet list" onclick="initAllTabs()">&#x21bb;</button>
+    </div>
+
+    <!-- ==================== TAB 1: WORKBOOK GENERATOR ==================== -->
+    <div id="tab-generator" class="panel active">
+      <h3>Main Setup</h3>
+
+      <div class="form-group">
+        <label for="gen-templateId">Template Workbook URL or ID:</label>
+        <input type="text" id="gen-templateId" placeholder="Paste Google Sheet URL or ID">
+      </div>
+
+      <div class="form-group">
+        <label for="gen-folderName">Target Folder (Name, URL, or ID):</label>
+        <input type="text" id="gen-folderName" value="Student Workbooks" placeholder="Folder name or Drive folder URL/ID">
+        <label class="checkbox-label">
+          <input type="checkbox" id="gen-createInParent" checked> Create inside this workbook's Drive folder
+        </label>
+      </div>
+
+      <div class="form-inline">
+        <label for="gen-sheetName">Source Sheet:</label>
+        <select id="gen-sheetName"><option value="">Loading...</option></select>
+      </div>
+
+      <div class="form-inline">
+        <label for="gen-startRow">Start Row:</label>
+        <input type="number" id="gen-startRow" value="2" min="1">
+      </div>
+
+      <div class="form-inline">
+        <label for="gen-endRow">End Row:</label>
+        <input type="number" id="gen-endRow" value="50" min="1">
+      </div>
+
+      <h3>File Naming &amp; Columns</h3>
+      <div class="form-group">
+        <span class="sub-label">Use column letters in angle brackets, e.g. <code>&lt;C&gt;-&lt;A&gt; Workbook</code></span>
+        <input type="text" id="gen-namingPattern" value="<C>-<A> Workbook">
+      </div>
+
+      <div class="form-inline">
+        <label for="gen-nameCol">Name Column:</label>
+        <input type="text" id="gen-nameCol" value="A">
+      </div>
+      <div class="form-inline">
+        <label for="gen-emailCol">Email Column:</label>
+        <input type="text" id="gen-emailCol" value="B">
+      </div>
+      <div class="form-inline">
+        <label for="gen-idCol">Workbook ID Col:</label>
+        <input type="text" id="gen-idCol" value="H">
+      </div>
+      <div class="form-inline">
+        <label for="gen-dateCol">Date Shared Col:</label>
+        <input type="text" id="gen-dateCol" value="I">
+      </div>
+      <div class="form-inline">
+        <label for="gen-shareRole">Share Permission:</label>
+        <select id="gen-shareRole">
+          <option value="editor">Editor</option>
+          <option value="commenter">Commenter</option>
+          <option value="viewer">Viewer</option>
+        </select>
+      </div>
+      <label class="checkbox-label" style="margin-bottom: 8px;">
+        <input type="checkbox" id="gen-writeAsLink" checked> Make Workbook ID a clickable link
+      </label>
+
+      <h3>Cell Mappings</h3>
+      <span class="sub-label">Target cell supports <code>A1</code> or <code>SheetName!A1</code></span>
+      <div id="gen-mappingContainer"></div>
+      <button class="btn-dashed" onclick="genAddMappingRow()">+ Add Field Mapping</button>
+
+      <div class="btn-row">
+        <button class="btn btn-warn" onclick="genRunPreview('previewGenerate')">Preview Generate</button>
+        <button class="btn btn-primary" onclick="genRunBatchGenerate()">Run Generate</button>
+      </div>
+
+      <div class="btn-row">
+        <button class="btn btn-warn" onclick="genRunPreview('previewShare')">Preview Share</button>
+        <button class="btn btn-success" onclick="genRunBatchShare()">Run Share</button>
+      </div>
+
+      <div id="gen-status" class="status-box"></div>
+    </div>
+
+    <!-- ==================== TAB 2: PUSH FEEDBACK ==================== -->
+    <div id="tab-feedback" class="panel">
+      <h3>Source Roster &amp; Columns</h3>
+
+      <div class="row-flex form-group">
+        <div style="flex: 2;">
+          <label for="fb-studentSheetSelect">Roster Sheet:</label>
+          <select id="fb-studentSheetSelect"><option value="">Loading...</option></select>
+        </div>
+        <div style="flex: 1;">
+          <label for="fb-headerRow">Header Row:</label>
+          <input type="number" id="fb-headerRow" value="1" min="1">
+        </div>
+      </div>
+
+      <div class="form-group">
+        <div class="row-flex">
+          <div><label for="fb-idColumn">ID Col:</label><input type="text" id="fb-idColumn" placeholder="e.g. D"></div>
+          <div><label for="fb-feedbackCol">Feedback Col:</label><input type="text" id="fb-feedbackCol" placeholder="e.g. K"></div>
+          <div><label for="fb-dateCol">Date Col:</label><input type="text" id="fb-dateCol" placeholder="e.g. L"></div>
+        </div>
+      </div>
+
+      <hr>
+
+      <h3>Destination in Student Workbook</h3>
+      <details class="optional-box">
+        <summary>Load sheet list from Template Workbook (optional)</summary>
+        <div class="form-group" style="margin-bottom: 6px;">
+          <input type="text" id="fb-templateId" placeholder="Paste Template Workbook URL or ID">
+          <button class="btn btn-full" style="margin-top: 5px;" onclick="fbLoadTemplateSheets()">Load Template Sheets</button>
+        </div>
+        <div class="form-group" style="margin-bottom: 0;">
+          <select id="fb-templateSheetSelect" disabled>
+            <option value="">-- Load Template First --</option>
+          </select>
+        </div>
+      </details>
+
+      <div class="form-group">
+        <div class="row-flex" style="margin-bottom: 8px;">
+          <div style="flex: 2;">
+            <span class="sub-label">Target Sheet Name (or fallback)</span>
+            <input type="text" id="fb-targetSheetName" placeholder="e.g. Feedback">
+          </div>
+          <div style="flex: 1;">
+            <span class="sub-label">Sheet GID (Opt)</span>
+            <input type="number" id="fb-targetGid" placeholder="e.g. 181683">
+          </div>
+        </div>
+        <div class="row-flex">
+          <div>
+            <span class="sub-label">Auto-Detect Col</span>
+            <input type="text" id="fb-targetColumn" placeholder="e.g. B">
+          </div>
+          <div style="flex: 2;">
+            <span class="sub-label">Override Exact Cell (Opt)</span>
+            <input type="text" id="fb-targetCell" placeholder="e.g. B2 (blank = match Col A)">
+          </div>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>Row Range to Process:</label>
+        <div class="row-flex">
+          <div><input type="number" id="fb-startRow" placeholder="Start" value="2" min="1"></div>
+          <div><input type="number" id="fb-endRow" placeholder="End (Opt)" min="1"></div>
+        </div>
+        <label class="checkbox-label">
+          <input type="checkbox" id="fb-skipAlreadyPushed" checked> Skip rows that already have a Date Col value
+        </label>
+      </div>
+
+      <div class="form-group">
+        <button class="btn btn-full" onclick="fbPreviewPush()">Preview Students</button>
+        <div id="fb-previewArea" class="preview-box" style="display:none;"></div>
+      </div>
+
+      <button class="btn btn-primary btn-full" id="fb-pushBtn" onclick="fbRunProcess()">Push Feedback</button>
+      <div id="fb-status" class="status-box"></div>
+    </div>
+
+    <!-- ==================== TAB 3: COPY SHEET ==================== -->
+    <div id="tab-copysheet" class="panel">
+      <h3>Copy Sheet to Student Workbooks</h3>
+
+      <div class="form-group">
+        <label for="cs-templateId">Template Workbook URL or ID:</label>
+        <input type="text" id="cs-templateId" placeholder="Paste Template Spreadsheet URL or ID...">
+        <div class="btn-row" style="margin-top: 6px;">
+          <button class="btn btn-primary" onclick="csFetchTemplateSheets()" style="flex: 2;">Load Template Sheets</button>
+          <button class="btn" onclick="csOpenTemplateWorkbook()" style="flex: 1;">Open &#x2197;</button>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label for="cs-templateSheetSelect">Select Sheet to Copy:</label>
+        <select id="cs-templateSheetSelect" disabled>
+          <option value="">-- Load Template First --</option>
+        </select>
+        <div id="cs-protectionDetails" class="prot-info"></div>
+
+        <label class="checkbox-label">
+          <input type="checkbox" id="cs-makeVisible"> Make sheet visible in student workbooks
+        </label>
+        <label class="checkbox-label">
+          <input type="checkbox" id="cs-allowNewSheet"> Allow copying to a new sheet if target ID is missing
+        </label>
+      </div>
+
+      <hr>
+
+      <div class="form-group">
+        <label for="cs-studentSheetSelect">Student Info / Roster Sheet:</label>
+        <select id="cs-studentSheetSelect"><option value="">Loading...</option></select>
+      </div>
+
+      <div class="form-group">
+        <label for="cs-idColumn">Student Workbook ID Column Letter:</label>
+        <input type="text" id="cs-idColumn" placeholder="e.g. J, B, C" style="text-transform: uppercase;">
+      </div>
+
+      <div class="form-group">
+        <label>Row Range to Process:</label>
+        <div class="row-flex">
+          <div><input type="number" id="cs-startRow" placeholder="Start Row" value="2" min="1"></div>
+          <div><input type="number" id="cs-endRow" placeholder="End Row (Optional)" min="1"></div>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <button class="btn btn-full" onclick="csPreviewStudents()">Preview Target Students</button>
+        <div id="cs-previewArea" class="preview-box" style="display:none;"></div>
+      </div>
+
+      <button class="btn btn-success btn-full" id="cs-copyBtn" onclick="csRunCopyProcess()" disabled>Copy Sheet to Students</button>
+      <div id="cs-status" class="status-box"></div>
+    </div>
+
+    <!-- ==================== TAB 4: EMAIL PROGRESS SUMMARY ==================== -->
+    <div id="tab-email" class="panel">
+      <h3>Source Sheet &amp; Recipients</h3>
+
+      <div class="row-flex form-group">
+        <div style="flex: 2;">
+          <label for="em-sheetName">Sheet:</label>
+          <select id="em-sheetName"><option value="">Loading...</option></select>
+        </div>
+        <div style="flex: 1;">
+          <label for="em-headerRow">Header Row:</label>
+          <input type="number" id="em-headerRow" value="1" min="1">
+        </div>
+      </div>
+
+      <div class="form-inline">
+        <label for="em-nameCol">Name Column:</label>
+        <select id="em-nameCol"><option value="">Loading...</option></select>
+      </div>
+      <div class="form-inline">
+        <label for="em-emailCol">Email Column:</label>
+        <select id="em-emailCol"><option value="">Loading...</option></select>
+      </div>
+      <div class="form-inline">
+        <label for="em-workbookCol">Workbook Link Col:</label>
+        <select id="em-workbookCol"><option value="">(None)</option></select>
+      </div>
+      <div class="form-inline">
+        <label for="em-dateCol">Date Sent Col:</label>
+        <select id="em-dateCol"><option value="">(None)</option></select>
+      </div>
+
+      <div class="form-group">
+        <label>Student Row Range:</label>
+        <div class="row-flex">
+          <div><input type="number" id="em-startRow" placeholder="Start" value="2" min="1"></div>
+          <div><input type="number" id="em-endRow" placeholder="End (Optional)" min="1"></div>
+        </div>
+        <label class="checkbox-label">
+          <input type="checkbox" id="em-skipAlreadySent" checked> Skip rows that already have a Date Sent
+        </label>
+        <label class="checkbox-label">
+          <input type="checkbox" id="em-usePreferredName" checked> Use preferred name from <code>(...)</code> or <code>/</code>
+        </label>
+      </div>
+
+      <h3>Table Columns &amp; Grouping</h3>
+      <div class="form-group">
+        <div class="mini-actions">
+          <button type="button" class="mini-btn" onclick="emSelectDataCols()">Select Data Cols</button>
+          <button type="button" class="mini-btn" onclick="emClearCols()">Clear</button>
+          <button type="button" class="mini-btn" onclick="emLoadColumns()">Reload Headers</button>
+        </div>
+        <div id="em-colChecklist" class="col-checklist">
+          <span class="sub-label">Loading columns...</span>
+        </div>
+      </div>
+
+      <div class="row-flex form-group">
+        <div>
+          <label for="em-itemHeaderLabel">Item Header:</label>
+          <input type="text" id="em-itemHeaderLabel" value="HW" placeholder="e.g. HW">
+        </div>
+        <div>
+          <label for="em-separator">Separator:</label>
+          <input type="text" id="em-separator" value=" - " placeholder="e.g.  - ">
+        </div>
+      </div>
+      <div class="form-group">
+        <label for="em-defaultValueHeader">Default Value Column (when no separator):</label>
+        <input type="text" id="em-defaultValueHeader" value="% Complete" placeholder="e.g. % Complete">
+        <span class="sub-label">Example: <code>HW1 - % Complete</code> &amp; <code>HW1 - Notes</code> group into one row for <strong>HW1</strong>.</span>
+        <label class="checkbox-label">
+          <input type="checkbox" id="em-skipBlankItems"> Skip items where all columns are blank
+        </label>
+        <div id="em-tablePreview" class="table-preview-box">Select columns above to preview table layout.</div>
+      </div>
+
+      <h3>Email Message</h3>
+      <div class="form-group">
+        <label for="em-subject">Subject:</label>
+        <input type="text" id="em-subject" value="Course Progress Summary" placeholder="Subject (supports <Name>, <FirstName>)">
+      </div>
+      <div class="form-group">
+        <label for="em-introText">Intro Message:</label>
+        <span class="sub-label">Placeholders: <code>&lt;Name&gt;</code>, <code>&lt;FirstName&gt;</code></span>
+        <textarea id="em-introText" rows="4">Hi &lt;FirstName&gt;,
+
+Here is a summary of what I currently have recorded for your work in the course. Please review the table below and let me know if you have any questions.</textarea>
+      </div>
+      <div class="form-group">
+        <label for="em-closingText">Closing / Signature:</label>
+        <textarea id="em-closingText" rows="2">Best regards,</textarea>
+      </div>
+
+      <details class="optional-box">
+        <summary>Optional Sender Settings (Name, Reply-To, CC)</summary>
+        <div class="form-group">
+          <label for="em-senderName">Display Name:</label>
+          <input type="text" id="em-senderName" placeholder="e.g. Prof. Smith">
+        </div>
+        <div class="form-group">
+          <label for="em-replyTo">Reply-To:</label>
+          <input type="email" id="em-replyTo" placeholder="Optional reply-to email">
+        </div>
+        <div class="form-group" style="margin-bottom: 0;">
+          <label for="em-cc">CC (for real sends/drafts):</label>
+          <input type="text" id="em-cc" placeholder="Optional comma-separated emails">
+        </div>
+      </details>
+
+      <h3>Preview &amp; Delivery (Gmail)</h3>
+      <div class="form-group">
+        <label for="em-testEmail">Test Preview Recipient:</label>
+        <input type="email" id="em-testEmail" placeholder="your.email@school.edu">
+        <label class="checkbox-label">
+          <input type="checkbox" id="em-saveAsDraft"> Save as Gmail Drafts instead of sending immediately
+        </label>
+        <div id="em-quotaInfo" class="quota-badge"></div>
+      </div>
+
+      <div class="btn-row">
+        <button class="btn" onclick="emPreviewRecipients()">Recipients</button>
+        <button class="btn" id="em-modalBtn" onclick="emOpenPreviewModal()">Preview Email</button>
+        <button class="btn btn-warn" id="em-testBtn" onclick="emSendTestEmail()">Send Test</button>
+      </div>
+      <div id="em-previewArea" class="preview-box" style="display:none;"></div>
+
+      <button class="btn btn-primary btn-full" id="em-sendBtn" onclick="emSendAllEmails()" style="margin-top: 8px;">Send Emails to Students</button>
+      <div id="em-status" class="status-box"></div>
+    </div>
+
+    <script>
+      // ==================== SHARED UTILITIES ====================
+      function callBackend(action, payload) {
+        return new Promise((resolve, reject) => {
+          google.script.run
+            .withSuccessHandler(resolve)
+            .withFailureHandler(reject)
+            .runAction(action, payload);
+        });
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function extractSheetIdClient(input) {
+        const raw = String(input || '').trim();
+        const m = raw.match(/\/d\/([a-zA-Z0-9_-]{10,})/) || raw.match(/[?&]id=([a-zA-Z0-9_-]{10,})/);
+        return m ? m[1] : raw;
+      }
+
+      function populateSheetDropdown(selectEl, sheets, selectedName) {
+        selectEl.innerHTML = '';
+        (sheets || []).forEach(name => {
+          const opt = document.createElement('option');
+          opt.value = name;
+          opt.text = name;
+          selectEl.appendChild(opt);
+        });
+        if (selectedName && (sheets || []).includes(selectedName)) {
+          selectEl.value = selectedName;
+        }
+      }
+
+      function switchTab(tabId) {
+        document.querySelectorAll('.tab-btn').forEach(btn => {
+          btn.classList.toggle('active', btn.dataset.tab === tabId);
+        });
+        document.querySelectorAll('.panel').forEach(panel => {
+          panel.classList.toggle('active', panel.id === 'tab-' + tabId);
+        });
+      }
+
+      /**
+       * Shared row-by-row batch runner with live progress bar, Stop button, and error aggregation.
+       */
+      async function runBatchWithProgress({
+        items,
+        statusDiv,
+        panelSelector,
+        actionLabel,
+        doneVerb,
+        formatItemLabel,
+        processItem
+      }) {
+        const buttons = document.querySelectorAll(`${panelSelector} button`);
+        buttons.forEach(b => (b.disabled = true));
+
+        let cancelled = false;
+        let successCount = 0;
+        let processedCount = 0;
+        let errors = [];
+
+        const renderProgress = (idx, itemLabel) => {
+          const pct = Math.round((idx / items.length) * 100);
+          statusDiv.innerHTML = `
+            <div class="progress-header">
+              <strong style="color:#1a73e8;">${escapeHtml(actionLabel)} ${idx + 1} of ${items.length}</strong>
+              <button type="button" class="stop-btn" id="active-stop-btn">${cancelled ? 'Stopping...' : 'Stop'}</button>
+            </div>
+            <div style="font-size:11px; color:#5f6368;">${escapeHtml(itemLabel)}</div>
+            <div class="progress-track"><div class="progress-fill" style="width:${pct}%;"></div></div>`;
+          const stopBtn = statusDiv.querySelector('#active-stop-btn');
+          if (stopBtn) {
+            stopBtn.disabled = cancelled;
+            stopBtn.addEventListener('click', () => {
+              cancelled = true;
+              stopBtn.disabled = true;
+              stopBtn.textContent = 'Stopping...';
+            });
+          }
+        };
+
+        try {
+          for (let i = 0; i < items.length; i++) {
+            if (cancelled) break;
+            const item = items[i];
+            renderProgress(i, formatItemLabel(item));
+            try {
+              const res = await processItem(item);
+              if (res && res.success) successCount++;
+              if (res && res.errors && res.errors.length) errors = errors.concat(res.errors);
+            } catch (err) {
+              errors.push(`${formatItemLabel(item)}: ${err.message}`);
+            }
+            processedCount++;
+          }
+
+          let summaryHtml = cancelled
+            ? `<span style="color:#b06000;"><strong>Stopped.</strong> ${escapeHtml(doneVerb)} ${successCount} of ${processedCount} processed (${items.length} total).</span>`
+            : `<span style="color:#137333;"><strong>Complete!</strong> ${escapeHtml(doneVerb)} ${successCount} of ${items.length}.</span>`;
+
+          if (errors.length > 0) {
+            summaryHtml +=
+              `<br><br><span style="color:#d93025;"><strong>Errors (${errors.length}):</strong></span><br>` +
+              errors.map(escapeHtml).join('<br>');
+          }
+          statusDiv.innerHTML = summaryHtml;
+          return { successCount, processedCount, cancelled, errors };
+        } finally {
+          buttons.forEach(b => (b.disabled = false));
+        }
+      }
+
+      // ==================== TAB 1: GENERATOR ====================
+      async function genInit() {
+        const select = document.getElementById('gen-sheetName');
+        try {
+          const info = await callBackend('getSheetInfo');
+          populateSheetDropdown(select, info.sheets, info.activeSheet);
+
+          const saved = await callBackend('getSettings');
+          const container = document.getElementById('gen-mappingContainer');
+          container.innerHTML = '';
+
+          if (saved) {
+            if (saved.templateId) document.getElementById('gen-templateId').value = saved.templateId;
+            if (saved.folderName) document.getElementById('gen-folderName').value = saved.folderName;
+            if (saved.createInWorkbookFolder !== undefined) {
+              document.getElementById('gen-createInParent').checked = saved.createInWorkbookFolder;
+            }
+            if (saved.sheetName && info.sheets.includes(saved.sheetName)) select.value = saved.sheetName;
+            if (saved.startRow) document.getElementById('gen-startRow').value = saved.startRow;
+            if (saved.endRow) document.getElementById('gen-endRow').value = saved.endRow;
+            if (saved.namingPattern) document.getElementById('gen-namingPattern').value = saved.namingPattern;
+            if (saved.nameCol) document.getElementById('gen-nameCol').value = saved.nameCol;
+            if (saved.emailCol) document.getElementById('gen-emailCol').value = saved.emailCol;
+            if (saved.idCol) document.getElementById('gen-idCol').value = saved.idCol;
+            if (saved.dateCol) document.getElementById('gen-dateCol').value = saved.dateCol;
+            if (saved.shareRole) document.getElementById('gen-shareRole').value = saved.shareRole;
+            if (saved.writeAsLink !== undefined) {
+              document.getElementById('gen-writeAsLink').checked = saved.writeAsLink;
+            }
+
+            if (saved.mappings && saved.mappings.length > 0) {
+              saved.mappings.forEach(m => genAddMappingRow(m.prefix, m.col, m.suffix, m.cell));
+            } else {
+              genAddDefaultMappings();
+            }
+          } else {
+            genAddDefaultMappings();
+          }
+        } catch (err) {
+          document.getElementById('gen-status').innerHTML =
+            '<span style="color:#d93025;">Failed to load settings: ' + escapeHtml(err.message) + '</span>';
+        }
+      }
+
+      function genAddMappingRow(pref = '', col = '', suff = '', cell = '') {
+        const container = document.getElementById('gen-mappingContainer');
+        const div = document.createElement('div');
+        div.className = 'map-row';
+
+        const inputs = [
+          { placeholder: 'Prefix', value: pref },
+          { placeholder: 'Col', value: col },
+          { placeholder: 'Suffix', value: suff },
+          { placeholder: 'Cell', value: cell }
+        ];
+
+        inputs.forEach((cfg, idx) => {
+          if (idx === 3) {
+            const arrow = document.createElement('span');
+            arrow.textContent = '→';
+            div.appendChild(arrow);
+          }
+          const input = document.createElement('input');
+          input.type = 'text';
+          input.placeholder = cfg.placeholder;
+          input.value = cfg.value || '';
+          div.appendChild(input);
+        });
+
+        const delBtn = document.createElement('button');
+        delBtn.className = 'map-del';
+        delBtn.textContent = 'X';
+        delBtn.onclick = () => div.remove();
+        div.appendChild(delBtn);
+
+        container.appendChild(div);
+      }
+
+      function genAddDefaultMappings() {
+        genAddMappingRow('', 'A', '', 'A1');
+        genAddMappingRow('', 'B', '', 'A2');
+        genAddMappingRow('', 'C', '', 'C2');
+      }
+
+      function genCollectSettings() {
+        const mappings = Array.from(document.querySelectorAll('#gen-mappingContainer .map-row')).map(row => {
+          const inputs = row.querySelectorAll('input');
+          return {
+            prefix: inputs[0].value,
+            col: inputs[1].value.trim(),
+            suffix: inputs[2].value,
+            cell: inputs[3].value.trim()
+          };
+        });
+
+        return {
+          templateId: document.getElementById('gen-templateId').value.trim(),
+          folderName: document.getElementById('gen-folderName').value.trim(),
+          createInWorkbookFolder: document.getElementById('gen-createInParent').checked,
+          sheetName: document.getElementById('gen-sheetName').value,
+          startRow: document.getElementById('gen-startRow').value,
+          endRow: document.getElementById('gen-endRow').value,
+          namingPattern: document.getElementById('gen-namingPattern').value.trim(),
+          nameCol: document.getElementById('gen-nameCol').value.trim(),
+          emailCol: document.getElementById('gen-emailCol').value.trim(),
+          idCol: document.getElementById('gen-idCol').value.trim(),
+          dateCol: document.getElementById('gen-dateCol').value.trim(),
+          shareRole: document.getElementById('gen-shareRole').value,
+          writeAsLink: document.getElementById('gen-writeAsLink').checked,
+          mappings: mappings
+        };
+      }
+
+      async function genRunPreview(actionName) {
+        const settings = genCollectSettings();
+        const statusDiv = document.getElementById('gen-status');
+        const buttons = document.querySelectorAll('#tab-generator button');
+
+        callBackend('saveSettings', settings).catch(() => {});
+        statusDiv.innerHTML = 'Scanning...';
+        buttons.forEach(b => (b.disabled = true));
+
+        try {
+          const res = await callBackend(actionName, settings);
+          statusDiv.innerHTML = typeof res === 'string' ? res : escapeHtml(JSON.stringify(res, null, 2));
+        } catch (err) {
+          statusDiv.innerHTML = '<span style="color:#d93025;">Error: ' + escapeHtml(err.message) + '</span>';
+        } finally {
+          buttons.forEach(b => (b.disabled = false));
+        }
+      }
+
+      async function genRunBatchGenerate() {
+        const settings = genCollectSettings();
+        if (!settings.templateId) return alert('Please enter a Template Workbook URL or ID.');
+
+        callBackend('saveSettings', settings).catch(() => {});
+        const statusDiv = document.getElementById('gen-status');
+        statusDiv.innerHTML = '<span style="color:#1a73e8;">Preparing folder and scanning roster...</span>';
+
+        try {
+          const [prep, scan] = await Promise.all([
+            callBackend('prepareGenerateFolder', settings),
+            callBackend('scanGenerateTargets', settings)
+          ]);
+
+          if (!scan || scan.total === 0) {
+            statusDiv.innerHTML = `<strong>No new workbooks to generate.</strong> (Skipped ${scan ? scan.skippedCount : 0} existing)`;
+            return;
+          }
+
+          await runBatchWithProgress({
+            items: scan.students,
+            statusDiv: statusDiv,
+            panelSelector: '#tab-generator',
+            actionLabel: 'Generating',
+            doneVerb: `Generated (in "${prep.folderName}")`,
+            formatItemLabel: s => `Row ${s.row}: ${s.name} → "${s.fileName}"`,
+            processItem: s =>
+              callBackend(
+                'generateSingleWorkbook',
+                Object.assign({}, settings, { currentRow: s.row, resolvedFolderId: prep.folderId })
+              )
+          });
+        } catch (err) {
+          statusDiv.innerHTML = '<span style="color:#d93025;">Error: ' + escapeHtml(err.message) + '</span>';
+        }
+      }
+
+      async function genRunBatchShare() {
+        const settings = genCollectSettings();
+        callBackend('saveSettings', settings).catch(() => {});
+        const statusDiv = document.getElementById('gen-status');
+        statusDiv.innerHTML = '<span style="color:#1a73e8;">Scanning unshared workbooks...</span>';
+
+        try {
+          const scan = await callBackend('scanShareTargets', settings);
+          if (!scan || scan.total === 0) {
+            statusDiv.innerHTML = '<strong>No unshared workbooks found in range.</strong>';
+            return;
+          }
+
+          const confirmed = confirm(
+            `Share ${scan.total} workbook(s) with students as "${settings.shareRole}"?`
+          );
+          if (!confirmed) {
+            statusDiv.textContent = 'Sharing cancelled.';
+            return;
+          }
+
+          await runBatchWithProgress({
+            items: scan.students,
+            statusDiv: statusDiv,
+            panelSelector: '#tab-generator',
+            actionLabel: 'Sharing',
+            doneVerb: `Shared (${settings.shareRole})`,
+            formatItemLabel: s => `Row ${s.row}: ${s.email}`,
+            processItem: s =>
+              callBackend('shareSingleWorkbook', Object.assign({}, settings, { currentRow: s.row }))
+          });
+        } catch (err) {
+          statusDiv.innerHTML = '<span style="color:#d93025;">Error: ' + escapeHtml(err.message) + '</span>';
+        }
+      }
+
+      // ==================== TAB 2: PUSH FEEDBACK ====================
+      function fbCollectOptions() {
+        return {
+          studentSheetName: document.getElementById('fb-studentSheetSelect').value,
+          headerRow: document.getElementById('fb-headerRow').value,
+          studentIdCol: document.getElementById('fb-idColumn').value.trim(),
+          feedbackCol: document.getElementById('fb-feedbackCol').value.trim(),
+          dateCol: document.getElementById('fb-dateCol').value.trim(),
+          templateId: document.getElementById('fb-templateId').value.trim(),
+          targetSheetName: document.getElementById('fb-targetSheetName').value.trim(),
+          targetGid: document.getElementById('fb-targetGid').value.trim(),
+          targetColumn: document.getElementById('fb-targetColumn').value.trim(),
+          targetCell: document.getElementById('fb-targetCell').value.trim(),
+          startRow: document.getElementById('fb-startRow').value.trim(),
+          endRow: document.getElementById('fb-endRow').value.trim(),
+          skipAlreadyPushed: document.getElementById('fb-skipAlreadyPushed').checked
+        };
+      }
+
+      function fbSaveSettings() {
+        callBackend('saveFeedbackSettings', fbCollectOptions()).catch(() => {});
+      }
+
+      async function fbLoadTemplateSheets() {
+        const templateId = document.getElementById('fb-templateId').value.trim();
+        if (!templateId) return alert('Please paste a Template Workbook URL or ID first.');
+
+        fbSaveSettings();
+        const select = document.getElementById('fb-templateSheetSelect');
+        select.innerHTML = '<option>Loading...</option>';
+        select.disabled = true;
+
+        try {
+          const sheets = await callBackend('getTemplateSheetDetails', templateId);
+          select.innerHTML = '<option value="">-- Choose a target sheet --</option>';
+          (sheets || []).forEach(s => {
+            const opt = document.createElement('option');
+            opt.value = JSON.stringify({ id: s.id, name: s.name });
+            opt.text = `${s.name} [GID: ${s.id}]`;
+            select.appendChild(opt);
+          });
+          select.disabled = false;
+        } catch (err) {
+          select.innerHTML = '<option>Error loading sheets</option>';
+          document.getElementById('fb-status').innerHTML =
+            '<span style="color:#d93025;">Error: ' + escapeHtml(err.message) + '</span>';
+        }
+      }
+
+      async function fbInit() {
+        const select = document.getElementById('fb-studentSheetSelect');
+        try {
+          const saved = await callBackend('getSavedFeedbackSettings');
+          if (!saved) return;
+          populateSheetDropdown(select, saved.sheets, saved.studentSheetName || saved.activeSheet);
+
+          const fieldMap = {
+            'fb-headerRow': saved.headerRow,
+            'fb-idColumn': saved.studentIdCol ?? saved.idColumn,
+            'fb-feedbackCol': saved.feedbackCol,
+            'fb-dateCol': saved.dateCol,
+            'fb-templateId': saved.templateId,
+            'fb-targetSheetName': saved.targetSheetName,
+            'fb-targetGid': saved.targetGid,
+            'fb-targetColumn': saved.targetColumn,
+            'fb-targetCell': saved.targetCell,
+            'fb-startRow': saved.startRow,
+            'fb-endRow': saved.endRow
+          };
+          Object.entries(fieldMap).forEach(([elId, val]) => {
+            if (val !== undefined && val !== null && val !== '') {
+              document.getElementById(elId).value = val;
+            }
+          });
+          if (saved.skipAlreadyPushed !== undefined) {
+            document.getElementById('fb-skipAlreadyPushed').checked = saved.skipAlreadyPushed;
+          }
+        } catch (err) {
+          select.innerHTML = '<option>Error loading sheets</option>';
+        }
+      }
+
+      async function fbPreviewPush() {
+        const options = fbCollectOptions();
+        if (!options.studentSheetName || !options.studentIdCol || !options.feedbackCol) {
+          return alert('Please select a Roster Sheet, Student ID Column, and Feedback Column.');
+        }
+
+        const pDiv = document.getElementById('fb-previewArea');
+        pDiv.style.display = 'block';
+        pDiv.textContent = 'Scanning...';
+
+        try {
+          const res = await callBackend('previewFeedbackPush', options);
+          const skipNote = res && res.skippedPushed > 0 ? ` (Skipped ${res.skippedPushed} already pushed)` : '';
+          if (!res || res.total === 0) {
+            pDiv.textContent = 'No feedback entries ready to push.' + skipNote;
+            return;
+          }
+          pDiv.innerHTML =
+            `<strong>${res.total} Entries Ready:</strong>${escapeHtml(skipNote)}<br>` +
+            res.students.map(s => `• Row ${s.row}: "${escapeHtml(s.text)}"`).join('<br>');
+        } catch (err) {
+          pDiv.innerHTML = '<span style="color:#d93025;">Error: ' + escapeHtml(err.message) + '</span>';
+        }
+      }
+
+      async function fbRunProcess() {
+        const options = fbCollectOptions();
+        if (!options.studentIdCol) return alert('Student ID Column is required.');
+        if (!options.feedbackCol) return alert('Feedback Column is required.');
+        if (!options.targetGid && !options.targetSheetName) {
+          return alert('Please specify a Target Sheet Name or Sheet GID.');
+        }
+
+        fbSaveSettings();
+        const statusDiv = document.getElementById('fb-status');
+        statusDiv.innerHTML = '<span style="color:#1a73e8;">Scanning roster...</span>';
+
+        try {
+          const res = await callBackend('previewFeedbackPush', options);
+          if (!res || res.total === 0) {
+            statusDiv.innerHTML = '<strong>No valid students found to push.</strong>';
+            return;
+          }
+
+          await runBatchWithProgress({
+            items: res.students,
+            statusDiv: statusDiv,
+            panelSelector: '#tab-feedback',
+            actionLabel: 'Pushing',
+            doneVerb: 'Pushed feedback for',
+            formatItemLabel: s => `Row ${s.row}`,
+            processItem: s =>
+              callBackend('runFeedbackPush', Object.assign({}, options, { currentRow: s.row }))
+          });
+        } catch (err) {
+          statusDiv.innerHTML = `<span style="color:#d93025;">Error: ${escapeHtml(err.message)}</span>`;
+        }
+      }
+
+      // ==================== TAB 3: COPY SHEET ====================
+      let csTemplateSheetsData = [];
+
+      function csCollectSettings() {
+        return {
+          templateId: document.getElementById('cs-templateId').value.trim(),
+          studentSheetName: document.getElementById('cs-studentSheetSelect').value,
+          studentIdCol: document.getElementById('cs-idColumn').value.trim(),
+          startRow: document.getElementById('cs-startRow').value,
+          endRow: document.getElementById('cs-endRow').value,
+          makeVisible: document.getElementById('cs-makeVisible').checked,
+          allowNewSheet: document.getElementById('cs-allowNewSheet').checked
+        };
+      }
+
+      function csSaveSettings() {
+        callBackend('saveCopySheetSettings', csCollectSettings()).catch(() => {});
+      }
+
+      async function csInit() {
+        const select = document.getElementById('cs-studentSheetSelect');
+        try {
+          const saved = await callBackend('getSavedCopySheetSettings');
+          if (!saved) return;
+          populateSheetDropdown(select, saved.sheets, saved.studentSheetName || saved.activeSheet);
+
+          if (saved.templateId) document.getElementById('cs-templateId').value = saved.templateId;
+          if (saved.studentIdCol) document.getElementById('cs-idColumn').value = saved.studentIdCol;
+          if (saved.startRow) document.getElementById('cs-startRow').value = saved.startRow;
+          if (saved.endRow) document.getElementById('cs-endRow').value = saved.endRow;
+          if (saved.makeVisible !== undefined) document.getElementById('cs-makeVisible').checked = saved.makeVisible;
+          if (saved.allowNewSheet !== undefined) document.getElementById('cs-allowNewSheet').checked = saved.allowNewSheet;
+        } catch (err) {
+          select.innerHTML = '<option>Error loading sheets</option>';
+        }
+      }
+
+      function csOpenTemplateWorkbook() {
+        const raw = document.getElementById('cs-templateId').value.trim();
+        if (!raw) return alert('Please enter a Template Workbook URL or ID first.');
+        const id = extractSheetIdClient(raw);
+        let url = `https://docs.google.com/spreadsheets/d/${id}/edit`;
+        const sheetSelect = document.getElementById('cs-templateSheetSelect');
+        if (sheetSelect && sheetSelect.value) url += `#gid=${sheetSelect.value}`;
+        window.open(url, '_blank');
+      }
+
+      async function csFetchTemplateSheets() {
+        const id = document.getElementById('cs-templateId').value.trim();
+        if (!id) return alert('Please supply a Template Workbook URL or ID.');
+
+        csSaveSettings();
+        const statusDiv = document.getElementById('cs-status');
+        statusDiv.textContent = 'Fetching template sheets...';
+
+        try {
+          const sheets = await callBackend('getTemplateSheetDetails', id);
+          csTemplateSheetsData = sheets || [];
+          const select = document.getElementById('cs-templateSheetSelect');
+          select.innerHTML = '';
+
+          csTemplateSheetsData.forEach(s => {
+            const opt = document.createElement('option');
+            opt.value = s.id;
+            opt.text = `${s.name} [ID: ${s.id}] (${s.isHidden ? 'Hidden' : 'Visible'})`;
+            select.appendChild(opt);
+          });
+
+          select.disabled = false;
+          document.getElementById('cs-copyBtn').disabled = false;
+          statusDiv.textContent = '';
+          csUpdateProtectionSummary();
+        } catch (err) {
+          statusDiv.innerHTML = '<span style="color:#d93025;">Error: ' + escapeHtml(err.message) + '</span>';
+        }
+      }
+
+      function csUpdateProtectionSummary() {
+        const selectedId = document.getElementById('cs-templateSheetSelect').value;
+        const sheet = csTemplateSheetsData.find(s => String(s.id) === String(selectedId));
+        document.getElementById('cs-protectionDetails').textContent =
+          sheet ? `Protection: ${sheet.protectionInfo}` : '';
+      }
+
+      async function csPreviewStudents() {
+        const options = {
+          studentSheetName: document.getElementById('cs-studentSheetSelect').value,
+          studentIdCol: document.getElementById('cs-idColumn').value.trim(),
+          startRow: document.getElementById('cs-startRow').value,
+          endRow: document.getElementById('cs-endRow').value
+        };
+
+        if (!options.studentSheetName || !options.studentIdCol) {
+          return alert('Please select a Roster Sheet and ID Column Letter.');
+        }
+
+        const previewDiv = document.getElementById('cs-previewArea');
+        previewDiv.style.display = 'block';
+        previewDiv.textContent = 'Loading student preview...';
+
+        try {
+          const res = await callBackend('previewStudentsToAffect', options);
+          if (!res || res.total === 0) {
+            previewDiv.textContent = 'No valid student IDs found in specified row range.';
+            return;
+          }
+          previewDiv.innerHTML =
+            `<strong>${res.total} Student(s) Selected:</strong><br>` +
+            res.students.map(s => `• Row ${s.row}: ${escapeHtml(s.name)}`).join('<br>');
+        } catch (err) {
+          previewDiv.innerHTML = '<span style="color:#d93025;">Error: ' + escapeHtml(err.message) + '</span>';
+        }
+      }
+
+      async function csRunCopyProcess() {
+        const options = Object.assign(csCollectSettings(), {
+          sheetId: document.getElementById('cs-templateSheetSelect').value
+        });
+
+        if (!options.templateId || !options.sheetId || !options.studentSheetName || !options.studentIdCol) {
+          return alert('Please complete all required fields.');
+        }
+
+        csSaveSettings();
+        const statusDiv = document.getElementById('cs-status');
+        statusDiv.innerHTML = '<span style="color:#1a73e8;">Scanning target students...</span>';
+
+        try {
+          const preview = await callBackend('previewStudentsToAffect', options);
+          if (!preview || preview.total === 0) {
+            statusDiv.innerHTML = '<strong>No valid student workbooks found in range.</strong>';
+            return;
+          }
+
+          await runBatchWithProgress({
+            items: preview.students,
+            statusDiv: statusDiv,
+            panelSelector: '#tab-copysheet',
+            actionLabel: 'Copying sheet',
+            doneVerb: 'Copied sheet to',
+            formatItemLabel: s => `Row ${s.row}: ${s.name}`,
+            processItem: s =>
+              callBackend('copyTemplateSheetToSingleStudent', Object.assign({}, options, { currentRow: s.row }))
+          });
+        } catch (err) {
+          statusDiv.innerHTML = '<span style="color:#d93025;">Error: ' + escapeHtml(err.message) + '</span>';
+        }
+      }
+
+      // ==================== TAB 4: EMAIL PROGRESS SUMMARY ====================
+      let emLoadedColumns = [];
+
+      function emGetSelectedCols() {
+        return Array.from(document.querySelectorAll('#em-colChecklist input[type="checkbox"]:checked')).map(
+          cb => cb.value
+        );
+      }
+
+      function emCollectOptions() {
+        return {
+          sheetName: document.getElementById('em-sheetName').value,
+          headerRow: document.getElementById('em-headerRow').value,
+          nameCol: document.getElementById('em-nameCol').value,
+          emailCol: document.getElementById('em-emailCol').value,
+          workbookCol: document.getElementById('em-workbookCol').value,
+          dateCol: document.getElementById('em-dateCol').value,
+          startRow: document.getElementById('em-startRow').value,
+          endRow: document.getElementById('em-endRow').value,
+          skipAlreadySent: document.getElementById('em-skipAlreadySent').checked,
+          usePreferredName: document.getElementById('em-usePreferredName').checked,
+          selectedCols: emGetSelectedCols(),
+          itemHeaderLabel: document.getElementById('em-itemHeaderLabel').value.trim(),
+          separator: document.getElementById('em-separator').value,
+          defaultValueHeader: document.getElementById('em-defaultValueHeader').value.trim(),
+          skipBlankItems: document.getElementById('em-skipBlankItems').checked,
+          subject: document.getElementById('em-subject').value.trim(),
+          introText: document.getElementById('em-introText').value,
+          closingText: document.getElementById('em-closingText').value,
+          senderName: document.getElementById('em-senderName').value.trim(),
+          replyTo: document.getElementById('em-replyTo').value.trim(),
+          cc: document.getElementById('em-cc').value.trim(),
+          testEmail: document.getElementById('em-testEmail').value.trim(),
+          saveAsDraft: document.getElementById('em-saveAsDraft').checked
+        };
+      }
+
+      function emSaveSettings() {
+        callBackend('saveEmailSettings', emCollectOptions()).catch(() => {});
+      }
+
+      function emSyncDraftButtonLabel() {
+        const isDraft = document.getElementById('em-saveAsDraft').checked;
+        document.getElementById('em-sendBtn').textContent = isDraft
+          ? 'Create Gmail Drafts for Students'
+          : 'Send Emails to Students';
+      }
+
+      function emUpdateQuotaDisplay(quota) {
+        const el = document.getElementById('em-quotaInfo');
+        if (quota !== null && quota !== undefined) {
+          el.textContent = `Remaining Gmail daily quota: ${Number(quota).toLocaleString()}`;
+        }
+      }
+
+      function emPopulateColSelect(selectEl, columns, { includeNone = false, selectedValue = '' } = {}) {
+        selectEl.innerHTML = '';
+        if (includeNone) {
+          const noneOpt = document.createElement('option');
+          noneOpt.value = '';
+          noneOpt.text = '(None)';
+          selectEl.appendChild(noneOpt);
+        }
+        columns.forEach(c => {
+          const opt = document.createElement('option');
+          opt.value = c.colLetter;
+          opt.text = `${c.colLetter}: ${c.header}`;
+          selectEl.appendChild(opt);
+        });
+        if (selectedValue && columns.some(c => c.colLetter === selectedValue)) {
+          selectEl.value = selectedValue;
+        }
+      }
+
+      function emRenderChecklist(columns, selectedSet) {
+        const container = document.getElementById('em-colChecklist');
+        container.innerHTML = '';
+
+        if (!columns || columns.length === 0) {
+          container.innerHTML = '<span class="sub-label">No headers found in the selected header row.</span>';
+          emUpdateTablePreview();
+          return;
+        }
+
+        columns.forEach(c => {
+          const label = document.createElement('label');
+          label.className = 'col-item';
+
+          const cb = document.createElement('input');
+          cb.type = 'checkbox';
+          cb.value = c.colLetter;
+          cb.checked = selectedSet.has(c.colLetter);
+          cb.addEventListener('change', () => {
+            emUpdateTablePreview();
+            emSaveSettings();
+          });
+
+          const badge = document.createElement('span');
+          badge.className = 'col-badge';
+          badge.textContent = c.colLetter;
+
+          const text = document.createElement('span');
+          text.textContent = c.header;
+
+          label.appendChild(cb);
+          label.appendChild(badge);
+          label.appendChild(text);
+          container.appendChild(label);
+        });
+
+        emUpdateTablePreview();
+      }
+
+      function emSelectDataCols() {
+        const excluded = new Set([
+          document.getElementById('em-nameCol').value,
+          document.getElementById('em-emailCol').value,
+          document.getElementById('em-workbookCol').value,
+          document.getElementById('em-dateCol').value
+        ]);
+        document.querySelectorAll('#em-colChecklist input[type="checkbox"]').forEach(cb => {
+          cb.checked = !excluded.has(cb.value);
+        });
+        emUpdateTablePreview();
+        emSaveSettings();
+      }
+
+      function emClearCols() {
+        document.querySelectorAll('#em-colChecklist input[type="checkbox"]').forEach(cb => {
+          cb.checked = false;
+        });
+        emUpdateTablePreview();
+        emSaveSettings();
+      }
+
+      function emUpdateTablePreview() {
+        const previewEl = document.getElementById('em-tablePreview');
+        const selectedLetters = emGetSelectedCols();
+        if (selectedLetters.length === 0) {
+          previewEl.textContent = 'Select columns above to preview table layout.';
+          return;
+        }
+
+        const sep = document.getElementById('em-separator').value;
+        const itemLabel = document.getElementById('em-itemHeaderLabel').value.trim() || 'Item';
+        const fallbackVal = document.getElementById('em-defaultValueHeader').value.trim() || '% Complete';
+
+        const colByLetter = {};
+        emLoadedColumns.forEach(c => (colByLetter[c.colLetter] = c.header));
+
+        const valueCols = [];
+        const items = [];
+        const seenItems = new Set();
+
+        selectedLetters.forEach(letter => {
+          const rawHeader = colByLetter[letter];
+          if (!rawHeader) return;
+          let itemName = rawHeader;
+          let metricName = fallbackVal;
+
+          if (sep.length > 0) {
+            const sepPos = rawHeader.lastIndexOf(sep);
+            if (sepPos > 0 && sepPos < rawHeader.length - sep.length) {
+              const left = rawHeader.slice(0, sepPos).trim();
+              const right = rawHeader.slice(sepPos + sep.length).trim();
+              if (left && right) {
+                itemName = left;
+                metricName = right;
+              }
+            }
+          }
+
+          if (!valueCols.includes(metricName)) valueCols.push(metricName);
+          if (!seenItems.has(itemName)) {
+            seenItems.add(itemName);
+            items.push(itemName);
+          }
+        });
+
+        const headerPreview = [itemLabel, ...valueCols].map(escapeHtml).join(' | ');
+        const shownItems = items.slice(0, 6).map(escapeHtml).join(', ');
+        const extra = items.length > 6 ? `, +${items.length - 6} more` : '';
+        previewEl.innerHTML =
+          `<strong>Table Columns:</strong> ${headerPreview}<br>` +
+          `<strong>Rows (${items.length}):</strong> ${shownItems}${extra}`;
+      }
+
+      async function emLoadColumns(savedOverride) {
+        const sheetName = document.getElementById('em-sheetName').value;
+        const headerRow = document.getElementById('em-headerRow').value || 1;
+        if (!sheetName) return;
+
+        const checklist = document.getElementById('em-colChecklist');
+        checklist.innerHTML = '<span class="sub-label">Loading columns...</span>';
+
+        try {
+          const res = await callBackend('getEmailSheetColumns', { sheetName, headerRow });
+          emLoadedColumns = (res && res.columns) || [];
+
+          const saved = savedOverride || {};
+          const currentName = saved.nameCol || document.getElementById('em-nameCol').value;
+          const currentEmail = saved.emailCol || document.getElementById('em-emailCol').value;
+          const currentWorkbook =
+            saved.workbookCol !== undefined ? saved.workbookCol : document.getElementById('em-workbookCol').value;
+          const currentDate =
+            saved.dateCol !== undefined ? saved.dateCol : document.getElementById('em-dateCol').value;
+
+          const guessedName = (emLoadedColumns.find(c => /name|student/i.test(c.header)) || emLoadedColumns[0] || {}).colLetter || '';
+          const guessedEmail = (emLoadedColumns.find(c => /e-?mail/i.test(c.header)) || emLoadedColumns[1] || {}).colLetter || '';
+          const guessedWorkbook = (emLoadedColumns.find(c => /workbook|wkbk|tracker|file.*id/i.test(c.header)) || {}).colLetter || '';
+          const guessedDate = (emLoadedColumns.find(c => /date.*sent|emailed|email.*date/i.test(c.header)) || {}).colLetter || '';
+
+          emPopulateColSelect(document.getElementById('em-nameCol'), emLoadedColumns, {
+            includeNone: true,
+            selectedValue: currentName || guessedName
+          });
+          emPopulateColSelect(document.getElementById('em-emailCol'), emLoadedColumns, {
+            includeNone: false,
+            selectedValue: currentEmail || guessedEmail
+          });
+          emPopulateColSelect(document.getElementById('em-workbookCol'), emLoadedColumns, {
+            includeNone: true,
+            selectedValue: saved.workbookCol !== undefined ? currentWorkbook : (currentWorkbook || guessedWorkbook)
+          });
+          emPopulateColSelect(document.getElementById('em-dateCol'), emLoadedColumns, {
+            includeNone: true,
+            selectedValue: saved.dateCol !== undefined ? currentDate : (currentDate || guessedDate)
+          });
+
+          const savedCols = Array.isArray(saved.selectedCols) ? saved.selectedCols : emGetSelectedCols();
+          const validLetters = new Set(emLoadedColumns.map(c => c.colLetter));
+          const selectedSet = new Set(savedCols.filter(l => validLetters.has(l)));
+          emRenderChecklist(emLoadedColumns, selectedSet);
+        } catch (err) {
+          checklist.innerHTML = '<span style="color:#d93025;">Error loading columns: ' + escapeHtml(err.message) + '</span>';
+        }
+      }
+
+      async function emInit() {
+        const sheetSelect = document.getElementById('em-sheetName');
+        try {
+          const saved = await callBackend('getSavedEmailSettings');
+          if (!saved) return;
+
+          populateSheetDropdown(sheetSelect, saved.sheets, saved.sheetName || saved.activeSheet);
+          emUpdateQuotaDisplay(saved.remainingQuota);
+
+          if (saved.headerRow) document.getElementById('em-headerRow').value = saved.headerRow;
+          if (saved.startRow) document.getElementById('em-startRow').value = saved.startRow;
+          if (saved.endRow !== undefined) document.getElementById('em-endRow').value = saved.endRow;
+          if (saved.skipAlreadySent !== undefined) document.getElementById('em-skipAlreadySent').checked = saved.skipAlreadySent;
+          if (saved.usePreferredName !== undefined) document.getElementById('em-usePreferredName').checked = saved.usePreferredName;
+          if (saved.itemHeaderLabel) document.getElementById('em-itemHeaderLabel').value = saved.itemHeaderLabel;
+          if (saved.separator !== undefined) document.getElementById('em-separator').value = saved.separator;
+          if (saved.defaultValueHeader) document.getElementById('em-defaultValueHeader').value = saved.defaultValueHeader;
+          if (saved.skipBlankItems !== undefined) document.getElementById('em-skipBlankItems').checked = saved.skipBlankItems;
+          if (saved.subject) document.getElementById('em-subject').value = saved.subject;
+          if (saved.introText) document.getElementById('em-introText').value = saved.introText;
+          if (saved.closingText) document.getElementById('em-closingText').value = saved.closingText;
+          if (saved.senderName) document.getElementById('em-senderName').value = saved.senderName;
+          if (saved.replyTo) document.getElementById('em-replyTo').value = saved.replyTo;
+          if (saved.cc) document.getElementById('em-cc').value = saved.cc;
+          if (saved.saveAsDraft !== undefined) document.getElementById('em-saveAsDraft').checked = saved.saveAsDraft;
+          emSyncDraftButtonLabel();
+
+          const testEmailInput = document.getElementById('em-testEmail');
+          if (saved.testEmail) testEmailInput.value = saved.testEmail;
+          else if (saved.userEmail && !testEmailInput.value) testEmailInput.value = saved.userEmail;
+
+          await emLoadColumns(saved);
+        } catch (err) {
+          sheetSelect.innerHTML = '<option>Error loading sheets</option>';
+        }
+      }
+
+      async function emPreviewRecipients() {
+        const options = emCollectOptions();
+        if (!options.emailCol) return alert('Please select an Email column.');
+        if (!options.selectedCols.length) return alert('Please select at least one column for the summary table.');
+
+        emSaveSettings();
+        const pDiv = document.getElementById('em-previewArea');
+        pDiv.style.display = 'block';
+        pDiv.textContent = 'Scanning sheet...';
+
+        try {
+          const res = await callBackend('previewProgressEmails', options);
+          emUpdateQuotaDisplay(res.remainingQuota);
+
+          const skippedParts = [];
+          if (res.skippedSent > 0) skippedParts.push(`${res.skippedSent} already sent`);
+          if (res.skippedInvalid > 0) skippedParts.push(`${res.skippedInvalid} missing/invalid email`);
+          const skippedNote = skippedParts.length ? ` (Skipped: ${skippedParts.join(', ')})` : '';
+
+          if (!res || res.total === 0) {
+            pDiv.innerHTML = `<strong>No eligible recipients found.</strong>${escapeHtml(skippedNote)}`;
+            return;
+          }
+
+          pDiv.innerHTML =
+            `<strong>${res.total} Recipient(s) Ready:</strong>${escapeHtml(skippedNote)}<br>` +
+            res.recipients
+              .map(r => {
+                const prefBadge = r.preferredUsed ? ' <span style="color:#137333;">[preferred]</span>' : '';
+                const wbBadge = r.workbookUrl ? ' <span style="color:#1a73e8;">[wb link]</span>' : '';
+                return `• Row ${r.row}: <strong>${escapeHtml(r.name)}</strong> (Hi ${escapeHtml(r.firstName)}) &lt;${escapeHtml(r.email)}&gt;${prefBadge}${wbBadge}`;
+              })
+              .join('<br>');
+        } catch (err) {
+          pDiv.innerHTML = '<span style="color:#d93025;">Error: ' + escapeHtml(err.message) + '</span>';
+        }
+      }
+
+      async function emOpenPreviewModal() {
+        const options = emCollectOptions();
+        if (!options.emailCol) return alert('Please select an Email column.');
+        if (!options.selectedCols.length) return alert('Please select at least one column for the summary table.');
+
+        emSaveSettings();
+        const statusDiv = document.getElementById('em-status');
+        const btn = document.getElementById('em-modalBtn');
+        btn.disabled = true;
+        statusDiv.innerHTML = '<span style="color:#1a73e8;">Opening interactive email preview...</span>';
+
+        try {
+          await callBackend('showEmailPreviewModal', options);
+          statusDiv.textContent = '';
+        } catch (err) {
+          statusDiv.innerHTML = '<span style="color:#d93025;">Error: ' + escapeHtml(err.message) + '</span>';
+        } finally {
+          btn.disabled = false;
+        }
+      }
+
+      async function emSendTestEmail() {
+        const options = emCollectOptions();
+        if (!options.emailCol) return alert('Please select an Email column.');
+        if (!options.selectedCols.length) return alert('Please select at least one column for the summary table.');
+        if (!options.testEmail) return alert('Please enter a Test Preview Recipient email address.');
+
+        emSaveSettings();
+        const statusDiv = document.getElementById('em-status');
+        const btn = document.getElementById('em-testBtn');
+        btn.disabled = true;
+        statusDiv.innerHTML = '<span style="color:#1a73e8;">Sending random student preview copy...</span>';
+
+        try {
+          const res = await callBackend('sendTestProgressEmail', options);
+          emUpdateQuotaDisplay(res.remainingQuota);
+          statusDiv.innerHTML =
+            `<span style="color:#137333;"><strong>Test email sent!</strong></span><br>` +
+            `Sent to: <strong>${escapeHtml(res.testEmail)}</strong><br>` +
+            `Random sample (Row ${res.studentRow}): <strong>${escapeHtml(res.studentToHeader || res.studentName)}</strong> (${res.itemCount} table row(s))`;
+        } catch (err) {
+          statusDiv.innerHTML = '<span style="color:#d93025;">Error: ' + escapeHtml(err.message) + '</span>';
+        } finally {
+          btn.disabled = false;
+        }
+      }
+
+      async function emSendAllEmails() {
+        const options = emCollectOptions();
+        if (!options.emailCol) return alert('Please select an Email column.');
+        if (!options.selectedCols.length) return alert('Please select at least one column for the summary table.');
+        if (!options.subject) return alert('Please enter an email Subject.');
+
+        emSaveSettings();
+        const statusDiv = document.getElementById('em-status');
+        statusDiv.innerHTML = '<span style="color:#1a73e8;">Scanning recipients...</span>';
+
+        try {
+          const scan = await callBackend('previewProgressEmails', options);
+          emUpdateQuotaDisplay(scan.remainingQuota);
+
+          if (!scan || scan.total === 0) {
+            statusDiv.innerHTML = '<strong>No eligible recipients found.</strong>';
+            return;
+          }
+
+          if (!options.saveAsDraft && scan.remainingQuota !== null && scan.total > scan.remainingQuota) {
+            statusDiv.innerHTML =
+              `<span style="color:#d93025;">Not enough Gmail quota remaining (${scan.remainingQuota} left, ${scan.total} needed).</span>`;
+            return;
+          }
+
+          const promptMsg = options.saveAsDraft
+            ? `Create ${scan.total} Gmail Draft(s) for students?\n\nSubject: ${options.subject}\n\nNo emails will be sent until you review and send them from Gmail Drafts.`
+            : `Send progress summary emails to ${scan.total} student(s) via Gmail?\n\nSubject: ${options.subject}\n\nEach email will appear in your Gmail Sent folder.`;
+
+          if (!confirm(promptMsg)) {
+            statusDiv.textContent = options.saveAsDraft ? 'Draft creation cancelled.' : 'Sending cancelled.';
+            return;
+          }
+
+          await runBatchWithProgress({
+            items: scan.recipients,
+            statusDiv: statusDiv,
+            panelSelector: '#tab-email',
+            actionLabel: options.saveAsDraft ? 'Creating draft' : 'Sending',
+            doneVerb: options.saveAsDraft ? 'Created Gmail drafts for' : 'Sent emails to',
+            formatItemLabel: r => `Row ${r.row}: ${r.name} (${r.email})`,
+            processItem: r =>
+              callBackend('sendSingleProgressEmail', Object.assign({}, options, { currentRow: r.row }))
+          });
+        } catch (err) {
+          statusDiv.innerHTML = `<span style="color:#d93025;">Error: ${escapeHtml(err.message)}</span>`;
+        }
+      }
+
+      // ==================== BOOTSTRAP ====================
+      function initAllTabs() {
+        genInit();
+        fbInit();
+        csInit();
+        emInit();
+      }
+
+      window.addEventListener('DOMContentLoaded', () => {
+        initAllTabs();
+
+        document.querySelectorAll('#tab-feedback input, #tab-feedback select').forEach(el => {
+          if (el.id !== 'fb-templateSheetSelect') {
+            el.addEventListener('change', fbSaveSettings);
+          }
+        });
+        document.getElementById('fb-templateSheetSelect').addEventListener('change', e => {
+          if (!e.target.value) return;
+          try {
+            const parsed = JSON.parse(e.target.value);
+            document.getElementById('fb-targetSheetName').value = parsed.name;
+            document.getElementById('fb-targetGid').value = parsed.id;
+            fbSaveSettings();
+          } catch (err) {}
+        });
+
+        document.querySelectorAll('#tab-copysheet input, #tab-copysheet select').forEach(el => {
+          el.addEventListener('change', csSaveSettings);
+        });
+        document.getElementById('cs-templateSheetSelect').addEventListener('change', csUpdateProtectionSummary);
+
+        document.getElementById('em-sheetName').addEventListener('change', () => {
+          emLoadColumns();
+          emSaveSettings();
+        });
+        document.getElementById('em-headerRow').addEventListener('change', () => {
+          emLoadColumns();
+          emSaveSettings();
+        });
+        document.getElementById('em-saveAsDraft').addEventListener('change', () => {
+          emSyncDraftButtonLabel();
+          emSaveSettings();
+        });
+        ['em-itemHeaderLabel', 'em-separator', 'em-defaultValueHeader'].forEach(id => {
+          document.getElementById(id).addEventListener('input', emUpdateTablePreview);
+        });
+        document.querySelectorAll('#tab-email input, #tab-email select, #tab-email textarea').forEach(el => {
+          if (el.id !== 'em-sheetName' && el.id !== 'em-headerRow' && el.id !== 'em-saveAsDraft') {
+            el.addEventListener('change', emSaveSettings);
+          }
+        });
+      });
+    </script>
+  </body>
+</html>

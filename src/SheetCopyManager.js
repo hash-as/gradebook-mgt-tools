@@ -1,0 +1,313 @@
+/**
+ * Copy Sheet to Student Workbooks Manager
+ *
+ * Supports full Google URL or bare ID inputs, batched previews, and both
+ * row-by-row live progress execution (`copyTemplateSheetToSingleStudent`)
+ * and legacy batch execution (`copyTemplateSheetToStudents`).
+ */
+
+/**
+ * Saves sidebar options to DocumentProperties so they persist per workbook.
+ */
+function saveCopySheetSettings(settings) {
+  const props = PropertiesService.getDocumentProperties();
+  props.setProperty('copySheetSettings', JSON.stringify(settings));
+}
+
+/**
+ * Retrieves saved sidebar options from DocumentProperties.
+ */
+function getSavedCopySheetSettings() {
+  const props = PropertiesService.getDocumentProperties();
+  const data = props.getProperty('copySheetSettings');
+  const saved = data ? JSON.parse(data) : {};
+
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  saved.sheets = ss.getSheets().map(s => s.getName());
+  saved.activeSheet = ss.getActiveSheet().getName();
+
+  return saved;
+}
+
+/**
+ * Retrieves list of sheets from a template spreadsheet (accepts full URL or bare ID)
+ * with their ID, name, visibility, and protection status.
+ */
+function getTemplateSheetDetails(templateUrlOrId) {
+  const templateId = extractId_(templateUrlOrId);
+  if (!templateId) throw new Error('A valid Template Workbook URL or ID is required.');
+
+  const templateSs = SpreadsheetApp.openById(templateId);
+  const sheets = templateSs.getSheets();
+
+  return sheets.map(sheet => {
+    const protections = sheet.getProtections(SpreadsheetApp.ProtectionType.RANGE);
+    const sheetProtection = sheet.getProtections(SpreadsheetApp.ProtectionType.SHEET)[0];
+
+    const lockedSummary = [];
+    if (sheetProtection) {
+      const unprotected = sheetProtection.getUnprotectedRanges().map(r => r.getA1Notation());
+      lockedSummary.push(
+        unprotected.length > 0 ? `Sheet locked (Editable: ${unprotected.join(', ')})` : 'Entire sheet locked'
+      );
+    }
+    if (protections.length > 0) {
+      const lockedRanges = protections.map(p => p.getRange().getA1Notation());
+      lockedSummary.push(`Locked ranges: ${lockedRanges.join(', ')}`);
+    }
+    if (lockedSummary.length === 0) {
+      lockedSummary.push('No cell protection');
+    }
+
+    return {
+      id: sheet.getSheetId(),
+      name: sheet.getName(),
+      isHidden: sheet.isSheetHidden(),
+      protectionInfo: lockedSummary.join(' | '),
+    };
+  });
+}
+
+/**
+ * Previews which students will be affected based on sheet name, column, and row range.
+ */
+function previewStudentsToAffect(options) {
+  const { studentSheetName, studentIdCol, startRow = 2, endRow } = options;
+  const activeSs = SpreadsheetApp.getActiveSpreadsheet();
+  const infoSheet = activeSs.getSheetByName(studentSheetName) || activeSs.getActiveSheet();
+  if (!infoSheet) throw new Error(`Sheet "${studentSheetName}" not found.`);
+
+  const lastSheetRow = infoSheet.getLastRow();
+  const actualStart = Math.max(1, parseInt(startRow, 10) || 2);
+  const actualEnd = endRow ? Math.min(lastSheetRow, parseInt(endRow, 10)) : lastSheetRow;
+
+  if (actualStart > actualEnd || actualEnd < 1) {
+    return { total: 0, students: [] };
+  }
+
+  const idColIndex = letterToColumn(studentIdCol);
+  if (!idColIndex) throw new Error('Valid Student Workbook ID Column letter is required.');
+
+  const rowsCount = actualEnd - actualStart + 1;
+  const rawData = infoSheet.getRange(actualStart, 1, rowsCount, infoSheet.getLastColumn()).getDisplayValues();
+
+  const studentList = [];
+  rawData.forEach((row, idx) => {
+    const rowNum = actualStart + idx;
+    const wbId = extractId_(row[idColIndex - 1]);
+    const studentName = row[0] ? String(row[0]).trim() : `Row ${rowNum}`;
+
+    if (wbId) {
+      studentList.push({
+        row: rowNum,
+        name: studentName,
+        id: wbId,
+      });
+    }
+  });
+
+  return { total: studentList.length, students: studentList };
+}
+
+/**
+ * Copies the selected template sheet into a SINGLE student workbook (called row-by-row
+ * from ToolsSidebar for live progress bars, Cancel support, and timeout safety).
+ */
+function copyTemplateSheetToSingleStudent(options) {
+  const rowNum = parseInt(options.currentRow, 10);
+  if (!rowNum || rowNum < 1) {
+    return { success: 0, errors: ['Invalid row number.'] };
+  }
+
+  const templateId = extractId_(options.templateId);
+  if (!templateId) {
+    return { success: 0, errors: [`Row ${rowNum}: Valid Template Workbook URL or ID is required.`] };
+  }
+
+  const targetGid = parseInt(options.sheetId, 10);
+  const templateSs = SpreadsheetApp.openById(templateId);
+  const templateSheet = templateSs.getSheets().find(s => s.getSheetId() === targetGid);
+  if (!templateSheet) {
+    return { success: 0, errors: [`Row ${rowNum}: Could not find selected sheet in Template Workbook.`] };
+  }
+
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const rosterSheet = ss.getSheetByName(options.studentSheetName) || ss.getActiveSheet();
+  const idColIdx = letterToColumn(options.studentIdCol);
+  const studentId = extractId_(rosterSheet.getRange(rowNum, idColIdx).getDisplayValue());
+
+  if (!studentId) {
+    return { success: 0, skipped: 1, errors: [] };
+  }
+
+  return copySheetIntoStudentWorkbook_(templateSheet, studentId, templateSheet.getName(), targetGid, rowNum, options);
+}
+
+/**
+ * Legacy single-call copy across all rows in range (kept for backwards compatibility).
+ */
+function copyTemplateSheetToStudents(options) {
+  const templateId = extractId_(options.templateId);
+  if (!templateId) throw new Error('A valid Template Workbook URL or ID is required.');
+
+  const templateSs = SpreadsheetApp.openById(templateId);
+  const targetGid = parseInt(options.sheetId, 10);
+  const templateSheet = templateSs.getSheets().find(s => s.getSheetId() === targetGid);
+  if (!templateSheet) {
+    throw new Error('Could not find the selected sheet in the Template Workbook.');
+  }
+
+  const preview = previewStudentsToAffect(options);
+  let successCount = 0;
+  let errors = [];
+  const originalName = templateSheet.getName();
+
+  for (let i = 0; i < preview.students.length; i++) {
+    const s = preview.students[i];
+    const res = copySheetIntoStudentWorkbook_(templateSheet, s.id, originalName, targetGid, s.row, options);
+    if (res.success) successCount++;
+    if (res.errors && res.errors.length) errors = errors.concat(res.errors);
+  }
+
+  return { success: successCount, errors: errors };
+}
+
+/* ==================== INTERNAL HELPERS ==================== */
+
+/**
+ * Copies or overwrites a template sheet into a single student's spreadsheet,
+ * preserving layout, dimensions, visibility, frozen panes, and protections.
+ */
+function copySheetIntoStudentWorkbook_(templateSheet, studentId, originalName, targetGid, rowNum, options) {
+  try {
+    const studentSs = SpreadsheetApp.openById(studentId);
+    const existingSheet = studentSs
+      .getSheets()
+      .find(s => s.getSheetId() === targetGid || s.getName() === originalName);
+
+    if (existingSheet) {
+      // OVERWRITE MODE: Make it 100% identical while preserving existing GID
+      existingSheet.setName(originalName);
+      existingSheet.clear();
+
+      existingSheet.showRows(1, existingSheet.getMaxRows());
+      existingSheet.showColumns(1, existingSheet.getMaxColumns());
+
+      const tempSheet = templateSheet.copyTo(studentSs);
+
+      // 1. Sync exact dimensions
+      const maxRows = tempSheet.getMaxRows();
+      const maxCols = tempSheet.getMaxColumns();
+
+      const curCols = existingSheet.getMaxColumns();
+      if (curCols < maxCols) existingSheet.insertColumnsAfter(curCols, maxCols - curCols);
+      else if (curCols > maxCols) existingSheet.deleteColumns(maxCols + 1, curCols - maxCols);
+
+      const curRows = existingSheet.getMaxRows();
+      if (curRows < maxRows) existingSheet.insertRowsAfter(curRows, maxRows - curRows);
+      else if (curRows > maxRows) existingSheet.deleteRows(maxRows + 1, curRows - maxRows);
+
+      // 2. Sync view (frozen rows/cols, gridlines)
+      existingSheet.setFrozenRows(tempSheet.getFrozenRows());
+      existingSheet.setFrozenColumns(tempSheet.getFrozenColumns());
+      existingSheet.setHiddenGridlines(tempSheet.hasHiddenGridlines());
+
+      // 3. Copy all data, formats, data validations, and merges
+      tempSheet.getRange(1, 1, maxRows, maxCols).copyTo(existingSheet.getRange(1, 1));
+
+      // 4. Copy column widths & hidden columns
+      for (let c = 1; c <= maxCols; c++) {
+        existingSheet.setColumnWidth(c, tempSheet.getColumnWidth(c));
+        if (tempSheet.isColumnHiddenByUser(c)) existingSheet.hideColumns(c);
+      }
+
+      // 5. Copy custom row heights (within data range)
+      const maxDataRow = tempSheet.getLastRow();
+      for (let i = 1; i <= maxDataRow; i++) {
+        const h = tempSheet.getRowHeight(i);
+        if (h !== 21) existingSheet.setRowHeight(i, h);
+      }
+
+      // 6. Copy hidden rows (batched)
+      let startHidden = -1;
+      for (let i = 1; i <= maxRows; i++) {
+        if (tempSheet.isRowHiddenByUser(i)) {
+          if (startHidden === -1) startHidden = i;
+        } else if (startHidden !== -1) {
+          existingSheet.hideRows(startHidden, i - startHidden);
+          startHidden = -1;
+        }
+      }
+      if (startHidden !== -1) {
+        existingSheet.hideRows(startHidden, maxRows - startHidden + 1);
+      }
+
+      // 7. Cleanup temp sheet
+      studentSs.deleteSheet(tempSheet);
+
+      // 8. Clone protections
+      copyProtections(templateSheet, existingSheet);
+
+      if (options.makeVisible) existingSheet.showSheet();
+      return { success: 1, errors: [] };
+    }
+
+    // NOT FOUND MODE: Create as a brand-new sheet if allowed
+    if (options.allowNewSheet) {
+      const newSheet = templateSheet.copyTo(studentSs);
+      newSheet.setName(originalName);
+      copyProtections(templateSheet, newSheet);
+      if (options.makeVisible) newSheet.showSheet();
+      return { success: 1, errors: [] };
+    }
+
+    return {
+      success: 0,
+      errors: [`Row ${rowNum}: Skipped. Target sheet missing, and 'Allow new sheet' was unchecked.`],
+    };
+  } catch (e) {
+    return { success: 0, errors: [`Row ${rowNum}: Failed - ${e.message}`] };
+  }
+}
+
+/**
+ * Strictly clones sheet and range protections from sourceSheet to targetSheet.
+ */
+function copyProtections(sourceSheet, targetSheet) {
+  targetSheet.getProtections(SpreadsheetApp.ProtectionType.SHEET).forEach(p => p.remove());
+  targetSheet.getProtections(SpreadsheetApp.ProtectionType.RANGE).forEach(p => p.remove());
+
+  const sheetProts = sourceSheet.getProtections(SpreadsheetApp.ProtectionType.SHEET);
+  if (sheetProts.length > 0) {
+    const sp = sheetProts[0];
+    const newP = targetSheet.protect();
+    newP.setDescription(sp.getDescription());
+    newP.setWarningOnly(sp.isWarningOnly());
+    if (!sp.isWarningOnly()) {
+      newP.removeEditors(newP.getEditors());
+      const editors = sp.getEditors().map(e => e.getEmail());
+      if (editors.length > 0) {
+        try {
+          newP.addEditors(editors);
+        } catch (e) {}
+      }
+    }
+    const unprotected = sp.getUnprotectedRanges().map(r => targetSheet.getRange(r.getA1Notation()));
+    newP.setUnprotectedRanges(unprotected);
+  }
+
+  sourceSheet.getProtections(SpreadsheetApp.ProtectionType.RANGE).forEach(p => {
+    const newP = targetSheet.getRange(p.getRange().getA1Notation()).protect();
+    newP.setDescription(p.getDescription());
+    newP.setWarningOnly(p.isWarningOnly());
+    if (!p.isWarningOnly()) {
+      newP.removeEditors(newP.getEditors());
+      const editors = p.getEditors().map(e => e.getEmail());
+      if (editors.length > 0) {
+        try {
+          newP.addEditors(editors);
+        } catch (e) {}
+      }
+    }
+  });
+}

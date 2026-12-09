@@ -1,0 +1,15 @@
+{
+  "timeZone": "{{TIMEZONE}}",
+  "dependencies": {
+    "libraries": [
+      {
+        "userSymbol": "WorkbookLib",
+        "libraryId": "{{LIBRARY_ID}}",
+        "version": "{{LIBRARY_VERSION}}",
+        "developmentMode": {{DEV_MODE}}
+      }
+    ]
+  },
+  "exceptionLogging": "STACKDRIVER",
+  "runtimeVersion": "V8"
+}

@@ -1,0 +1,83 @@
+/**
+ * Unified sidebar entrypoint and universal action router for WorkbookLib.
+ *
+ * Pair this with the thin bound wrapper (`wrapper/Code.js`):
+ *   - `WorkbookLib.showSidebar()` opens the tabbed ToolsSidebar panel.
+ *   - `WorkbookLib.runAction(action, payload)` dispatches all client requests.
+ *
+ * To add a new tool in the future:
+ *   1. Add the backend functions in a new `src/*Manager.js` file.
+ *   2. Register the action names in `ACTION_REGISTRY` below.
+ *   3. Add a tab section in `src/ToolsSidebar.html`.
+ *   4. Run `npm run push` — no bound spreadsheet scripts need to be edited.
+ */
+
+/**
+ * Registry of all actions callable from `ToolsSidebar.html` via `runAction()`.
+ * Each handler receives the optional `payload` argument from the sidebar.
+ */
+const ACTION_REGISTRY = {
+  // Shared
+  getSheetInfo: () => getSheetInfo(),
+
+  // Workbook Generator & Sharing (GeneratorManager.js)
+  getSettings: () => getSettings(),
+  saveSettings: (payload) => saveSettings(payload),
+  scanGenerateTargets: (payload) => scanGenerateTargets(payload),
+  prepareGenerateFolder: (payload) => prepareGenerateFolder(payload),
+  previewGenerate: (payload) => previewGenerate(payload),
+  generateSingleWorkbook: (payload) => generateSingleWorkbook(payload),
+  generateWorkbooks: (payload) => generateWorkbooks(payload),
+  scanShareTargets: (payload) => scanShareTargets(payload),
+  previewShare: (payload) => previewShare(payload),
+  shareSingleWorkbook: (payload) => shareSingleWorkbook(payload),
+  shareWorkbooks: (payload) => shareWorkbooks(payload),
+
+  // Push Feedback (FeedbackManager.js)
+  getSavedFeedbackSettings: () => getSavedFeedbackSettings(),
+  saveFeedbackSettings: (payload) => saveFeedbackSettings(payload),
+  previewFeedbackPush: (payload) => previewFeedbackPush(payload),
+  runFeedbackPush: (payload) => runFeedbackPush(payload),
+
+  // Copy Sheet to Student Workbooks (SheetCopyManager.js)
+  getSavedCopySheetSettings: () => getSavedCopySheetSettings(),
+  saveCopySheetSettings: (payload) => saveCopySheetSettings(payload),
+  getTemplateSheetDetails: (payload) => getTemplateSheetDetails(payload),
+  previewStudentsToAffect: (payload) => previewStudentsToAffect(payload),
+  copyTemplateSheetToSingleStudent: (payload) => copyTemplateSheetToSingleStudent(payload),
+  copyTemplateSheetToStudents: (payload) => copyTemplateSheetToStudents(payload),
+
+  // Email Progress Summary (EmailManager.js)
+  getSavedEmailSettings: () => getSavedEmailSettings(),
+  saveEmailSettings: (payload) => saveEmailSettings(payload),
+  getEmailSheetColumns: (payload) => getEmailSheetColumns(payload),
+  previewProgressEmails: (payload) => previewProgressEmails(payload),
+  showEmailPreviewModal: (payload) => showEmailPreviewModal(payload),
+  sendTestProgressEmail: (payload) => sendTestProgressEmail(payload),
+  sendSingleProgressEmail: (payload) => sendSingleProgressEmail(payload),
+};
+
+/**
+ * Opens the unified Workbook Tools sidebar inside the active spreadsheet.
+ */
+function showSidebar() {
+  const html = HtmlService.createHtmlOutputFromFile('ToolsSidebar')
+    .setTitle('Workbook Tools')
+    .setWidth(320);
+  SpreadsheetApp.getUi().showSidebar(html);
+}
+
+/**
+ * Universal dispatcher called by the bound wrapper's `runAction(action, payload)`.
+ *
+ * @param {string} action - Registered action name in `ACTION_REGISTRY`.
+ * @param {*} [payload] - Optional arguments passed from the sidebar UI.
+ * @returns {*} Action return value serialized back to `google.script.run`.
+ */
+function runAction(action, payload) {
+  const handler = ACTION_REGISTRY[action];
+  if (typeof handler !== 'function') {
+    throw new Error(`Unknown WorkbookLib action: "${action}"`);
+  }
+  return handler(payload);
+}

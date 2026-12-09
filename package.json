@@ -1,0 +1,36 @@
+{
+  "name": "gradebook-mgt-tools",
+  "version": "1.0.0",
+  "description": "Google Apps Script library and wrapper tools for managing course workbooks in Google Sheets.",
+  "private": true,
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "login": "clasp login",
+    "logout": "clasp logout",
+    "status": "clasp status",
+    "pull": "clasp pull",
+    "push": "clasp push",
+    "push:force": "clasp push --force",
+    "version": "clasp version",
+    "versions": "clasp versions",
+    "open": "clasp open-script",
+    "attach": "node scripts/attach.mjs",
+    "create-sheet": "node scripts/attach.mjs --new"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hash-as/gradebook-mgt-tools.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/hash-as/gradebook-mgt-tools/issues"
+  },
+  "homepage": "https://github.com/hash-as/gradebook-mgt-tools#readme",
+  "devDependencies": {
+    "@google/clasp": "^3.4.1",
+    "@types/google-apps-script": "^2.0.18"
+  }
+}

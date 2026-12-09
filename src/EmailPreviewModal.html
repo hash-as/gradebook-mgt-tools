@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <base target="_top">
+    <style>
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        font-family: Roboto, Arial, sans-serif;
+        font-size: 13px;
+        color: #202124;
+        display: flex;
+        flex-direction: column;
+        height: 100vh;
+        background: #f8f9fa;
+      }
+      .toolbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 10px 14px;
+        background: #ffffff;
+        border-bottom: 1px solid #dadce0;
+      }
+      .nav-group { display: flex; align-items: center; gap: 6px; flex: 1; }
+      .nav-btn {
+        padding: 6px 10px;
+        border: 1px solid #dadce0;
+        background: #f8f9fa;
+        border-radius: 4px;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .nav-btn:hover:not(:disabled) { background: #eef1f5; }
+      .nav-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+      select {
+        flex: 1;
+        padding: 6px 8px;
+        border: 1px solid #dadce0;
+        border-radius: 4px;
+        font-size: 12px;
+      }
+      .badge {
+        font-size: 11px;
+        font-weight: 600;
+        padding: 4px 8px;
+        border-radius: 12px;
+        background: #e8f0fe;
+        color: #174ea6;
+        white-space: nowrap;
+      }
+      .meta {
+        padding: 10px 14px;
+        background: #ffffff;
+        border-bottom: 1px solid #e0e0e0;
+        font-size: 12.5px;
+        line-height: 1.5;
+      }
+      .meta-row { display: flex; gap: 8px; }
+      .meta-label { font-weight: 600; color: #5f6368; min-width: 56px; }
+      .frame-wrap {
+        flex: 1;
+        padding: 10px;
+        overflow: hidden;
+      }
+      iframe {
+        width: 100%;
+        height: 100%;
+        border: 1px solid #dadce0;
+        border-radius: 6px;
+        background: #f4f6f8;
+      }
+      .footer {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 8px 14px;
+        background: #ffffff;
+        border-top: 1px solid #dadce0;
+        font-size: 11.5px;
+        color: #5f6368;
+      }
+      .close-btn {
+        padding: 6px 14px;
+        border: none;
+        border-radius: 4px;
+        background: #1a73e8;
+        color: #ffffff;
+        font-weight: 600;
+        font-size: 12px;
+        cursor: pointer;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="toolbar">
+      <div class="nav-group">
+        <button class="nav-btn" id="prevBtn" onclick="step(-1)">&#x25C0; Prev</button>
+        <select id="studentSelect" onchange="renderIndex(Number(this.value))"></select>
+        <button class="nav-btn" id="nextBtn" onclick="step(1)">Next &#x25B6;</button>
+      </div>
+      <span class="badge"><?= deliveryMode ?></span>
+    </div>
+
+    <div class="meta">
+      <div class="meta-row"><span class="meta-label">To:</span><span id="metaTo"></span></div>
+      <div class="meta-row"><span class="meta-label">Subject:</span><strong id="metaSubject"></strong></div>
+    </div>
+
+    <div class="frame-wrap">
+      <iframe id="previewFrame" sandbox="allow-popups allow-popups-to-escape-sandbox"></iframe>
+    </div>
+
+    <div class="footer">
+      <span id="counterNote"></span>
+      <button class="close-btn" onclick="google.script.host.close()">Close Preview</button>
+    </div>
+
+    <script>
+      const PREVIEWS = <?!= previewsJson ?>;
+      const TOTAL_COUNT = <?= totalCount ?>;
+      let currentIdx = 0;
+
+      function init() {
+        const select = document.getElementById('studentSelect');
+        PREVIEWS.forEach((p, idx) => {
+          const opt = document.createElement('option');
+          opt.value = idx;
+          opt.text = `Row ${p.row}: ${p.toHeader}`;
+          select.appendChild(opt);
+        });
+        renderIndex(0);
+      }
+
+      function step(delta) {
+        renderIndex(currentIdx + delta);
+      }
+
+      function renderIndex(idx) {
+        if (!PREVIEWS.length) return;
+        currentIdx = Math.max(0, Math.min(PREVIEWS.length - 1, idx));
+        const item = PREVIEWS[currentIdx];
+
+        document.getElementById('studentSelect').value = String(currentIdx);
+        document.getElementById('prevBtn').disabled = currentIdx === 0;
+        document.getElementById('nextBtn').disabled = currentIdx === PREVIEWS.length - 1;
+        document.getElementById('metaTo').textContent = item.toHeader;
+        document.getElementById('metaSubject').textContent = item.subject;
+        document.getElementById('previewFrame').srcdoc = item.htmlBody;
+
+        const capNote = TOTAL_COUNT > PREVIEWS.length
+          ? ` (showing first ${PREVIEWS.length} of ${TOTAL_COUNT})`
+          : '';
+        document.getElementById('counterNote').textContent =
+          `Preview ${currentIdx + 1} of ${PREVIEWS.length}${capNote} — no emails have been sent.`;
+      }
+
+      window.addEventListener('DOMContentLoaded', init);
+    </script>
+  </body>
+</html>

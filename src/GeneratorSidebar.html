@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <base target="_top">
+    <style>
+      body { font-family: Arial, sans-serif; padding: 15px; margin: 0; }
+      h3 { font-size: 14px; margin: 15px 0 5px 0; border-bottom: 1px solid #ccc; padding-bottom: 3px; }
+      .form-group { margin-bottom: 10px; display: flex; align-items: center; justify-content: space-between; }
+      label { font-weight: bold; font-size: 12px; flex-basis: 45%; }
+      input, select { width: 50%; padding: 6px; box-sizing: border-box; border: 1px solid #ccc; border-radius: 4px; font-size: 12px; }
+      .main-input { width: 100%; margin-top: 4px; }
+      .button-row { display: flex; gap: 5px; margin-top: 15px; }
+      .action-btn { flex: 1; padding: 10px 5px; border: none; border-radius: 4px; cursor: pointer; font-weight: bold; font-size: 11px; }
+      .btn-prev { background-color: #fbbc04; color: #333; }
+      .btn-gen { background-color: #1a73e8; color: white; }
+      .btn-share { background-color: #34a853; color: white; }
+      button:disabled { background-color: #cccccc !important; cursor: not-allowed; }
+      #status { margin-top: 15px; font-size: 13px; color: #333; max-height: 200px; overflow-y: auto; }
+      
+      .map-row { display: flex; align-items: center; gap: 4px; margin-bottom: 6px; }
+      .map-row input { width: 22%; padding: 4px; }
+      .map-row span { font-size: 11px; }
+      .map-del { background: #ea4335; color: white; border: none; border-radius: 3px; cursor: pointer; font-weight: bold; padding: 2px 6px; }
+      .btn-add { background: #f1f3f4; border: 1px dashed #ccc; padding: 5px; width: 100%; border-radius: 4px; cursor: pointer; font-size: 11px; font-weight: bold; margin-top: 5px; }
+    </style>
+  </head>
+  <body>
+    <h3>Main Setup</h3>
+    
+    <div style="margin-bottom: 10px;">
+      <label>Template File ID:</label>
+      <input type="text" id="templateId" class="main-input" placeholder="Enter Template Sheet ID">
+    </div>
+
+    <div style="margin-bottom: 10px;">
+      <label>Target Folder Name:</label>
+      <input type="text" id="folderName" class="main-input" value="Student Workbooks">
+    </div>
+
+    <div class="form-group">
+      <label>Source Sheet:</label>
+      <select id="sheetName"></select>
+    </div>
+
+    <div class="form-group">
+      <label>Start Row:</label>
+      <input type="number" id="startRow" value="2" min="1">
+    </div>
+
+    <div class="form-group">
+      <label>End Row:</label>
+      <input type="number" id="endRow" value="50" min="1">
+    </div>
+
+    <h3>File Naming</h3>
+    <div style="margin-bottom: 10px;">
+      <span style="font-size: 10px; color: #666;">Use column letters in brackets. Example: &lt;C&gt;-&lt;A&gt; Workbook</span>
+      <input type="text" id="namingPattern" class="main-input" value="<C>-<A> Workbook">
+    </div>
+
+    <h3>Required Columns</h3>
+    <div class="form-group">
+      <label>Name Column:</label>
+      <input type="text" id="nameCol" value="A">
+    </div>
+    <div class="form-group">
+      <label>Email Column:</label>
+      <input type="text" id="emailCol" value="B">
+    </div>
+    <div class="form-group">
+      <label>Wkbk ID Col:</label>
+      <input type="text" id="idCol" value="H">
+    </div>
+    <div class="form-group">
+      <label>Date Shared Col:</label>
+      <input type="text" id="dateCol" value="I">
+    </div>
+
+    <h3>Cell Mappings</h3>
+    <div id="mappingContainer"></div>
+    <button class="btn-add" onclick="addMappingRow()">+ Add Field Mapping</button>
+
+    <div class="button-row">
+      <button class="action-btn btn-prev" onclick="runAction('previewGenerate')">Preview Generate</button>
+      <button class="action-btn btn-gen" onclick="runAction('generateWorkbooks')">Run Generate</button>
+    </div>
+
+    <div class="button-row">
+      <button class="action-btn btn-prev" onclick="runAction('previewShare')">Preview Share</button>
+      <button class="action-btn btn-share" onclick="runAction('shareWorkbooks')">Run Share</button>
+    </div>
+
+    <div id="status"></div>
+
+    <script>
+      window.onload = function() {
+        google.script.run
+          .withSuccessHandler(function(info) {
+            const select = document.getElementById('sheetName');
+            info.sheets.forEach(name => {
+              const opt = document.createElement('option');
+              opt.value = name; opt.text = name;
+              select.appendChild(opt);
+            });
+            select.value = info.activeSheet;
+
+            // Load saved settings
+            google.script.run
+              .withSuccessHandler(function(saved) {
+                if (saved) {
+                  if (saved.templateId) document.getElementById('templateId').value = saved.templateId;
+                  if (saved.folderName) document.getElementById('folderName').value = saved.folderName;
+                  if (saved.sheetName && info.sheets.includes(saved.sheetName)) select.value = saved.sheetName;
+                  if (saved.startRow) document.getElementById('startRow').value = saved.startRow;
+                  if (saved.endRow) document.getElementById('endRow').value = saved.endRow;
+                  if (saved.namingPattern) document.getElementById('namingPattern').value = saved.namingPattern;
+                  if (saved.nameCol) document.getElementById('nameCol').value = saved.nameCol;
+                  if (saved.emailCol) document.getElementById('emailCol').value = saved.emailCol;
+                  if (saved.idCol) document.getElementById('idCol').value = saved.idCol;
+                  if (saved.dateCol) document.getElementById('dateCol').value = saved.dateCol;
+
+                  // Restore mappings
+                  const container = document.getElementById('mappingContainer');
+                  container.innerHTML = '';
+                  if (saved.mappings && saved.mappings.length > 0) {
+                    saved.mappings.forEach(m => addMappingRow(m.prefix, m.col, m.suffix, m.cell));
+                  } else {
+                    addDefaultMappings();
+                  }
+                } else {
+                  addDefaultMappings();
+                }
+              })
+              .getSettings();
+          })
+          .getSheetInfo();
+      };
+
+
+
+      function addMappingRow(pref = '', col = '', suff = '', cell = '') {
+        const container = document.getElementById('mappingContainer');
+        const div = document.createElement('div');
+        div.className = 'map-row';
+        div.innerHTML = `
+          <input type="text" placeholder="Prefix" value="${pref}">
+          <input type="text" placeholder="Col" value="${col}">
+          <input type="text" placeholder="Suffix" value="${suff}">
+          <span>→</span>
+          <input type="text" placeholder="Cell" value="${cell}">
+          <button class="map-del" onclick="this.parentElement.remove()">X</button>
+        `;
+        container.appendChild(div);
+      }
+
+      function getSettings() {
+        const mapRows = document.querySelectorAll('.map-row');
+        const mappings = [];
+        mapRows.forEach(row => {
+          const inputs = row.querySelectorAll('input');
+          mappings.push({
+            prefix: inputs[0].value,
+            col: inputs[1].value.trim(),
+            suffix: inputs[2].value,
+            cell: inputs[3].value.trim()
+          });
+        });
+
+        return {
+          templateId: document.getElementById('templateId').value.trim(),
+          folderName: document.getElementById('folderName').value.trim(),
+          sheetName: document.getElementById('sheetName').value,
+          startRow: document.getElementById('startRow').value,
+          endRow: document.getElementById('endRow').value,
+          namingPattern: document.getElementById('namingPattern').value.trim(),
+          nameCol: document.getElementById('nameCol').value.trim(),
+          emailCol: document.getElementById('emailCol').value.trim(),
+          idCol: document.getElementById('idCol').value.trim(),
+          dateCol: document.getElementById('dateCol').value.trim(),
+          mappings: mappings
+        };
+      }
+
+      function addDefaultMappings() {
+        addMappingRow('', 'A', '', 'A1');
+        addMappingRow('', 'B', '', 'A2');
+        addMappingRow('', 'C', '', 'C2');
+      }
+
+      function runAction(actionName) {
+        const settings = getSettings();
+        google.script.run.saveSettings(settings); // Auto-save on action execution
+
+        const statusDiv = document.getElementById('status');
+        statusDiv.innerHTML = 'Processing...';
+        document.querySelectorAll('button').forEach(b => b.disabled = true);
+
+        google.script.run
+          .withSuccessHandler(function(res) {
+            statusDiv.innerHTML = typeof res === 'string' ? res : JSON.stringify(res, null, 2);
+            document.querySelectorAll('button').forEach(b => b.disabled = false);
+          })
+          .withFailureHandler(function(err) {
+            statusDiv.innerHTML = '<span style="color:red;">Error: ' + err.message + '</span>';
+            document.querySelectorAll('button').forEach(b => b.disabled = false);
+          })
+          [actionName](settings);
+      }
+    </script>
+  </body>
+</html>

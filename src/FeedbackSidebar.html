@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <base target="_top">
+    <link rel="stylesheet" href="https://ssl.gstatic.com/docs/script/css/add-ons1.css">
+    <style>
+      body { padding: 12px; font-family: Roboto, sans-serif; font-size: 13px; color: #202124; }
+      .form-group { margin-bottom: 12px; }
+      label { font-weight: bold; margin-bottom: 4px; display: block; }
+      .sub-label { font-weight: normal; font-size: 11px; color: #5f6368; margin-bottom: 2px; display: block; }
+      select, input[type="text"], input[type="number"] { width: 100%; box-sizing: border-box; padding: 6px; border: 1px solid #dadce0; border-radius: 4px; }
+      .row-flex { display: flex; gap: 8px; }
+      .row-flex div { flex: 1; }
+      .preview-box { background: #f8f9fa; border: 1px solid #dadce0; padding: 8px; font-size: 11px; max-height: 120px; overflow-y: auto; margin-top: 6px; border-radius: 4px; }
+      #status { margin-top: 15px; font-weight: bold; word-break: break-word; }
+      hr { border: 0; border-top: 1px solid #dadce0; margin: 12px 0; }
+    </style>
+  </head>
+  <body>
+    <h3>Push Feedback</h3>
+    
+    <div class="form-group">
+      <label for="studentSheetSelect">Student Roster Sheet:</label>
+      <select id="studentSheetSelect"><option value="">Loading...</option></select>
+    </div>
+
+    <div class="form-group">
+      <div class="row-flex">
+        <div><label for="idColumn">ID Col:</label><input type="text" id="idColumn" placeholder="e.g. D"></div>
+        <div><label for="feedbackCol">Feedback Col:</label><input type="text" id="feedbackCol" placeholder="e.g. K"></div>
+        <div><label for="dateCol">Date Col:</label><input type="text" id="dateCol" placeholder="e.g. L"></div>
+      </div>
+    </div>
+
+    <hr>
+
+    <div class="form-group">
+      <label>Destination in Student Workbook:</label>
+      <div class="row-flex" style="margin-bottom: 8px;">
+        <div style="flex: 2;">
+          <span class="sub-label">Sheet GID (Required)</span>
+          <input type="number" id="targetGid" placeholder="e.g. 1816831023">
+        </div>
+        <div style="flex: 1;">
+          <span class="sub-label">Auto-Detect Col</span>
+          <input type="text" id="targetColumn" placeholder="e.g. A">
+        </div>
+      </div>
+      <div>
+        <span class="sub-label">Override Exact Cell (Optional)</span>
+        <input type="text" id="targetCell" placeholder="e.g. A2 (Leave blank to auto-detect)">
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label>Row Range to Process:</label>
+      <div class="row-flex">
+        <div><input type="number" id="startRow" placeholder="Start" value="2" min="1"></div>
+        <div><input type="number" id="endRow" placeholder="End (Opt)"></div>
+      </div>
+    </div>
+
+    <div class="form-group">
+      <button onclick="previewPush()" style="width: 100%;">Preview Students</button>
+      <div id="previewArea" class="preview-box" style="display:none;"></div>
+    </div>
+
+    <button class="action" id="pushBtn" onclick="runFeedbackProcess()" style="width: 100%; margin-top: 5px;">Push Feedback</button>
+
+    <div id="status"></div>
+
+    <script>
+      window.addEventListener('DOMContentLoaded', () => {
+        loadSavedSettings();
+        document.querySelectorAll('input, select').forEach(el => {
+          el.addEventListener('change', saveCurrentSettings);
+        });
+      });
+
+      function getFormOptions() {
+        return {
+          studentSheetName: document.getElementById('studentSheetSelect').value,
+          studentIdCol: document.getElementById('idColumn').value.trim(),
+          feedbackCol: document.getElementById('feedbackCol').value.trim(),
+          dateCol: document.getElementById('dateCol').value.trim(),
+          targetGid: document.getElementById('targetGid').value.trim(),
+          targetColumn: document.getElementById('targetColumn').value.trim(),
+          targetCell: document.getElementById('targetCell').value.trim(),
+          startRow: document.getElementById('startRow').value.trim(),
+          endRow: document.getElementById('endRow').value.trim()
+        };
+      }
+
+      function loadSavedSettings() {
+        const select = document.getElementById('studentSheetSelect');
+        google.script.run.withSuccessHandler(saved => {
+          if (!saved) return;
+          if (saved.sheets) {
+            select.innerHTML = '';
+            saved.sheets.forEach(name => {
+              const opt = document.createElement('option');
+              opt.value = opt.text = name;
+              if (name === saved.activeSheet) opt.selected = true;
+              select.appendChild(opt);
+            });
+          }
+          if (saved.studentSheetName) select.value = saved.studentSheetName;
+          
+          const savedIdCol = saved.studentIdCol ?? saved.idColumn;
+          if (savedIdCol !== undefined) {
+            document.getElementById('idColumn').value = savedIdCol;
+          }
+
+          const fields = ['feedbackCol', 'dateCol', 'targetGid', 'targetColumn', 'targetCell', 'startRow', 'endRow'];
+          fields.forEach(id => {
+            if (saved[id] !== undefined) {
+              const el = document.getElementById(id);
+              if (el) el.value = saved[id];
+            }
+          });
+        }).getSavedFeedbackSettings();
+      }
+
+      function saveCurrentSettings() {
+        google.script.run.saveFeedbackSettings(getFormOptions());
+      }
+
+      function previewPush() {
+        const options = getFormOptions();
+        if (!options.studentSheetName || !options.studentIdCol || !options.feedbackCol) {
+          return alert('Please select a Roster Sheet, Student ID Column, and Feedback Column.');
+        }
+        
+        const pDiv = document.getElementById('previewArea');
+        pDiv.style.display = 'block'; 
+        pDiv.innerText = 'Scanning...';
+
+        google.script.run.withSuccessHandler(res => {
+          if (!res || res.total === 0) return pDiv.innerText = 'No feedback found.';
+          pDiv.innerHTML = `<strong>${res.total} Entries Found:</strong><br>` + res.students.map(s => `• Row ${s.row}: "${s.text}"`).join('<br>');
+        }).previewFeedbackPush(options);
+      }
+
+      function runFeedbackProcess() {
+        const options = getFormOptions();
+
+        if (!options.studentIdCol) return alert('Student ID Column is required.');
+        if (!options.feedbackCol) return alert('Feedback Column is required.');
+        if (!options.targetGid) return alert('Sheet GID is required.');
+
+        saveCurrentSettings();
+        
+        const statusDiv = document.getElementById('status');
+        const btn = document.getElementById('pushBtn');
+        btn.disabled = true; 
+        statusDiv.innerHTML = '<span style="color: #1a73e8;">Scanning roster...</span>';
+
+        google.script.run.withSuccessHandler(res => {
+          if (!res || res.total === 0) { 
+            statusDiv.innerHTML = '<strong>No valid students found.</strong>'; 
+            btn.disabled = false; 
+            return; 
+          }
+
+          const students = res.students; 
+          let currentIndex = 0;
+          let successTotal = 0;
+          let allErrors = [];
+          
+          function processNext() {
+            if (currentIndex >= students.length) {
+              let msg = `<span style="color: green;"><strong>✅ Complete!</strong> Pushed ${successTotal} entries.</span>`;
+              if (allErrors.length > 0) {
+                msg += `<br><br><span style="color: #d93025;"><strong>Errors:</strong></span><br>` + allErrors.join('<br>');
+              }
+              statusDiv.innerHTML = msg; 
+              btn.disabled = false; 
+              return;
+            }
+
+            const s = students[currentIndex];
+            const pct = Math.round((currentIndex / students.length) * 100);
+            statusDiv.innerHTML = `
+              <div style="color:#1a73e8;"><strong>Pushing ${currentIndex+1} of ${students.length}</strong></div>
+              <div style="font-size:11px; margin-bottom:8px;">Target: Row ${s.row}</div>
+              <div style="width:100%; background:#e0e0e0; height:10px; border-radius:5px; overflow:hidden;">
+                <div style="width:${pct}%; background:#1a73e8; height:100%;"></div>
+              </div>`;
+            
+            const singleOpts = Object.assign({}, options, { currentRow: s.row });
+
+            google.script.run.withSuccessHandler(r => {
+              if (r.success) successTotal++;
+              if (r.errors && r.errors.length) allErrors = allErrors.concat(r.errors);
+              currentIndex++; 
+              processNext();
+            }).withFailureHandler(e => {
+              allErrors.push(`Row ${s.row}: Server Error - ${e.message}`);
+              currentIndex++; 
+              processNext();
+            }).runFeedbackPush(singleOpts);
+          }
+
+          processNext();
+        }).withFailureHandler(e => {
+          statusDiv.innerHTML = `<span style="color:#d93025;">Error: ${e.message}</span>`;
+          btn.disabled = false;
+        }).previewFeedbackPush(options);
+      }
+    </script>
+  </body>
+</html>
