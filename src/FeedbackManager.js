@@ -46,6 +46,7 @@ function previewFeedbackPush(options) {
 
   const numRows = endRow - startRow + 1;
   const rowsData = rosterSheet.getRange(startRow, 1, numRows, lastCol).getDisplayValues();
+  const workbookIds = readColumnIds_(rosterSheet, startRow, numRows, idColIdx, rowsData);
 
   const students = [];
   let skippedPushed = 0;
@@ -53,7 +54,7 @@ function previewFeedbackPush(options) {
   for (let i = 0; i < rowsData.length; i++) {
     const rowNum = startRow + i;
     const rowValues = rowsData[i];
-    const studentId = extractId_(rowValues[idColIdx - 1]);
+    const studentId = workbookIds[i];
     const fb = String(rowValues[fbColIdx - 1] || '').trim();
     const datePushed = dateColIdx ? String(rowValues[dateColIdx - 1] || '').trim() : '';
 
@@ -93,6 +94,8 @@ function runFeedbackPush(options) {
   const targetSheetName = String(options.targetSheetName || '').trim();
   const overrideCell = options.targetCell ? options.targetCell.toUpperCase().trim() : '';
   const autoDetectCol = options.targetColumn ? options.targetColumn.toUpperCase().trim() : 'B';
+  const matchCol = options.matchCol ? options.matchCol.toUpperCase().trim() : 'A';
+  const missingRowBehavior = options.missingRowBehavior === 'skip_error' ? 'skip_error' : 'append_with_label';
   const r = parseInt(options.currentRow, 10);
 
   if (!r || r < 1) return { success: 0, errors: ['Invalid row number.'] };
@@ -100,7 +103,7 @@ function runFeedbackPush(options) {
   const lastCol = rosterSheet.getLastColumn();
   const rowValues = rosterSheet.getRange(r, 1, 1, lastCol).getDisplayValues()[0];
 
-  const studentId = idColIdx ? extractId_(rowValues[idColIdx - 1]) : '';
+  const studentId = idColIdx ? readSingleCellId_(rosterSheet, r, idColIdx, rowValues[idColIdx - 1]) : '';
   const feedbackText = fbColIdx ? String(rowValues[fbColIdx - 1] || '').trim() : '';
   const datePushed = dateColIdx ? String(rowValues[dateColIdx - 1] || '').trim() : '';
 
@@ -133,9 +136,14 @@ function runFeedbackPush(options) {
     if (overrideCell) {
       destRange = targetSheet.getRange(overrideCell);
     } else {
-      // Auto-detect: Look for Assignment Name in Col A
+      const matchColIdx = letterToColumn(matchCol);
+      const destColIdx = letterToColumn(autoDetectCol);
+      if (!matchColIdx || !destColIdx) {
+        return { success: 0, errors: [`Row ${r}: Invalid Match Column ("${matchCol}") or Auto-Detect Column ("${autoDetectCol}").`] };
+      }
+
       const lastRow = Math.max(targetSheet.getLastRow(), 1);
-      const searchData = targetSheet.getRange('A1:A' + lastRow).getDisplayValues();
+      const searchData = targetSheet.getRange(1, matchColIdx, lastRow, 1).getDisplayValues();
       let foundRow = -1;
       for (let i = 0; i < searchData.length; i++) {
         if (String(searchData[i][0] || '').trim().toLowerCase() === assignmentName.toLowerCase()) {
@@ -143,7 +151,22 @@ function runFeedbackPush(options) {
           break;
         }
       }
-      destRange = targetSheet.getRange(autoDetectCol + (foundRow !== -1 ? foundRow : lastRow + 1));
+
+      if (foundRow === -1) {
+        if (missingRowBehavior === 'skip_error') {
+          return {
+            success: 0,
+            errors: [`Row ${r}: Assignment "${assignmentName}" not found in column ${matchCol} of "${targetSheet.getName()}".`],
+          };
+        }
+        const newRow = lastRow + 1;
+        if (assignmentName && matchColIdx !== destColIdx) {
+          targetSheet.getRange(newRow, matchColIdx).setValue(assignmentName);
+        }
+        destRange = targetSheet.getRange(newRow, destColIdx);
+      } else {
+        destRange = targetSheet.getRange(foundRow, destColIdx);
+      }
     }
 
     destRange.setValue(feedbackText);

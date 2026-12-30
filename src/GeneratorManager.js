@@ -33,6 +33,7 @@ function scanGenerateTargets(settings) {
 
   const numRows = endRow - startRow + 1;
   const rowsData = sheet.getRange(startRow, 1, numRows, lastCol).getDisplayValues();
+  const existingIds = readColumnIds_(sheet, startRow, numRows, idColIdx, rowsData);
 
   const students = [];
   let skippedCount = 0;
@@ -41,7 +42,7 @@ function scanGenerateTargets(settings) {
     const rowNum = startRow + i;
     const rowValues = rowsData[i];
     const studentName = String(rowValues[nameColIdx - 1] || '').trim();
-    const existingId = extractId_(rowValues[idColIdx - 1]);
+    const existingId = existingIds[i];
 
     if (!studentName) continue;
     if (existingId) {
@@ -123,7 +124,7 @@ function generateSingleWorkbook(settings) {
   const idColIdx = letterToColumn(settings.idCol);
 
   const studentName = nameColIdx ? String(rowValues[nameColIdx - 1] || '').trim() : '';
-  const existingId = idColIdx ? extractId_(rowValues[idColIdx - 1]) : '';
+  const existingId = idColIdx ? readSingleCellId_(sheet, rowNum, idColIdx, rowValues[idColIdx - 1]) : '';
 
   if (!studentName || existingId) {
     return { success: 0, skipped: 1, errors: [] };
@@ -211,6 +212,7 @@ function scanShareTargets(settings) {
 
   const numRows = endRow - startRow + 1;
   const rowsData = sheet.getRange(startRow, 1, numRows, lastCol).getDisplayValues();
+  const workbookIds = readColumnIds_(sheet, startRow, numRows, idColIdx, rowsData);
 
   const students = [];
   let skippedCount = 0;
@@ -220,7 +222,7 @@ function scanShareTargets(settings) {
     const rowValues = rowsData[i];
     const name = nameColIdx ? String(rowValues[nameColIdx - 1] || '').trim() : `Row ${rowNum}`;
     const email = String(rowValues[emailColIdx - 1] || '').trim();
-    const fileId = extractId_(rowValues[idColIdx - 1]);
+    const fileId = workbookIds[i];
     const dateShared = dateColIdx ? String(rowValues[dateColIdx - 1] || '').trim() : '';
 
     if (!email && !fileId) continue;
@@ -280,7 +282,7 @@ function shareSingleWorkbook(settings) {
   const dateColIdx = letterToColumn(settings.dateCol);
 
   const email = emailColIdx ? String(rowValues[emailColIdx - 1] || '').trim() : '';
-  const fileId = idColIdx ? extractId_(rowValues[idColIdx - 1]) : '';
+  const fileId = idColIdx ? readSingleCellId_(sheet, rowNum, idColIdx, rowValues[idColIdx - 1]) : '';
   const dateShared = dateColIdx ? String(rowValues[dateColIdx - 1] || '').trim() : '';
 
   if (!isValidEmail_(email) || !fileId || dateShared) {

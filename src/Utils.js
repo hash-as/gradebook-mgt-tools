@@ -69,6 +69,122 @@ function extractId_(urlOrId) {
 }
 
 /**
+ * Extracts a Google Drive/Sheets ID from a RichTextValue object (covering both
+ * whole-cell links, partial-run links, and Google Sheets smart chips).
+ *
+ * @param {GoogleAppsScript.Spreadsheet.RichTextValue|null} richText
+ * @returns {string}
+ */
+function extractIdFromRichText_(richText) {
+  if (!richText) return '';
+  try {
+    if (typeof richText.getLinkUrl === 'function') {
+      const wholeUrl = richText.getLinkUrl();
+      const wholeId = extractId_(wholeUrl);
+      if (wholeId) return wholeId;
+    }
+    if (typeof richText.getRuns === 'function') {
+      const runs = richText.getRuns() || [];
+      for (let i = 0; i < runs.length; i++) {
+        const runUrl = runs[i] && typeof runs[i].getLinkUrl === 'function' ? runs[i].getLinkUrl() : '';
+        const runId = extractId_(runUrl);
+        if (runId) return runId;
+      }
+    }
+  } catch (e) {}
+  return '';
+}
+
+/**
+ * Resolves a Drive/Sheets ID from a single cell's display text, RichText link/smart chip,
+ * or formula (e.g. =HYPERLINK("https://...", "Student Workbook")).
+ *
+ * @param {string} displayVal
+ * @param {GoogleAppsScript.Spreadsheet.RichTextValue|null} [richTextVal]
+ * @param {string} [formulaVal]
+ * @returns {string}
+ */
+function resolveCellId_(displayVal, richTextVal, formulaVal) {
+  const fromText = extractId_(displayVal);
+  if (fromText) return fromText;
+
+  const fromRich = extractIdFromRichText_(richTextVal);
+  if (fromRich) return fromRich;
+
+  if (formulaVal) {
+    const fromFormula = extractId_(formulaVal);
+    if (fromFormula) return fromFormula;
+  }
+
+  return '';
+}
+
+/**
+ * Batch-reads Drive/Sheets IDs for a single column range, supporting raw IDs,
+ * pasted URLs, RichText hyperlinks, Google Sheets smart chips, and =HYPERLINK() formulas.
+ *
+ * @param {GoogleAppsScript.Spreadsheet.Sheet} sheet
+ * @param {number} startRow
+ * @param {number} numRows
+ * @param {number} colIdx
+ * @param {Array<Array<string>>} [preloadedDisplayRows] - Optional full-row display values array
+ * @returns {Array<string>}
+ */
+function readColumnIds_(sheet, startRow, numRows, colIdx, preloadedDisplayRows) {
+  if (!sheet || !colIdx || numRows < 1) return [];
+  const colRange = sheet.getRange(startRow, colIdx, numRows, 1);
+  const displayCol = preloadedDisplayRows
+    ? preloadedDisplayRows.map(r => r[colIdx - 1])
+    : colRange.getDisplayValues().map(r => r[0]);
+
+  const ids = displayCol.map(val => extractId_(val));
+  const needsFallback = ids.some((id, idx) => !id && String(displayCol[idx] || '').trim() !== '');
+  if (!needsFallback) return ids;
+
+  const richTexts = colRange.getRichTextValues();
+  let stillMissing = false;
+  for (let i = 0; i < ids.length; i++) {
+    if (!ids[i] && String(displayCol[i] || '').trim() !== '') {
+      ids[i] = extractIdFromRichText_(richTexts[i][0]);
+      if (!ids[i]) stillMissing = true;
+    }
+  }
+
+  if (stillMissing) {
+    const formulas = colRange.getFormulas();
+    for (let i = 0; i < ids.length; i++) {
+      if (!ids[i] && formulas[i][0]) {
+        ids[i] = extractId_(formulas[i][0]);
+      }
+    }
+  }
+
+  return ids;
+}
+
+/**
+ * Reads a Drive/Sheets ID from a single cell with full hyperlink/smart-chip/=HYPERLINK() support.
+ *
+ * @param {GoogleAppsScript.Spreadsheet.Sheet} sheet
+ * @param {number} rowNum
+ * @param {number} colIdx
+ * @param {string} [preloadedDisplayVal]
+ * @returns {string}
+ */
+function readSingleCellId_(sheet, rowNum, colIdx, preloadedDisplayVal) {
+  if (!sheet || !rowNum || !colIdx) return '';
+  const cell = sheet.getRange(rowNum, colIdx);
+  const displayVal = preloadedDisplayVal !== undefined ? preloadedDisplayVal : cell.getDisplayValue();
+  const fromText = extractId_(displayVal);
+  if (fromText) return fromText;
+
+  const fromRich = extractIdFromRichText_(cell.getRichTextValue());
+  if (fromRich) return fromRich;
+
+  return extractId_(cell.getFormula());
+}
+
+/**
  * Returns true if the input looks like a Google Drive folder URL or bare Drive ID
  * (as opposed to a human-readable folder name like "Student Workbooks").
  *

@@ -419,15 +419,26 @@
             <input type="number" id="fb-targetGid" placeholder="e.g. 181683">
           </div>
         </div>
-        <div class="row-flex">
+        <div class="row-flex" style="margin-bottom: 8px;">
           <div>
-            <span class="sub-label">Auto-Detect Col</span>
+            <span class="sub-label">Match Col</span>
+            <input type="text" id="fb-matchCol" value="A" placeholder="e.g. A">
+          </div>
+          <div>
+            <span class="sub-label">Write Col</span>
             <input type="text" id="fb-targetColumn" placeholder="e.g. B">
           </div>
-          <div style="flex: 2;">
-            <span class="sub-label">Override Exact Cell (Opt)</span>
-            <input type="text" id="fb-targetCell" placeholder="e.g. B2 (blank = match Col A)">
+          <div style="flex: 1.4;">
+            <span class="sub-label">Override Cell (Opt)</span>
+            <input type="text" id="fb-targetCell" placeholder="e.g. B2">
           </div>
+        </div>
+        <div>
+          <span class="sub-label">If Assignment Name Not Found in Match Col</span>
+          <select id="fb-missingRowBehavior">
+            <option value="append_with_label">Append new row (with assignment title)</option>
+            <option value="skip_error">Skip &amp; report error</option>
+          </select>
         </div>
       </div>
 
@@ -487,8 +498,16 @@
       </div>
 
       <div class="form-group">
-        <label for="cs-idColumn">Student Workbook ID Column Letter:</label>
-        <input type="text" id="cs-idColumn" placeholder="e.g. J, B, C" style="text-transform: uppercase;">
+        <div class="row-flex">
+          <div>
+            <label for="cs-nameColumn">Name Col:</label>
+            <input type="text" id="cs-nameColumn" value="A" placeholder="e.g. A" style="text-transform: uppercase;">
+          </div>
+          <div>
+            <label for="cs-idColumn">Workbook ID Col:</label>
+            <input type="text" id="cs-idColumn" placeholder="e.g. J, B, C" style="text-transform: uppercase;">
+          </div>
+        </div>
       </div>
 
       <div class="form-group">
@@ -688,20 +707,43 @@ Here is a summary of what I currently have recorded for your work in the course.
       }
 
       /**
+       * Prevents double-click races on a tab by locking its enabled buttons across the
+       * entire async flow (including pre-batch scans) and restoring exact prior states.
+       */
+      const activePanelLocks = {};
+
+      async function withPanelLock(panelSelector, asyncFn) {
+        if (activePanelLocks[panelSelector]) return;
+        activePanelLocks[panelSelector] = true;
+
+        const buttons = Array.from(document.querySelectorAll(`${panelSelector} button`));
+        const prevDisabled = new Map(buttons.map(b => [b, b.disabled]));
+        buttons.forEach(b => (b.disabled = true));
+
+        try {
+          return await asyncFn();
+        } finally {
+          buttons.forEach(b => {
+            if (document.body.contains(b)) {
+              b.disabled = Boolean(prevDisabled.get(b));
+            }
+          });
+          activePanelLocks[panelSelector] = false;
+        }
+      }
+
+      /**
        * Shared row-by-row batch runner with live progress bar, Stop button, and error aggregation.
+       * Expects caller to wrap the full workflow with `withPanelLock(panelSelector, ...)`.
        */
       async function runBatchWithProgress({
         items,
         statusDiv,
-        panelSelector,
         actionLabel,
         doneVerb,
         formatItemLabel,
         processItem
       }) {
-        const buttons = document.querySelectorAll(`${panelSelector} button`);
-        buttons.forEach(b => (b.disabled = true));
-
         let cancelled = false;
         let successCount = 0;
         let processedCount = 0;
@@ -712,11 +754,11 @@ Here is a summary of what I currently have recorded for your work in the course.
           statusDiv.innerHTML = `
             <div class="progress-header">
               <strong style="color:#1a73e8;">${escapeHtml(actionLabel)} ${idx + 1} of ${items.length}</strong>
-              <button type="button" class="stop-btn" id="active-stop-btn">${cancelled ? 'Stopping...' : 'Stop'}</button>
+              <button type="button" class="stop-btn js-stop-btn">${cancelled ? 'Stopping...' : 'Stop'}</button>
             </div>
             <div style="font-size:11px; color:#5f6368;">${escapeHtml(itemLabel)}</div>
             <div class="progress-track"><div class="progress-fill" style="width:${pct}%;"></div></div>`;
-          const stopBtn = statusDiv.querySelector('#active-stop-btn');
+          const stopBtn = statusDiv.querySelector('.js-stop-btn');
           if (stopBtn) {
             stopBtn.disabled = cancelled;
             stopBtn.addEventListener('click', () => {
@@ -727,35 +769,31 @@ Here is a summary of what I currently have recorded for your work in the course.
           }
         };
 
-        try {
-          for (let i = 0; i < items.length; i++) {
-            if (cancelled) break;
-            const item = items[i];
-            renderProgress(i, formatItemLabel(item));
-            try {
-              const res = await processItem(item);
-              if (res && res.success) successCount++;
-              if (res && res.errors && res.errors.length) errors = errors.concat(res.errors);
-            } catch (err) {
-              errors.push(`${formatItemLabel(item)}: ${err.message}`);
-            }
-            processedCount++;
+        for (let i = 0; i < items.length; i++) {
+          if (cancelled) break;
+          const item = items[i];
+          renderProgress(i, formatItemLabel(item));
+          try {
+            const res = await processItem(item);
+            if (res && res.success) successCount++;
+            if (res && res.errors && res.errors.length) errors = errors.concat(res.errors);
+          } catch (err) {
+            errors.push(`${formatItemLabel(item)}: ${err.message}`);
           }
-
-          let summaryHtml = cancelled
-            ? `<span style="color:#b06000;"><strong>Stopped.</strong> ${escapeHtml(doneVerb)} ${successCount} of ${processedCount} processed (${items.length} total).</span>`
-            : `<span style="color:#137333;"><strong>Complete!</strong> ${escapeHtml(doneVerb)} ${successCount} of ${items.length}.</span>`;
-
-          if (errors.length > 0) {
-            summaryHtml +=
-              `<br><br><span style="color:#d93025;"><strong>Errors (${errors.length}):</strong></span><br>` +
-              errors.map(escapeHtml).join('<br>');
-          }
-          statusDiv.innerHTML = summaryHtml;
-          return { successCount, processedCount, cancelled, errors };
-        } finally {
-          buttons.forEach(b => (b.disabled = false));
+          processedCount++;
         }
+
+        let summaryHtml = cancelled
+          ? `<span style="color:#b06000;"><strong>Stopped.</strong> ${escapeHtml(doneVerb)} ${successCount} of ${processedCount} processed (${items.length} total).</span>`
+          : `<span style="color:#137333;"><strong>Complete!</strong> ${escapeHtml(doneVerb)} ${successCount} of ${items.length}.</span>`;
+
+        if (errors.length > 0) {
+          summaryHtml +=
+            `<br><br><span style="color:#d93025;"><strong>Errors (${errors.length}):</strong></span><br>` +
+            errors.map(escapeHtml).join('<br>');
+        }
+        statusDiv.innerHTML = summaryHtml;
+        return { successCount, processedCount, cancelled, errors };
       }
 
       // ==================== TAB 1: GENERATOR ====================
@@ -830,10 +868,17 @@ Here is a summary of what I currently have recorded for your work in the course.
         const delBtn = document.createElement('button');
         delBtn.className = 'map-del';
         delBtn.textContent = 'X';
-        delBtn.onclick = () => div.remove();
+        delBtn.onclick = () => {
+          div.remove();
+          genSaveSettings();
+        };
         div.appendChild(delBtn);
 
         container.appendChild(div);
+      }
+
+      function genSaveSettings() {
+        callBackend('saveSettings', genCollectSettings()).catch(() => {});
       }
 
       function genAddDefaultMappings() {
@@ -872,95 +917,103 @@ Here is a summary of what I currently have recorded for your work in the course.
       }
 
       async function genRunPreview(actionName) {
-        const settings = genCollectSettings();
-        const statusDiv = document.getElementById('gen-status');
-        const buttons = document.querySelectorAll('#tab-generator button');
+        await withPanelLock('#tab-generator', async () => {
+          const settings = genCollectSettings();
+          const statusDiv = document.getElementById('gen-status');
 
-        callBackend('saveSettings', settings).catch(() => {});
-        statusDiv.innerHTML = 'Scanning...';
-        buttons.forEach(b => (b.disabled = true));
+          callBackend('saveSettings', settings).catch(() => {});
+          statusDiv.innerHTML = 'Scanning...';
 
-        try {
-          const res = await callBackend(actionName, settings);
-          statusDiv.innerHTML = typeof res === 'string' ? res : escapeHtml(JSON.stringify(res, null, 2));
-        } catch (err) {
-          statusDiv.innerHTML = '<span style="color:#d93025;">Error: ' + escapeHtml(err.message) + '</span>';
-        } finally {
-          buttons.forEach(b => (b.disabled = false));
-        }
+          try {
+            const res = await callBackend(actionName, settings);
+            statusDiv.innerHTML = typeof res === 'string' ? res : escapeHtml(JSON.stringify(res, null, 2));
+          } catch (err) {
+            statusDiv.innerHTML = '<span style="color:#d93025;">Error: ' + escapeHtml(err.message) + '</span>';
+          }
+        });
       }
 
       async function genRunBatchGenerate() {
         const settings = genCollectSettings();
         if (!settings.templateId) return alert('Please enter a Template Workbook URL or ID.');
 
-        callBackend('saveSettings', settings).catch(() => {});
-        const statusDiv = document.getElementById('gen-status');
-        statusDiv.innerHTML = '<span style="color:#1a73e8;">Preparing folder and scanning roster...</span>';
+        await withPanelLock('#tab-generator', async () => {
+          callBackend('saveSettings', settings).catch(() => {});
+          const statusDiv = document.getElementById('gen-status');
+          statusDiv.innerHTML = '<span style="color:#1a73e8;">Preparing folder and scanning roster...</span>';
 
-        try {
-          const [prep, scan] = await Promise.all([
-            callBackend('prepareGenerateFolder', settings),
-            callBackend('scanGenerateTargets', settings)
-          ]);
+          try {
+            const [prep, scan] = await Promise.all([
+              callBackend('prepareGenerateFolder', settings),
+              callBackend('scanGenerateTargets', settings)
+            ]);
 
-          if (!scan || scan.total === 0) {
-            statusDiv.innerHTML = `<strong>No new workbooks to generate.</strong> (Skipped ${scan ? scan.skippedCount : 0} existing)`;
-            return;
+            if (!scan || scan.total === 0) {
+              statusDiv.innerHTML = `<strong>No new workbooks to generate.</strong> (Skipped ${scan ? scan.skippedCount : 0} existing)`;
+              return;
+            }
+
+            const confirmed = confirm(
+              `Generate ${scan.total} new student workbook(s) in folder "${prep.folderName}"?`
+            );
+            if (!confirmed) {
+              statusDiv.textContent = 'Generation cancelled.';
+              return;
+            }
+
+            await runBatchWithProgress({
+              items: scan.students,
+              statusDiv: statusDiv,
+              actionLabel: 'Generating',
+              doneVerb: `Generated (in "${prep.folderName}")`,
+              formatItemLabel: s => `Row ${s.row}: ${s.name} → "${s.fileName}"`,
+              processItem: s =>
+                callBackend(
+                  'generateSingleWorkbook',
+                  Object.assign({}, settings, { currentRow: s.row, resolvedFolderId: prep.folderId })
+                )
+            });
+          } catch (err) {
+            statusDiv.innerHTML = '<span style="color:#d93025;">Error: ' + escapeHtml(err.message) + '</span>';
           }
-
-          await runBatchWithProgress({
-            items: scan.students,
-            statusDiv: statusDiv,
-            panelSelector: '#tab-generator',
-            actionLabel: 'Generating',
-            doneVerb: `Generated (in "${prep.folderName}")`,
-            formatItemLabel: s => `Row ${s.row}: ${s.name} → "${s.fileName}"`,
-            processItem: s =>
-              callBackend(
-                'generateSingleWorkbook',
-                Object.assign({}, settings, { currentRow: s.row, resolvedFolderId: prep.folderId })
-              )
-          });
-        } catch (err) {
-          statusDiv.innerHTML = '<span style="color:#d93025;">Error: ' + escapeHtml(err.message) + '</span>';
-        }
+        });
       }
 
       async function genRunBatchShare() {
-        const settings = genCollectSettings();
-        callBackend('saveSettings', settings).catch(() => {});
-        const statusDiv = document.getElementById('gen-status');
-        statusDiv.innerHTML = '<span style="color:#1a73e8;">Scanning unshared workbooks...</span>';
+        await withPanelLock('#tab-generator', async () => {
+          const settings = genCollectSettings();
+          callBackend('saveSettings', settings).catch(() => {});
+          const statusDiv = document.getElementById('gen-status');
+          statusDiv.innerHTML = '<span style="color:#1a73e8;">Scanning unshared workbooks...</span>';
 
-        try {
-          const scan = await callBackend('scanShareTargets', settings);
-          if (!scan || scan.total === 0) {
-            statusDiv.innerHTML = '<strong>No unshared workbooks found in range.</strong>';
-            return;
+          try {
+            const scan = await callBackend('scanShareTargets', settings);
+            if (!scan || scan.total === 0) {
+              statusDiv.innerHTML = '<strong>No unshared workbooks found in range.</strong>';
+              return;
+            }
+
+            const confirmed = confirm(
+              `Share ${scan.total} workbook(s) with students as "${settings.shareRole}"?`
+            );
+            if (!confirmed) {
+              statusDiv.textContent = 'Sharing cancelled.';
+              return;
+            }
+
+            await runBatchWithProgress({
+              items: scan.students,
+              statusDiv: statusDiv,
+              actionLabel: 'Sharing',
+              doneVerb: `Shared (${settings.shareRole})`,
+              formatItemLabel: s => `Row ${s.row}: ${s.email}`,
+              processItem: s =>
+                callBackend('shareSingleWorkbook', Object.assign({}, settings, { currentRow: s.row }))
+            });
+          } catch (err) {
+            statusDiv.innerHTML = '<span style="color:#d93025;">Error: ' + escapeHtml(err.message) + '</span>';
           }
-
-          const confirmed = confirm(
-            `Share ${scan.total} workbook(s) with students as "${settings.shareRole}"?`
-          );
-          if (!confirmed) {
-            statusDiv.textContent = 'Sharing cancelled.';
-            return;
-          }
-
-          await runBatchWithProgress({
-            items: scan.students,
-            statusDiv: statusDiv,
-            panelSelector: '#tab-generator',
-            actionLabel: 'Sharing',
-            doneVerb: `Shared (${settings.shareRole})`,
-            formatItemLabel: s => `Row ${s.row}: ${s.email}`,
-            processItem: s =>
-              callBackend('shareSingleWorkbook', Object.assign({}, settings, { currentRow: s.row }))
-          });
-        } catch (err) {
-          statusDiv.innerHTML = '<span style="color:#d93025;">Error: ' + escapeHtml(err.message) + '</span>';
-        }
+        });
       }
 
       // ==================== TAB 2: PUSH FEEDBACK ====================
@@ -974,8 +1027,10 @@ Here is a summary of what I currently have recorded for your work in the course.
           templateId: document.getElementById('fb-templateId').value.trim(),
           targetSheetName: document.getElementById('fb-targetSheetName').value.trim(),
           targetGid: document.getElementById('fb-targetGid').value.trim(),
+          matchCol: document.getElementById('fb-matchCol').value.trim() || 'A',
           targetColumn: document.getElementById('fb-targetColumn').value.trim(),
           targetCell: document.getElementById('fb-targetCell').value.trim(),
+          missingRowBehavior: document.getElementById('fb-missingRowBehavior').value,
           startRow: document.getElementById('fb-startRow').value.trim(),
           endRow: document.getElementById('fb-endRow').value.trim(),
           skipAlreadyPushed: document.getElementById('fb-skipAlreadyPushed').checked
@@ -1027,8 +1082,10 @@ Here is a summary of what I currently have recorded for your work in the course.
             'fb-templateId': saved.templateId,
             'fb-targetSheetName': saved.targetSheetName,
             'fb-targetGid': saved.targetGid,
+            'fb-matchCol': saved.matchCol,
             'fb-targetColumn': saved.targetColumn,
             'fb-targetCell': saved.targetCell,
+            'fb-missingRowBehavior': saved.missingRowBehavior,
             'fb-startRow': saved.startRow,
             'fb-endRow': saved.endRow
           };
@@ -1078,30 +1135,39 @@ Here is a summary of what I currently have recorded for your work in the course.
           return alert('Please specify a Target Sheet Name or Sheet GID.');
         }
 
-        fbSaveSettings();
-        const statusDiv = document.getElementById('fb-status');
-        statusDiv.innerHTML = '<span style="color:#1a73e8;">Scanning roster...</span>';
+        await withPanelLock('#tab-feedback', async () => {
+          fbSaveSettings();
+          const statusDiv = document.getElementById('fb-status');
+          statusDiv.innerHTML = '<span style="color:#1a73e8;">Scanning roster...</span>';
 
-        try {
-          const res = await callBackend('previewFeedbackPush', options);
-          if (!res || res.total === 0) {
-            statusDiv.innerHTML = '<strong>No valid students found to push.</strong>';
-            return;
+          try {
+            const res = await callBackend('previewFeedbackPush', options);
+            if (!res || res.total === 0) {
+              statusDiv.innerHTML = '<strong>No valid students found to push.</strong>';
+              return;
+            }
+
+            const confirmed = confirm(
+              `Push feedback to ${res.total} student workbook(s)?`
+            );
+            if (!confirmed) {
+              statusDiv.textContent = 'Push cancelled.';
+              return;
+            }
+
+            await runBatchWithProgress({
+              items: res.students,
+              statusDiv: statusDiv,
+              actionLabel: 'Pushing',
+              doneVerb: 'Pushed feedback for',
+              formatItemLabel: s => `Row ${s.row}`,
+              processItem: s =>
+                callBackend('runFeedbackPush', Object.assign({}, options, { currentRow: s.row }))
+            });
+          } catch (err) {
+            statusDiv.innerHTML = `<span style="color:#d93025;">Error: ${escapeHtml(err.message)}</span>`;
           }
-
-          await runBatchWithProgress({
-            items: res.students,
-            statusDiv: statusDiv,
-            panelSelector: '#tab-feedback',
-            actionLabel: 'Pushing',
-            doneVerb: 'Pushed feedback for',
-            formatItemLabel: s => `Row ${s.row}`,
-            processItem: s =>
-              callBackend('runFeedbackPush', Object.assign({}, options, { currentRow: s.row }))
-          });
-        } catch (err) {
-          statusDiv.innerHTML = `<span style="color:#d93025;">Error: ${escapeHtml(err.message)}</span>`;
-        }
+        });
       }
 
       // ==================== TAB 3: COPY SHEET ====================
@@ -1111,6 +1177,7 @@ Here is a summary of what I currently have recorded for your work in the course.
         return {
           templateId: document.getElementById('cs-templateId').value.trim(),
           studentSheetName: document.getElementById('cs-studentSheetSelect').value,
+          studentNameCol: document.getElementById('cs-nameColumn').value.trim() || 'A',
           studentIdCol: document.getElementById('cs-idColumn').value.trim(),
           startRow: document.getElementById('cs-startRow').value,
           endRow: document.getElementById('cs-endRow').value,
@@ -1131,6 +1198,7 @@ Here is a summary of what I currently have recorded for your work in the course.
           populateSheetDropdown(select, saved.sheets, saved.studentSheetName || saved.activeSheet);
 
           if (saved.templateId) document.getElementById('cs-templateId').value = saved.templateId;
+          if (saved.studentNameCol) document.getElementById('cs-nameColumn').value = saved.studentNameCol;
           if (saved.studentIdCol) document.getElementById('cs-idColumn').value = saved.studentIdCol;
           if (saved.startRow) document.getElementById('cs-startRow').value = saved.startRow;
           if (saved.endRow) document.getElementById('cs-endRow').value = saved.endRow;
@@ -1191,6 +1259,7 @@ Here is a summary of what I currently have recorded for your work in the course.
       async function csPreviewStudents() {
         const options = {
           studentSheetName: document.getElementById('cs-studentSheetSelect').value,
+          studentNameCol: document.getElementById('cs-nameColumn').value.trim() || 'A',
           studentIdCol: document.getElementById('cs-idColumn').value.trim(),
           startRow: document.getElementById('cs-startRow').value,
           endRow: document.getElementById('cs-endRow').value
@@ -1219,38 +1288,53 @@ Here is a summary of what I currently have recorded for your work in the course.
       }
 
       async function csRunCopyProcess() {
+        const sheetSelect = document.getElementById('cs-templateSheetSelect');
         const options = Object.assign(csCollectSettings(), {
-          sheetId: document.getElementById('cs-templateSheetSelect').value
+          sheetId: sheetSelect.value
         });
 
         if (!options.templateId || !options.sheetId || !options.studentSheetName || !options.studentIdCol) {
           return alert('Please complete all required fields.');
         }
 
-        csSaveSettings();
-        const statusDiv = document.getElementById('cs-status');
-        statusDiv.innerHTML = '<span style="color:#1a73e8;">Scanning target students...</span>';
+        const selectedSheetLabel =
+          sheetSelect.selectedOptions && sheetSelect.selectedOptions[0]
+            ? sheetSelect.selectedOptions[0].text
+            : options.sheetId;
 
-        try {
-          const preview = await callBackend('previewStudentsToAffect', options);
-          if (!preview || preview.total === 0) {
-            statusDiv.innerHTML = '<strong>No valid student workbooks found in range.</strong>';
-            return;
+        await withPanelLock('#tab-copysheet', async () => {
+          csSaveSettings();
+          const statusDiv = document.getElementById('cs-status');
+          statusDiv.innerHTML = '<span style="color:#1a73e8;">Scanning target students...</span>';
+
+          try {
+            const preview = await callBackend('previewStudentsToAffect', options);
+            if (!preview || preview.total === 0) {
+              statusDiv.innerHTML = '<strong>No valid student workbooks found in range.</strong>';
+              return;
+            }
+
+            const confirmed = confirm(
+              `Copy "${selectedSheetLabel}" to ${preview.total} student workbook(s)?`
+            );
+            if (!confirmed) {
+              statusDiv.textContent = 'Copy cancelled.';
+              return;
+            }
+
+            await runBatchWithProgress({
+              items: preview.students,
+              statusDiv: statusDiv,
+              actionLabel: 'Copying sheet',
+              doneVerb: 'Copied sheet to',
+              formatItemLabel: s => `Row ${s.row}: ${s.name}`,
+              processItem: s =>
+                callBackend('copyTemplateSheetToSingleStudent', Object.assign({}, options, { currentRow: s.row }))
+            });
+          } catch (err) {
+            statusDiv.innerHTML = '<span style="color:#d93025;">Error: ' + escapeHtml(err.message) + '</span>';
           }
-
-          await runBatchWithProgress({
-            items: preview.students,
-            statusDiv: statusDiv,
-            panelSelector: '#tab-copysheet',
-            actionLabel: 'Copying sheet',
-            doneVerb: 'Copied sheet to',
-            formatItemLabel: s => `Row ${s.row}: ${s.name}`,
-            processItem: s =>
-              callBackend('copyTemplateSheetToSingleStudent', Object.assign({}, options, { currentRow: s.row }))
-          });
-        } catch (err) {
-          statusDiv.innerHTML = '<span style="color:#d93025;">Error: ' + escapeHtml(err.message) + '</span>';
-        }
+        });
       }
 
       // ==================== TAB 4: EMAIL PROGRESS SUMMARY ====================
@@ -1440,7 +1524,7 @@ Here is a summary of what I currently have recorded for your work in the course.
           `<strong>Rows (${items.length}):</strong> ${shownItems}${extra}`;
       }
 
-      async function emLoadColumns(savedOverride) {
+      async function emLoadColumns(savedOverride, { resetForNewSheet = false } = {}) {
         const sheetName = document.getElementById('em-sheetName').value;
         const headerRow = document.getElementById('em-headerRow').value || 1;
         if (!sheetName) return;
@@ -1453,12 +1537,14 @@ Here is a summary of what I currently have recorded for your work in the course.
           emLoadedColumns = (res && res.columns) || [];
 
           const saved = savedOverride || {};
-          const currentName = saved.nameCol || document.getElementById('em-nameCol').value;
-          const currentEmail = saved.emailCol || document.getElementById('em-emailCol').value;
-          const currentWorkbook =
-            saved.workbookCol !== undefined ? saved.workbookCol : document.getElementById('em-workbookCol').value;
-          const currentDate =
-            saved.dateCol !== undefined ? saved.dateCol : document.getElementById('em-dateCol').value;
+          const currentName = resetForNewSheet ? '' : (saved.nameCol || document.getElementById('em-nameCol').value);
+          const currentEmail = resetForNewSheet ? '' : (saved.emailCol || document.getElementById('em-emailCol').value);
+          const currentWorkbook = resetForNewSheet
+            ? ''
+            : (saved.workbookCol !== undefined ? saved.workbookCol : document.getElementById('em-workbookCol').value);
+          const currentDate = resetForNewSheet
+            ? ''
+            : (saved.dateCol !== undefined ? saved.dateCol : document.getElementById('em-dateCol').value);
 
           const guessedName = (emLoadedColumns.find(c => /name|student/i.test(c.header)) || emLoadedColumns[0] || {}).colLetter || '';
           const guessedEmail = (emLoadedColumns.find(c => /e-?mail/i.test(c.header)) || emLoadedColumns[1] || {}).colLetter || '';
@@ -1475,14 +1561,20 @@ Here is a summary of what I currently have recorded for your work in the course.
           });
           emPopulateColSelect(document.getElementById('em-workbookCol'), emLoadedColumns, {
             includeNone: true,
-            selectedValue: saved.workbookCol !== undefined ? currentWorkbook : (currentWorkbook || guessedWorkbook)
+            selectedValue: !resetForNewSheet && saved.workbookCol !== undefined
+              ? currentWorkbook
+              : (currentWorkbook || guessedWorkbook)
           });
           emPopulateColSelect(document.getElementById('em-dateCol'), emLoadedColumns, {
             includeNone: true,
-            selectedValue: saved.dateCol !== undefined ? currentDate : (currentDate || guessedDate)
+            selectedValue: !resetForNewSheet && saved.dateCol !== undefined
+              ? currentDate
+              : (currentDate || guessedDate)
           });
 
-          const savedCols = Array.isArray(saved.selectedCols) ? saved.selectedCols : emGetSelectedCols();
+          const savedCols = resetForNewSheet
+            ? []
+            : (Array.isArray(saved.selectedCols) ? saved.selectedCols : emGetSelectedCols());
           const validLetters = new Set(emLoadedColumns.map(c => c.colLetter));
           const selectedSet = new Set(savedCols.filter(l => validLetters.has(l)));
           emRenderChecklist(emLoadedColumns, selectedSet);
@@ -1544,6 +1636,7 @@ Here is a summary of what I currently have recorded for your work in the course.
 
           const skippedParts = [];
           if (res.skippedSent > 0) skippedParts.push(`${res.skippedSent} already sent`);
+          if (res.skippedDrafts > 0) skippedParts.push(`${res.skippedDrafts} drafted`);
           if (res.skippedInvalid > 0) skippedParts.push(`${res.skippedInvalid} missing/invalid email`);
           const skippedNote = skippedParts.length ? ` (Skipped: ${skippedParts.join(', ')})` : '';
 
@@ -1619,47 +1712,52 @@ Here is a summary of what I currently have recorded for your work in the course.
         if (!options.selectedCols.length) return alert('Please select at least one column for the summary table.');
         if (!options.subject) return alert('Please enter an email Subject.');
 
-        emSaveSettings();
-        const statusDiv = document.getElementById('em-status');
-        statusDiv.innerHTML = '<span style="color:#1a73e8;">Scanning recipients...</span>';
+        await withPanelLock('#tab-email', async () => {
+          emSaveSettings();
+          const statusDiv = document.getElementById('em-status');
+          statusDiv.innerHTML = '<span style="color:#1a73e8;">Scanning recipients...</span>';
 
-        try {
-          const scan = await callBackend('previewProgressEmails', options);
-          emUpdateQuotaDisplay(scan.remainingQuota);
+          try {
+            const scan = await callBackend('previewProgressEmails', options);
+            emUpdateQuotaDisplay(scan.remainingQuota);
 
-          if (!scan || scan.total === 0) {
-            statusDiv.innerHTML = '<strong>No eligible recipients found.</strong>';
-            return;
+            if (!scan || scan.total === 0) {
+              statusDiv.innerHTML = '<strong>No eligible recipients found.</strong>';
+              return;
+            }
+
+            if (!options.saveAsDraft && scan.remainingQuota !== null && scan.total > scan.remainingQuota) {
+              statusDiv.innerHTML =
+                `<span style="color:#d93025;">Not enough Gmail quota remaining (${scan.remainingQuota} left, ${scan.total} needed).</span>`;
+              return;
+            }
+
+            const promptMsg = options.saveAsDraft
+              ? `Create ${scan.total} Gmail Draft(s) for students?\n\nSubject: ${options.subject}\n\nNo emails will be sent until you review and send them from Gmail Drafts.`
+              : `Send progress summary emails to ${scan.total} student(s) via Gmail?\n\nSubject: ${options.subject}\n\nEach email will appear in your Gmail Sent folder.`;
+
+            if (!confirm(promptMsg)) {
+              statusDiv.textContent = options.saveAsDraft ? 'Draft creation cancelled.' : 'Sending cancelled.';
+              return;
+            }
+
+            await runBatchWithProgress({
+              items: scan.recipients,
+              statusDiv: statusDiv,
+              actionLabel: options.saveAsDraft ? 'Creating draft' : 'Sending',
+              doneVerb: options.saveAsDraft ? 'Created Gmail drafts for' : 'Sent emails to',
+              formatItemLabel: r => `Row ${r.row}: ${r.name} (${r.email})`,
+              processItem: r =>
+                callBackend('sendSingleProgressEmail', Object.assign({}, options, { currentRow: r.row }))
+            });
+
+            callBackend('getEmailQuota')
+              .then(q => q && emUpdateQuotaDisplay(q.remainingQuota))
+              .catch(() => {});
+          } catch (err) {
+            statusDiv.innerHTML = `<span style="color:#d93025;">Error: ${escapeHtml(err.message)}</span>`;
           }
-
-          if (!options.saveAsDraft && scan.remainingQuota !== null && scan.total > scan.remainingQuota) {
-            statusDiv.innerHTML =
-              `<span style="color:#d93025;">Not enough Gmail quota remaining (${scan.remainingQuota} left, ${scan.total} needed).</span>`;
-            return;
-          }
-
-          const promptMsg = options.saveAsDraft
-            ? `Create ${scan.total} Gmail Draft(s) for students?\n\nSubject: ${options.subject}\n\nNo emails will be sent until you review and send them from Gmail Drafts.`
-            : `Send progress summary emails to ${scan.total} student(s) via Gmail?\n\nSubject: ${options.subject}\n\nEach email will appear in your Gmail Sent folder.`;
-
-          if (!confirm(promptMsg)) {
-            statusDiv.textContent = options.saveAsDraft ? 'Draft creation cancelled.' : 'Sending cancelled.';
-            return;
-          }
-
-          await runBatchWithProgress({
-            items: scan.recipients,
-            statusDiv: statusDiv,
-            panelSelector: '#tab-email',
-            actionLabel: options.saveAsDraft ? 'Creating draft' : 'Sending',
-            doneVerb: options.saveAsDraft ? 'Created Gmail drafts for' : 'Sent emails to',
-            formatItemLabel: r => `Row ${r.row}: ${r.name} (${r.email})`,
-            processItem: r =>
-              callBackend('sendSingleProgressEmail', Object.assign({}, options, { currentRow: r.row }))
-          });
-        } catch (err) {
-          statusDiv.innerHTML = `<span style="color:#d93025;">Error: ${escapeHtml(err.message)}</span>`;
-        }
+        });
       }
 
       // ==================== BOOTSTRAP ====================
@@ -1672,6 +1770,13 @@ Here is a summary of what I currently have recorded for your work in the course.
 
       window.addEventListener('DOMContentLoaded', () => {
         initAllTabs();
+
+        // Delegated auto-save for Generator (covers static fields and dynamic mapping rows)
+        document.getElementById('tab-generator').addEventListener('change', e => {
+          if (e.target && e.target.matches('input, select')) {
+            genSaveSettings();
+          }
+        });
 
         document.querySelectorAll('#tab-feedback input, #tab-feedback select').forEach(el => {
           if (el.id !== 'fb-templateSheetSelect') {
@@ -1693,12 +1798,12 @@ Here is a summary of what I currently have recorded for your work in the course.
         });
         document.getElementById('cs-templateSheetSelect').addEventListener('change', csUpdateProtectionSummary);
 
-        document.getElementById('em-sheetName').addEventListener('change', () => {
-          emLoadColumns();
+        document.getElementById('em-sheetName').addEventListener('change', async () => {
+          await emLoadColumns(null, { resetForNewSheet: true });
           emSaveSettings();
         });
-        document.getElementById('em-headerRow').addEventListener('change', () => {
-          emLoadColumns();
+        document.getElementById('em-headerRow').addEventListener('change', async () => {
+          await emLoadColumns(null, { resetForNewSheet: true });
           emSaveSettings();
         });
         document.getElementById('em-saveAsDraft').addEventListener('change', () => {

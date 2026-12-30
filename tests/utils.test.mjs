@@ -44,6 +44,29 @@ test('extractId_ handles URLs, bare IDs, and invalid spreadsheet errors', () => 
   assert.equal(ctx.extractId_(''), '');
 });
 
+test('extractIdFromRichText_ and resolveCellId_ handle smart chips, partial runs, and HYPERLINK formulas', () => {
+  const ctx = loadUtils();
+  const id = '17xH7DCrltTtZC3YE-DAEuXcFscsbwulg1I1cmg4uFX0';
+  const url = `https://docs.google.com/spreadsheets/d/${id}/edit`;
+
+  // Whole-cell RichText link (label is human text, URL holds the ID)
+  const wholeLinkRich = { getLinkUrl: () => url, getRuns: () => [] };
+  assert.equal(ctx.resolveCellId_("Jane's Workbook", wholeLinkRich, ''), id);
+
+  // Partial-run link / smart chip
+  const chipRich = {
+    getLinkUrl: () => null,
+    getRuns: () => [{ getLinkUrl: () => null }, { getLinkUrl: () => url }],
+  };
+  assert.equal(ctx.resolveCellId_('Workbook Chip', chipRich, ''), id);
+
+  // =HYPERLINK(...) formula fallback
+  assert.equal(ctx.resolveCellId_('Open Workbook', null, `=HYPERLINK("${url}", "Open Workbook")`), id);
+
+  // Invalid / plain text with no link returns empty
+  assert.equal(ctx.resolveCellId_('Not a link', { getLinkUrl: () => null, getRuns: () => [] }, ''), '');
+});
+
 test('looksLikeDriveIdOrUrl_ distinguishes folder names from URLs/IDs', () => {
   const ctx = loadUtils();
   assert.equal(ctx.looksLikeDriveIdOrUrl_('Student Workbooks'), false);

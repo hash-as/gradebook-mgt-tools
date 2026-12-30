@@ -72,7 +72,7 @@ function getTemplateSheetDetails(templateUrlOrId) {
  * Previews which students will be affected based on sheet name, column, and row range.
  */
 function previewStudentsToAffect(options) {
-  const { studentSheetName, studentIdCol, startRow = 2, endRow } = options;
+  const { studentSheetName, studentIdCol, studentNameCol = 'A', startRow = 2, endRow } = options;
   const activeSs = SpreadsheetApp.getActiveSpreadsheet();
   const infoSheet = activeSs.getSheetByName(studentSheetName) || activeSs.getActiveSheet();
   if (!infoSheet) throw new Error(`Sheet "${studentSheetName}" not found.`);
@@ -87,15 +87,18 @@ function previewStudentsToAffect(options) {
 
   const idColIndex = letterToColumn(studentIdCol);
   if (!idColIndex) throw new Error('Valid Student Workbook ID Column letter is required.');
+  const nameColIndex = letterToColumn(studentNameCol) || 1;
 
   const rowsCount = actualEnd - actualStart + 1;
   const rawData = infoSheet.getRange(actualStart, 1, rowsCount, infoSheet.getLastColumn()).getDisplayValues();
+  const workbookIds = readColumnIds_(infoSheet, actualStart, rowsCount, idColIndex, rawData);
 
   const studentList = [];
   rawData.forEach((row, idx) => {
     const rowNum = actualStart + idx;
-    const wbId = extractId_(row[idColIndex - 1]);
-    const studentName = row[0] ? String(row[0]).trim() : `Row ${rowNum}`;
+    const wbId = workbookIds[idx];
+    const rawName = nameColIndex <= row.length ? row[nameColIndex - 1] : '';
+    const studentName = rawName ? String(rawName).trim() : `Row ${rowNum}`;
 
     if (wbId) {
       studentList.push({
@@ -134,7 +137,7 @@ function copyTemplateSheetToSingleStudent(options) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const rosterSheet = ss.getSheetByName(options.studentSheetName) || ss.getActiveSheet();
   const idColIdx = letterToColumn(options.studentIdCol);
-  const studentId = extractId_(rosterSheet.getRange(rowNum, idColIdx).getDisplayValue());
+  const studentId = readSingleCellId_(rosterSheet, rowNum, idColIdx);
 
   if (!studentId) {
     return { success: 0, skipped: 1, errors: [] };
@@ -188,6 +191,12 @@ function copySheetIntoStudentWorkbook_(templateSheet, studentId, originalName, t
     if (existingSheet) {
       // OVERWRITE MODE: Make it 100% identical while preserving existing GID
       existingSheet.setName(originalName);
+
+      // Remove stale filter, conditional format rules, and alternating-color bandings
+      const oldFilter = existingSheet.getFilter();
+      if (oldFilter) oldFilter.remove();
+      existingSheet.clearConditionalFormatRules();
+      existingSheet.getBandings().forEach(b => b.remove());
       existingSheet.clear();
 
       existingSheet.showRows(1, existingSheet.getMaxRows());
@@ -207,28 +216,50 @@ function copySheetIntoStudentWorkbook_(templateSheet, studentId, originalName, t
       if (curRows < maxRows) existingSheet.insertRowsAfter(curRows, maxRows - curRows);
       else if (curRows > maxRows) existingSheet.deleteRows(maxRows + 1, curRows - maxRows);
 
-      // 2. Sync view (frozen rows/cols, gridlines)
+      // 2. Sync view (frozen rows/cols, gridlines, tab color)
       existingSheet.setFrozenRows(tempSheet.getFrozenRows());
       existingSheet.setFrozenColumns(tempSheet.getFrozenColumns());
       existingSheet.setHiddenGridlines(tempSheet.hasHiddenGridlines());
+      syncTabColor_(templateSheet, existingSheet);
 
       // 3. Copy all data, formats, data validations, and merges
       tempSheet.getRange(1, 1, maxRows, maxCols).copyTo(existingSheet.getRange(1, 1));
 
-      // 4. Copy column widths & hidden columns
-      for (let c = 1; c <= maxCols; c++) {
-        existingSheet.setColumnWidth(c, tempSheet.getColumnWidth(c));
-        if (tempSheet.isColumnHiddenByUser(c)) existingSheet.hideColumns(c);
+      // 4. Re-apply conditional formatting rules & basic filter from template
+      copyConditionalFormatting_(tempSheet, existingSheet);
+      const templateFilter = tempSheet.getFilter();
+      if (templateFilter) {
+        try {
+          existingSheet.getRange(templateFilter.getRange().getA1Notation()).createFilter();
+        } catch (e) {}
       }
 
-      // 5. Copy custom row heights (within data range)
+      // 5. Copy column widths & batch hidden columns
+      let startHiddenCol = -1;
+      for (let c = 1; c <= maxCols; c++) {
+        existingSheet.setColumnWidth(c, tempSheet.getColumnWidth(c));
+        if (tempSheet.isColumnHiddenByUser(c)) {
+          if (startHiddenCol === -1) startHiddenCol = c;
+        } else if (startHiddenCol !== -1) {
+          existingSheet.hideColumns(startHiddenCol, c - startHiddenCol);
+          startHiddenCol = -1;
+        }
+      }
+      if (startHiddenCol !== -1) {
+        existingSheet.hideColumns(startHiddenCol, maxCols - startHiddenCol + 1);
+      }
+
+      // 6. Reset row heights to default in one call, then copy custom row heights
+      if (maxRows > 0) {
+        existingSheet.setRowHeights(1, maxRows, 21);
+      }
       const maxDataRow = tempSheet.getLastRow();
       for (let i = 1; i <= maxDataRow; i++) {
         const h = tempSheet.getRowHeight(i);
         if (h !== 21) existingSheet.setRowHeight(i, h);
       }
 
-      // 6. Copy hidden rows (batched)
+      // 7. Copy hidden rows (batched)
       let startHidden = -1;
       for (let i = 1; i <= maxRows; i++) {
         if (tempSheet.isRowHiddenByUser(i)) {
@@ -242,10 +273,10 @@ function copySheetIntoStudentWorkbook_(templateSheet, studentId, originalName, t
         existingSheet.hideRows(startHidden, maxRows - startHidden + 1);
       }
 
-      // 7. Cleanup temp sheet
+      // 8. Cleanup temp sheet
       studentSs.deleteSheet(tempSheet);
 
-      // 8. Clone protections
+      // 9. Clone protections
       copyProtections(templateSheet, existingSheet);
 
       if (options.makeVisible) existingSheet.showSheet();
@@ -268,6 +299,37 @@ function copySheetIntoStudentWorkbook_(templateSheet, studentId, originalName, t
   } catch (e) {
     return { success: 0, errors: [`Row ${rowNum}: Failed - ${e.message}`] };
   }
+}
+
+/**
+ * Copies sheet tab color from sourceSheet to targetSheet.
+ */
+function syncTabColor_(sourceSheet, targetSheet) {
+  try {
+    const colorObj = sourceSheet.getTabColorObject();
+    if (colorObj) {
+      targetSheet.setTabColorObject(colorObj);
+      return;
+    }
+  } catch (e) {}
+  try {
+    targetSheet.setTabColor(sourceSheet.getTabColor());
+  } catch (e) {}
+}
+
+/**
+ * Re-maps conditional formatting rules from sourceSheet onto targetSheet ranges.
+ */
+function copyConditionalFormatting_(sourceSheet, targetSheet) {
+  try {
+    const rules = sourceSheet.getConditionalFormatRules() || [];
+    if (rules.length === 0) return;
+    const remapped = rules.map(rule => {
+      const targetRanges = rule.getRanges().map(r => targetSheet.getRange(r.getA1Notation()));
+      return rule.copy().setRanges(targetRanges).build();
+    });
+    targetSheet.setConditionalFormatRules(remapped);
+  } catch (e) {}
 }
 
 /**

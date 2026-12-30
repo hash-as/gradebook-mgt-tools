@@ -70,6 +70,7 @@ function previewProgressEmails(options) {
   return {
     total: scan.recipients.length,
     skippedSent: scan.skippedSent,
+    skippedDrafts: scan.skippedDrafts,
     skippedInvalid: scan.skippedInvalid,
     remainingQuota: getRemainingEmailQuota_(),
     tableSummary: {
@@ -127,6 +128,13 @@ function showEmailPreviewModal(options) {
   SpreadsheetApp.getUi().showModalDialog(output, 'Email Preview');
 
   return { previewed: previews.length, total: scan.recipients.length };
+}
+
+/**
+ * Returns the current remaining Gmail daily quota for refreshing the sidebar badge.
+ */
+function getEmailQuota() {
+  return { remainingQuota: getRemainingEmailQuota_() };
 }
 
 /**
@@ -231,7 +239,7 @@ function sendSingleProgressEmail(options) {
       return { success: 0, errors: [`Row ${rowNum}: No table columns selected.`] };
     }
 
-    const wbId = workbookColIdx ? extractId_(rowValues[workbookColIdx - 1]) : '';
+    const wbId = workbookColIdx ? readSingleCellId_(sheet, rowNum, workbookColIdx, rowValues[workbookColIdx - 1]) : '';
     const workbookUrl = wbId ? `https://docs.google.com/spreadsheets/d/${wbId}/edit` : '';
 
     const student = {
@@ -317,7 +325,7 @@ function scanEmailRecipients_(options) {
   }
 
   if (startRow > endRow || endRow < 1) {
-    return { structure: structure, recipients: [], skippedSent: 0, skippedInvalid: 0 };
+    return { structure: structure, recipients: [], skippedSent: 0, skippedDrafts: 0, skippedInvalid: 0 };
   }
 
   const nameColIdx = options.nameCol ? letterToColumn(options.nameCol) : 0;
@@ -327,9 +335,11 @@ function scanEmailRecipients_(options) {
 
   const numRows = endRow - startRow + 1;
   const data = sheet.getRange(startRow, 1, numRows, lastCol).getDisplayValues();
+  const workbookIds = workbookColIdx ? readColumnIds_(sheet, startRow, numRows, workbookColIdx, data) : [];
 
   const recipients = [];
   let skippedSent = 0;
+  let skippedDrafts = 0;
   let skippedInvalid = 0;
   const usePreferred = options.usePreferredName !== false;
 
@@ -348,12 +358,13 @@ function scanEmailRecipients_(options) {
     }
 
     if (options.skipAlreadySent && dateSent) {
-      skippedSent++;
+      if (/^draft:/i.test(dateSent)) skippedDrafts++;
+      else skippedSent++;
       continue;
     }
 
     const parsedName = parseStudentName_(rawName, usePreferred);
-    const wbId = workbookColIdx ? extractId_(rowValues[workbookColIdx - 1]) : '';
+    const wbId = workbookColIdx ? workbookIds[i] : '';
     const workbookUrl = wbId ? `https://docs.google.com/spreadsheets/d/${wbId}/edit` : '';
 
     recipients.push({
@@ -372,6 +383,7 @@ function scanEmailRecipients_(options) {
     structure: structure,
     recipients: recipients,
     skippedSent: skippedSent,
+    skippedDrafts: skippedDrafts,
     skippedInvalid: skippedInvalid,
   };
 }

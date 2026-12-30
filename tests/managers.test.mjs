@@ -1,0 +1,286 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const SRC_DIR = path.resolve(__dirname, '..', 'src');
+
+const plain = v => JSON.parse(JSON.stringify(v));
+
+/**
+ * Lightweight mock Google Sheet for testing batched reads, RichText/formula fallbacks,
+ * and Feedback / CopySheet / Email manager behaviors without external Apps Script APIs.
+ */
+function createMockSheet(name, rows, { richTextCols = {}, formulaCols = {}, sheetId = 101 } = {}) {
+  const data = rows.map(r => r.slice());
+  const written = [];
+
+  const getCell = (r, c) => (data[r - 1] && data[r - 1][c - 1] !== undefined ? data[r - 1][c - 1] : '');
+  const setCell = (r, c, val) => {
+    while (data.length < r) data.push([]);
+    while (data[r - 1].length < c) data[r - 1].push('');
+    data[r - 1][c - 1] = val;
+    written.push({ row: r, col: c, value: val });
+  };
+
+  return {
+    getName: () => name,
+    getSheetId: () => sheetId,
+    getLastRow: () => data.length,
+    getLastColumn: () => Math.max(0, ...data.map(r => r.length)),
+    _data: data,
+    _written: written,
+    getRange(a, b, numRows = 1, numCols = 1) {
+      if (typeof a === 'string') {
+        const m = a.match(/^([A-Z]+)(\d+)$/i);
+        if (!m) throw new Error(`Unsupported A1 in mock: ${a}`);
+        const col = m[1].toUpperCase().charCodeAt(0) - 64;
+        const row = parseInt(m[2], 10);
+        return this.getRange(row, col, 1, 1);
+      }
+      const startRow = a;
+      const startCol = b;
+      return {
+        getDisplayValue: () => String(getCell(startRow, startCol)),
+        getDisplayValues: () => {
+          const out = [];
+          for (let r = startRow; r < startRow + numRows; r++) {
+            const rowArr = [];
+            for (let c = startCol; c < startCol + numCols; c++) {
+              rowArr.push(String(getCell(r, c)));
+            }
+            out.push(rowArr);
+          }
+          return out;
+        },
+        getRichTextValue: () => (richTextCols[`${startRow},${startCol}`] || null),
+        getRichTextValues: () => {
+          const out = [];
+          for (let r = startRow; r < startRow + numRows; r++) {
+            const rowArr = [];
+            for (let c = startCol; c < startCol + numCols; c++) {
+              rowArr.push(richTextCols[`${r},${c}`] || null);
+            }
+            out.push(rowArr);
+          }
+          return out;
+        },
+        getFormula: () => formulaCols[`${startRow},${startCol}`] || '',
+        getFormulas: () => {
+          const out = [];
+          for (let r = startRow; r < startRow + numRows; r++) {
+            const rowArr = [];
+            for (let c = startCol; c < startCol + numCols; c++) {
+              rowArr.push(formulaCols[`${r},${c}`] || '');
+            }
+            out.push(rowArr);
+          }
+          return out;
+        },
+        setValue: val => setCell(startRow, startCol, val),
+      };
+    },
+  };
+}
+
+function loadContext(files, globals = {}) {
+  const ctx = vm.createContext(Object.assign({}, globals));
+  for (const f of files) {
+    vm.runInContext(fs.readFileSync(path.join(SRC_DIR, f), 'utf8'), ctx, { filename: f });
+  }
+  return ctx;
+}
+
+test('readColumnIds_ resolves raw IDs, RichText links, and HYPERLINK formulas in one column', () => {
+  const id1 = '1AAAAAAAAAAAAAAAAAAAAAAAAAA1';
+  const id2 = '1BBBBBBBBBBBBBBBBBBBBBBBBBB2';
+  const id3 = '1CCCCCCCCCCCCCCCCCCCCCCCCCC3';
+
+  const sheet = createMockSheet(
+    'Roster',
+    [
+      ['Name', 'Workbook'],
+      ['Alice', id1],
+      ['Bob', "Bob's Workbook"],
+      ['Cara', 'Open Sheet'],
+      ['Dan', ''],
+    ],
+    {
+      richTextCols: {
+        '3,2': { getLinkUrl: () => `https://docs.google.com/spreadsheets/d/${id2}/edit`, getRuns: () => [] },
+      },
+      formulaCols: {
+        '4,2': `=HYPERLINK("https://docs.google.com/spreadsheets/d/${id3}/edit", "Open Sheet")`,
+      },
+    }
+  );
+
+  const ctx = loadContext(['Utils.js']);
+  const ids = plain(ctx.readColumnIds_(sheet, 2, 4, 2));
+  assert.deepEqual(ids, [id1, id2, id3, '']);
+});
+
+test('FeedbackManager uses configurable matchCol and prevents unlabeled orphan rows', () => {
+  const studentWbId = '1STUDENTWORKBOOKID1234567890';
+  const rosterSheet = createMockSheet('Roster', [
+    ['Name', 'WB', 'HW2', 'Date'],
+    ['Alice', studentWbId, 'Great revision!', ''],
+  ]);
+
+  const studentFeedbackSheet = createMockSheet(
+    'Feedback',
+    [
+      ['#', 'Assignment', 'Comments'],
+      ['1', 'HW1', 'Nice start'],
+    ],
+    { sheetId: 555 }
+  );
+
+  const makeCtx = () =>
+    loadContext(['Utils.js', 'FeedbackManager.js'], {
+      SpreadsheetApp: {
+        getActiveSpreadsheet: () => ({
+          getSheetByName: () => rosterSheet,
+          getActiveSheet: () => rosterSheet,
+        }),
+        openById: () => ({
+          getSheets: () => [studentFeedbackSheet],
+        }),
+      },
+      Utilities: { formatDate: () => '12/30/2026 15:00' },
+      Session: { getScriptTimeZone: () => 'America/Chicago' },
+    });
+
+  // 1. skip_error mode reports error and does NOT modify student sheet
+  const ctxSkip = makeCtx();
+  const skipRes = plain(
+    ctxSkip.runFeedbackPush({
+      studentSheetName: 'Roster',
+      studentIdCol: 'B',
+      feedbackCol: 'C',
+      dateCol: 'D',
+      targetSheetName: 'Feedback',
+      matchCol: 'B',
+      targetColumn: 'C',
+      missingRowBehavior: 'skip_error',
+      currentRow: 2,
+    })
+  );
+  assert.equal(skipRes.success, 0);
+  assert.ok(skipRes.errors[0].includes('not found in column B'));
+  assert.equal(studentFeedbackSheet._written.length, 0);
+
+  // 2. append_with_label writes BOTH assignment title in matchCol (B3) AND feedback in targetColumn (C3)
+  const ctxAppend = makeCtx();
+  const appendRes = plain(
+    ctxAppend.runFeedbackPush({
+      studentSheetName: 'Roster',
+      studentIdCol: 'B',
+      feedbackCol: 'C',
+      dateCol: 'D',
+      targetSheetName: 'Feedback',
+      matchCol: 'B',
+      targetColumn: 'C',
+      missingRowBehavior: 'append_with_label',
+      currentRow: 2,
+    })
+  );
+  assert.equal(appendRes.success, 1);
+  assert.equal(studentFeedbackSheet._data[2][1], 'HW2');
+  assert.equal(studentFeedbackSheet._data[2][2], 'Great revision!');
+
+  // 3. Re-running updates row 3 in place instead of appending a duplicate row 4
+  const rerunRes = plain(
+    ctxAppend.runFeedbackPush({
+      studentSheetName: 'Roster',
+      studentIdCol: 'B',
+      feedbackCol: 'C',
+      targetSheetName: 'Feedback',
+      matchCol: 'B',
+      targetColumn: 'C',
+      missingRowBehavior: 'append_with_label',
+      currentRow: 2,
+    })
+  );
+  assert.equal(rerunRes.success, 1);
+  assert.equal(studentFeedbackSheet.getLastRow(), 3);
+});
+
+test('SheetCopyManager previewStudentsToAffect respects studentNameCol and RichText IDs', () => {
+  const wbId = '1STUDENTWORKBOOKID9876543210';
+  const roster = createMockSheet(
+    'Roster',
+    [
+      ['ID#', 'Student Name', 'Workbook'],
+      ['1001', 'Maya Lin', 'Maya Workbook'],
+    ],
+    {
+      richTextCols: {
+        '2,3': { getLinkUrl: () => `https://docs.google.com/spreadsheets/d/${wbId}/edit`, getRuns: () => [] },
+      },
+    }
+  );
+
+  const ctx = loadContext(['Utils.js', 'SheetCopyManager.js'], {
+    SpreadsheetApp: {
+      getActiveSpreadsheet: () => ({
+        getSheetByName: () => roster,
+        getActiveSheet: () => roster,
+      }),
+    },
+  });
+
+  const res = plain(
+    ctx.previewStudentsToAffect({
+      studentSheetName: 'Roster',
+      studentNameCol: 'B',
+      studentIdCol: 'C',
+      startRow: 2,
+    })
+  );
+  assert.equal(res.total, 1);
+  assert.equal(res.students[0].name, 'Maya Lin');
+  assert.equal(res.students[0].id, wbId);
+});
+
+test('EmailManager distinguishes skippedSent vs skippedDrafts and exposes getEmailQuota', () => {
+  const sheet = createMockSheet('Progress', [
+    ['Name', 'Email', 'HW1', 'Date Sent'],
+    ['Alice', 'alice@school.edu', '100%', '12/08/2026 10:00'],
+    ['Bob', 'bob@school.edu', '80%', 'Draft: 12/08/2026 10:05'],
+    ['Cara', 'cara@school.edu', '90%', ''],
+    ['Dan', 'not-an-email', '50%', ''],
+  ]);
+
+  const ctx = loadContext(['Utils.js', 'EmailManager.js'], {
+    SpreadsheetApp: {
+      getActiveSpreadsheet: () => ({
+        getSheetByName: () => sheet,
+        getActiveSheet: () => sheet,
+      }),
+    },
+    MailApp: { getRemainingDailyQuota: () => 1480 },
+  });
+
+  const preview = plain(
+    ctx.previewProgressEmails({
+      sheetName: 'Progress',
+      headerRow: 1,
+      nameCol: 'A',
+      emailCol: 'B',
+      dateCol: 'D',
+      selectedCols: ['C'],
+      skipAlreadySent: true,
+    })
+  );
+
+  assert.equal(preview.total, 1);
+  assert.equal(preview.recipients[0].name, 'Cara');
+  assert.equal(preview.skippedSent, 1);
+  assert.equal(preview.skippedDrafts, 1);
+  assert.equal(preview.skippedInvalid, 1);
+  assert.deepEqual(plain(ctx.getEmailQuota()), { remainingQuota: 1480 });
+});

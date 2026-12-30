@@ -51,6 +51,7 @@ const ACTION_REGISTRY = {
   getSavedEmailSettings: () => getSavedEmailSettings(),
   saveEmailSettings: (payload) => saveEmailSettings(payload),
   getEmailSheetColumns: (payload) => getEmailSheetColumns(payload),
+  getEmailQuota: () => getEmailQuota(),
   previewProgressEmails: (payload) => previewProgressEmails(payload),
   showEmailPreviewModal: (payload) => showEmailPreviewModal(payload),
   sendTestProgressEmail: (payload) => sendTestProgressEmail(payload),
