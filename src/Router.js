@@ -19,6 +19,9 @@
 const ACTION_REGISTRY = {
   // Shared
   getSheetInfo: () => getSheetInfo(),
+  getCourseDefaults: () => getCourseDefaults(),
+  saveCourseDefaults: (payload) => saveCourseDefaults(payload),
+  getSheetHeaders: (payload) => getSheetHeaders(payload),
 
   // Workbook Generator & Sharing (GeneratorManager.js)
   getSettings: () => getSettings(),

@@ -76,14 +76,37 @@
         display: flex;
         justify-content: space-between;
         align-items: center;
+        gap: 8px;
         padding: 8px 14px;
         background: #ffffff;
         border-top: 1px solid #dadce0;
         font-size: 11.5px;
         color: #5f6368;
       }
+      .footer-left { flex: 1; min-width: 0; }
+      .test-feedback {
+        font-size: 11px;
+        margin-top: 2px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .footer-actions { display: flex; align-items: center; gap: 6px; }
+      .test-btn {
+        padding: 6px 11px;
+        border: 1px solid #fbbc04;
+        border-radius: 4px;
+        background: #fbbc04;
+        color: #202124;
+        font-weight: 600;
+        font-size: 12px;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .test-btn:hover:not(:disabled) { background: #e3a700; }
+      .test-btn:disabled { opacity: 0.55; cursor: not-allowed; }
       .close-btn {
-        padding: 6px 14px;
+        padding: 6px 12px;
         border: none;
         border-radius: 4px;
         background: #1a73e8;
@@ -91,6 +114,7 @@
         font-weight: 600;
         font-size: 12px;
         cursor: pointer;
+        white-space: nowrap;
       }
     </style>
   </head>
@@ -114,12 +138,19 @@
     </div>
 
     <div class="footer">
-      <span id="counterNote"></span>
-      <button class="close-btn" onclick="google.script.host.close()">Close Preview</button>
+      <div class="footer-left">
+        <div id="counterNote"></div>
+        <div id="testFeedback" class="test-feedback"></div>
+      </div>
+      <div class="footer-actions">
+        <button class="test-btn" id="sendThisTestBtn" onclick="sendTestForCurrent()" title="Send a test copy of this exact student's email to <?= testEmail ?>">Send Test for This Student</button>
+        <button class="close-btn" onclick="google.script.host.close()">Close</button>
+      </div>
     </div>
 
     <script>
       const PREVIEWS = <?!= previewsJson ?>;
+      const EMAIL_OPTIONS = <?!= emailOptionsJson ?>;
       const TOTAL_COUNT = <?= totalCount ?>;
       let currentIdx = 0;
 
@@ -149,12 +180,38 @@
         document.getElementById('metaTo').textContent = item.toHeader;
         document.getElementById('metaSubject').textContent = item.subject;
         document.getElementById('previewFrame').srcdoc = item.htmlBody;
+        document.getElementById('testFeedback').textContent = '';
 
         const capNote = TOTAL_COUNT > PREVIEWS.length
-          ? ` (showing first ${PREVIEWS.length} of ${TOTAL_COUNT})`
+          ? ` (first ${PREVIEWS.length} of ${TOTAL_COUNT})`
           : '';
         document.getElementById('counterNote').textContent =
-          `Preview ${currentIdx + 1} of ${PREVIEWS.length}${capNote} — no emails have been sent.`;
+          `Preview ${currentIdx + 1} of ${PREVIEWS.length}${capNote} — no emails sent.`;
+      }
+
+      function sendTestForCurrent() {
+        if (!PREVIEWS.length) return;
+        const item = PREVIEWS[currentIdx];
+        const btn = document.getElementById('sendThisTestBtn');
+        const feedback = document.getElementById('testFeedback');
+
+        btn.disabled = true;
+        feedback.style.color = '#1a73e8';
+        feedback.textContent = `Sending test copy for Row ${item.row}...`;
+
+        const payload = Object.assign({}, EMAIL_OPTIONS, { targetRow: item.row });
+        google.script.run
+          .withSuccessHandler(res => {
+            btn.disabled = false;
+            feedback.style.color = '#137333';
+            feedback.textContent = `Test sent to ${res.testEmail} (${res.studentName}, Row ${res.studentRow}).`;
+          })
+          .withFailureHandler(err => {
+            btn.disabled = false;
+            feedback.style.color = '#d93025';
+            feedback.textContent = `Error: ${err.message}`;
+          })
+          .runAction('sendTestProgressEmail', payload);
       }
 
       window.addEventListener('DOMContentLoaded', init);

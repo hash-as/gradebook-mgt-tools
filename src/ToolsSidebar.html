@@ -16,7 +16,7 @@
       .tabs-bar {
         position: sticky;
         top: 0;
-        z-index: 10;
+        z-index: 20;
         display: flex;
         align-items: center;
         background: #f8f9fa;
@@ -53,6 +53,44 @@
       }
       .refresh-btn:hover { background: #e8eaed; color: #202124; }
 
+      /* Shared Course Defaults drawer */
+      .defaults-drawer {
+        background: #f1f6fd;
+        border-bottom: 1px solid #c6dafc;
+        padding: 7px 12px;
+      }
+      .defaults-drawer summary {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 11.5px;
+        font-weight: 600;
+        color: #174ea6;
+        cursor: pointer;
+        list-style: none;
+      }
+      .defaults-drawer summary::-webkit-details-marker { display: none; }
+      .defaults-summary-meta {
+        font-weight: 400;
+        font-size: 10.5px;
+        color: #4a6b9d;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        max-width: 170px;
+      }
+      .defaults-body {
+        margin-top: 8px;
+        padding-top: 8px;
+        border-top: 1px solid #d2e3fc;
+      }
+      .defaults-status {
+        font-size: 11px;
+        margin-top: 6px;
+        color: #137333;
+      }
+      .defaults-status:empty { display: none; }
+
       /* Tab panels */
       .panel { display: none; padding: 12px; }
       .panel.active { display: block; }
@@ -74,8 +112,8 @@
         justify-content: space-between;
         gap: 8px;
       }
-      .form-inline label { flex-basis: 46%; margin-bottom: 0; }
-      .form-inline input, .form-inline select { width: 52%; }
+      .form-inline label { flex-basis: 44%; margin-bottom: 0; }
+      .form-inline input, .form-inline select { width: 54%; }
 
       label {
         display: block;
@@ -104,7 +142,7 @@
       input:focus, select:focus, textarea:focus { outline: none; border-color: #1a73e8; }
 
       .row-flex { display: flex; gap: 8px; }
-      .row-flex > div { flex: 1; }
+      .row-flex > div { flex: 1; min-width: 0; }
 
       .btn-row { display: flex; gap: 6px; margin-top: 8px; }
       .btn {
@@ -126,8 +164,6 @@
       .btn-success:hover:not(:disabled) { background: #26823f; }
       .btn-warn { background: #fbbc04; color: #202124; border-color: #fbbc04; }
       .btn-warn:hover:not(:disabled) { background: #e3a700; }
-      .btn-danger { background: #d93025; color: #fff; border-color: #d93025; }
-      .btn-danger:hover:not(:disabled) { background: #b3261e; }
       .btn-dashed {
         background: #f8f9fa;
         border: 1px dashed #bdc1c6;
@@ -172,7 +208,7 @@
         border-radius: 4px;
         padding: 8px;
         font-size: 11.5px;
-        max-height: 190px;
+        max-height: 200px;
         overflow-y: auto;
         margin-top: 8px;
         word-break: break-word;
@@ -273,6 +309,19 @@
         cursor: pointer;
       }
       .stop-btn:hover { background: #b3261e; }
+      .retry-btn {
+        margin-top: 8px;
+        padding: 6px 10px;
+        width: 100%;
+        border: 1px solid #fbbc04;
+        border-radius: 4px;
+        background: #fef7e0;
+        color: #5f4b00;
+        font-weight: 600;
+        font-size: 11.5px;
+        cursor: pointer;
+      }
+      .retry-btn:hover:not(:disabled) { background: #fde293; }
       hr { border: 0; border-top: 1px solid #e0e0e0; margin: 12px 0; }
     </style>
   </head>
@@ -282,8 +331,57 @@
       <button class="tab-btn" data-tab="feedback" onclick="switchTab('feedback')">Feedback</button>
       <button class="tab-btn" data-tab="copysheet" onclick="switchTab('copysheet')">Copy Sheet</button>
       <button class="tab-btn" data-tab="email" onclick="switchTab('email')">Email</button>
-      <button class="refresh-btn" title="Refresh sheet list" onclick="initAllTabs()">&#x21bb;</button>
+      <button class="refresh-btn" title="Refresh sheets &amp; columns" onclick="initAllTabs()">&#x21bb;</button>
     </div>
+
+    <!-- ==================== SHARED COURSE DEFAULTS DRAWER ==================== -->
+    <details id="course-defaults-drawer" class="defaults-drawer">
+      <summary>
+        <span>&#x2699; Course Defaults</span>
+        <span id="cfg-summaryMeta" class="defaults-summary-meta">Not configured</span>
+      </summary>
+      <div class="defaults-body">
+        <div class="row-flex form-group">
+          <div style="flex: 2;">
+            <label for="cfg-rosterSheet">Roster Sheet:</label>
+            <select id="cfg-rosterSheet"><option value="">Loading...</option></select>
+          </div>
+          <div style="flex: 1;">
+            <label for="cfg-headerRow">Header Row:</label>
+            <input type="number" id="cfg-headerRow" value="1" min="1">
+          </div>
+        </div>
+
+        <div class="form-inline">
+          <label for="cfg-nameCol">Name Col:</label>
+          <select id="cfg-nameCol"><option value="">Loading...</option></select>
+        </div>
+        <div class="form-inline">
+          <label for="cfg-emailCol">Email Col:</label>
+          <select id="cfg-emailCol"><option value="">Loading...</option></select>
+        </div>
+        <div class="form-inline">
+          <label for="cfg-workbookIdCol">Workbook ID Col:</label>
+          <select id="cfg-workbookIdCol"><option value="">Loading...</option></select>
+        </div>
+
+        <div class="form-group">
+          <label for="cfg-templateId">Student Template Workbook (URL or ID):</label>
+          <input type="text" id="cfg-templateId" placeholder="Paste Student Template Sheet URL or ID">
+        </div>
+
+        <div class="form-group">
+          <label>Default Row Range:</label>
+          <div class="row-flex">
+            <div><input type="number" id="cfg-startRow" placeholder="Start" value="2" min="1"></div>
+            <div><input type="number" id="cfg-endRow" placeholder="End (Opt)" min="1"></div>
+          </div>
+        </div>
+
+        <button class="btn btn-primary btn-full" id="cfg-applyBtn" onclick="cfgSaveAndApplyToAll()">Save &amp; Apply to All Tabs</button>
+        <div id="cfg-status" class="defaults-status"></div>
+      </div>
+    </details>
 
     <!-- ==================== TAB 1: WORKBOOK GENERATOR ==================== -->
     <div id="tab-generator" class="panel active">
@@ -302,19 +400,23 @@
         </label>
       </div>
 
-      <div class="form-inline">
-        <label for="gen-sheetName">Source Sheet:</label>
-        <select id="gen-sheetName"><option value="">Loading...</option></select>
+      <div class="row-flex form-group">
+        <div style="flex: 2;">
+          <label for="gen-sheetName">Source Sheet:</label>
+          <select id="gen-sheetName"><option value="">Loading...</option></select>
+        </div>
+        <div style="flex: 1;">
+          <label for="gen-headerRow">Header Row:</label>
+          <input type="number" id="gen-headerRow" value="1" min="1">
+        </div>
       </div>
 
-      <div class="form-inline">
-        <label for="gen-startRow">Start Row:</label>
-        <input type="number" id="gen-startRow" value="2" min="1">
-      </div>
-
-      <div class="form-inline">
-        <label for="gen-endRow">End Row:</label>
-        <input type="number" id="gen-endRow" value="50" min="1">
+      <div class="form-group">
+        <label>Row Range:</label>
+        <div class="row-flex">
+          <div><input type="number" id="gen-startRow" placeholder="Start" value="2" min="1"></div>
+          <div><input type="number" id="gen-endRow" placeholder="End (Opt)" value="50" min="1"></div>
+        </div>
       </div>
 
       <h3>File Naming &amp; Columns</h3>
@@ -325,19 +427,19 @@
 
       <div class="form-inline">
         <label for="gen-nameCol">Name Column:</label>
-        <input type="text" id="gen-nameCol" value="A">
+        <select id="gen-nameCol"><option value="">Loading...</option></select>
       </div>
       <div class="form-inline">
         <label for="gen-emailCol">Email Column:</label>
-        <input type="text" id="gen-emailCol" value="B">
+        <select id="gen-emailCol"><option value="">Loading...</option></select>
       </div>
       <div class="form-inline">
         <label for="gen-idCol">Workbook ID Col:</label>
-        <input type="text" id="gen-idCol" value="H">
+        <select id="gen-idCol"><option value="">Loading...</option></select>
       </div>
       <div class="form-inline">
         <label for="gen-dateCol">Date Shared Col:</label>
-        <input type="text" id="gen-dateCol" value="I">
+        <select id="gen-dateCol"><option value="">(None)</option></select>
       </div>
       <div class="form-inline">
         <label for="gen-shareRole">Share Permission:</label>
@@ -384,12 +486,17 @@
         </div>
       </div>
 
-      <div class="form-group">
-        <div class="row-flex">
-          <div><label for="fb-idColumn">ID Col:</label><input type="text" id="fb-idColumn" placeholder="e.g. D"></div>
-          <div><label for="fb-feedbackCol">Feedback Col:</label><input type="text" id="fb-feedbackCol" placeholder="e.g. K"></div>
-          <div><label for="fb-dateCol">Date Col:</label><input type="text" id="fb-dateCol" placeholder="e.g. L"></div>
-        </div>
+      <div class="form-inline">
+        <label for="fb-idColumn">Workbook ID Col:</label>
+        <select id="fb-idColumn"><option value="">Loading...</option></select>
+      </div>
+      <div class="form-inline">
+        <label for="fb-feedbackCol">Feedback Col:</label>
+        <select id="fb-feedbackCol"><option value="">Loading...</option></select>
+      </div>
+      <div class="form-inline">
+        <label for="fb-dateCol">Date Pushed Col:</label>
+        <select id="fb-dateCol"><option value="">(None)</option></select>
       </div>
 
       <hr>
@@ -492,22 +599,24 @@
 
       <hr>
 
-      <div class="form-group">
-        <label for="cs-studentSheetSelect">Student Info / Roster Sheet:</label>
-        <select id="cs-studentSheetSelect"><option value="">Loading...</option></select>
+      <div class="row-flex form-group">
+        <div style="flex: 2;">
+          <label for="cs-studentSheetSelect">Roster Sheet:</label>
+          <select id="cs-studentSheetSelect"><option value="">Loading...</option></select>
+        </div>
+        <div style="flex: 1;">
+          <label for="cs-headerRow">Header Row:</label>
+          <input type="number" id="cs-headerRow" value="1" min="1">
+        </div>
       </div>
 
-      <div class="form-group">
-        <div class="row-flex">
-          <div>
-            <label for="cs-nameColumn">Name Col:</label>
-            <input type="text" id="cs-nameColumn" value="A" placeholder="e.g. A" style="text-transform: uppercase;">
-          </div>
-          <div>
-            <label for="cs-idColumn">Workbook ID Col:</label>
-            <input type="text" id="cs-idColumn" placeholder="e.g. J, B, C" style="text-transform: uppercase;">
-          </div>
-        </div>
+      <div class="form-inline">
+        <label for="cs-nameColumn">Name Col:</label>
+        <select id="cs-nameColumn"><option value="">Loading...</option></select>
+      </div>
+      <div class="form-inline">
+        <label for="cs-idColumn">Workbook ID Col:</label>
+        <select id="cs-idColumn"><option value="">Loading...</option></select>
       </div>
 
       <div class="form-group">
@@ -602,6 +711,9 @@
         <label class="checkbox-label">
           <input type="checkbox" id="em-skipBlankItems"> Skip items where all columns are blank
         </label>
+        <label class="checkbox-label">
+          <input type="checkbox" id="em-enableStatusBadges" checked> Highlight status/percentage badges in table
+        </label>
         <div id="em-tablePreview" class="table-preview-box">Select columns above to preview table layout.</div>
       </div>
 
@@ -661,6 +773,9 @@ Here is a summary of what I currently have recorded for your work in the course.
 
     <script>
       // ==================== SHARED UTILITIES ====================
+      let sharedCourseDefaults = {};
+      const sheetHeadersCache = {};
+
       function callBackend(action, payload) {
         return new Promise((resolve, reject) => {
           google.script.run
@@ -695,6 +810,60 @@ Here is a summary of what I currently have recorded for your work in the course.
         if (selectedName && (sheets || []).includes(selectedName)) {
           selectEl.value = selectedName;
         }
+      }
+
+      /**
+       * Populates a column dropdown with loaded sheet headers ("A: Name"),
+       * preserving any previously saved column letter even if its header cell is blank.
+       */
+      function populateColSelect(selectEl, columns, { includeNone = false, selectedValue = '' } = {}) {
+        const normalizedVal = String(selectedValue || '').trim().toUpperCase();
+        selectEl.innerHTML = '';
+        if (includeNone) {
+          const noneOpt = document.createElement('option');
+          noneOpt.value = '';
+          noneOpt.text = '(None)';
+          selectEl.appendChild(noneOpt);
+        }
+        (columns || []).forEach(c => {
+          const opt = document.createElement('option');
+          opt.value = c.colLetter;
+          opt.text = `${c.colLetter}: ${c.header}`;
+          selectEl.appendChild(opt);
+        });
+        if (normalizedVal && !(columns || []).some(c => c.colLetter === normalizedVal)) {
+          const fallbackOpt = document.createElement('option');
+          fallbackOpt.value = normalizedVal;
+          fallbackOpt.text = `${normalizedVal}: (blank header)`;
+          selectEl.appendChild(fallbackOpt);
+        }
+        if (normalizedVal) {
+          selectEl.value = normalizedVal;
+        } else if (includeNone) {
+          selectEl.value = '';
+        }
+      }
+
+      function guessColumnLetter(columns, regex, fallbackIdx) {
+        const match = (columns || []).find(c => regex.test(c.header));
+        if (match) return match.colLetter;
+        if (fallbackIdx !== undefined && columns && columns[fallbackIdx]) {
+          return columns[fallbackIdx].colLetter;
+        }
+        return '';
+      }
+
+      async function fetchSheetColumnsCached(sheetName, headerRow, { forceRefresh = false } = {}) {
+        if (!sheetName) return [];
+        const row = Math.max(1, parseInt(headerRow, 10) || 1);
+        const key = `${sheetName}::${row}`;
+        if (!forceRefresh && sheetHeadersCache[key]) {
+          return sheetHeadersCache[key];
+        }
+        const res = await callBackend('getSheetHeaders', { sheetName, headerRow: row });
+        const cols = (res && res.columns) || [];
+        sheetHeadersCache[key] = cols;
+        return cols;
       }
 
       function switchTab(tabId) {
@@ -733,21 +902,24 @@ Here is a summary of what I currently have recorded for your work in the course.
       }
 
       /**
-       * Shared row-by-row batch runner with live progress bar, Stop button, and error aggregation.
-       * Expects caller to wrap the full workflow with `withPanelLock(panelSelector, ...)`.
+       * Shared row-by-row batch runner with live progress bar, Stop button,
+       * error aggregation, and a one-click "Retry Failed (N)" button.
        */
       async function runBatchWithProgress({
         items,
         statusDiv,
+        panelSelector,
         actionLabel,
         doneVerb,
         formatItemLabel,
-        processItem
+        processItem,
+        onComplete
       }) {
         let cancelled = false;
         let successCount = 0;
         let processedCount = 0;
         let errors = [];
+        const failedItems = [];
 
         const renderProgress = (idx, itemLabel) => {
           const pct = Math.round((idx / items.length) * 100);
@@ -775,10 +947,15 @@ Here is a summary of what I currently have recorded for your work in the course.
           renderProgress(i, formatItemLabel(item));
           try {
             const res = await processItem(item);
-            if (res && res.success) successCount++;
-            if (res && res.errors && res.errors.length) errors = errors.concat(res.errors);
+            if (res && res.success) {
+              successCount++;
+            } else if (res && res.errors && res.errors.length) {
+              errors = errors.concat(res.errors);
+              failedItems.push(item);
+            }
           } catch (err) {
             errors.push(`${formatItemLabel(item)}: ${err.message}`);
+            failedItems.push(item);
           }
           processedCount++;
         }
@@ -793,39 +970,254 @@ Here is a summary of what I currently have recorded for your work in the course.
             errors.map(escapeHtml).join('<br>');
         }
         statusDiv.innerHTML = summaryHtml;
-        return { successCount, processedCount, cancelled, errors };
+
+        if (failedItems.length > 0 && panelSelector) {
+          const retryBtn = document.createElement('button');
+          retryBtn.type = 'button';
+          retryBtn.className = 'retry-btn';
+          retryBtn.textContent = `Retry Failed (${failedItems.length})`;
+          retryBtn.addEventListener('click', () => {
+            withPanelLock(panelSelector, async () => {
+              await runBatchWithProgress({
+                items: failedItems,
+                statusDiv,
+                panelSelector,
+                actionLabel: `Retrying (${actionLabel})`,
+                doneVerb,
+                formatItemLabel,
+                processItem,
+                onComplete
+              });
+            });
+          });
+          statusDiv.appendChild(retryBtn);
+        }
+
+        if (typeof onComplete === 'function') {
+          try {
+            await onComplete({ successCount, processedCount, cancelled, errors, failedItems });
+          } catch (e) {}
+        }
+
+        return { successCount, processedCount, cancelled, errors, failedItems };
+      }
+
+      // ==================== SHARED COURSE DEFAULTS ====================
+      function cfgCollectDefaults() {
+        return {
+          rosterSheet: document.getElementById('cfg-rosterSheet').value,
+          headerRow: document.getElementById('cfg-headerRow').value || '1',
+          nameCol: document.getElementById('cfg-nameCol').value,
+          emailCol: document.getElementById('cfg-emailCol').value,
+          workbookIdCol: document.getElementById('cfg-workbookIdCol').value,
+          templateId: document.getElementById('cfg-templateId').value.trim(),
+          startRow: document.getElementById('cfg-startRow').value || '2',
+          endRow: document.getElementById('cfg-endRow').value.trim()
+        };
+      }
+
+      function cfgUpdateSummaryMeta(defaults) {
+        const meta = document.getElementById('cfg-summaryMeta');
+        if (!defaults || (!defaults.rosterSheet && !defaults.templateId)) {
+          meta.textContent = 'Click to configure';
+          return;
+        }
+        const parts = [];
+        if (defaults.rosterSheet) parts.push(defaults.rosterSheet);
+        if (defaults.workbookIdCol) parts.push(`WB:${defaults.workbookIdCol}`);
+        if (defaults.templateId) parts.push('Template ✓');
+        meta.textContent = parts.join(' · ') || 'Configured';
+      }
+
+      async function cfgLoadColumns(savedOverride, { resetForNewSheet = false } = {}) {
+        const sheetName = document.getElementById('cfg-rosterSheet').value;
+        const headerRow = document.getElementById('cfg-headerRow').value || 1;
+        if (!sheetName) return;
+
+        try {
+          const cols = await fetchSheetColumnsCached(sheetName, headerRow, { forceRefresh: resetForNewSheet });
+          const saved = savedOverride || {};
+          const curName = resetForNewSheet ? '' : (saved.nameCol || document.getElementById('cfg-nameCol').value);
+          const curEmail = resetForNewSheet ? '' : (saved.emailCol || document.getElementById('cfg-emailCol').value);
+          const curWb = resetForNewSheet ? '' : (saved.workbookIdCol || document.getElementById('cfg-workbookIdCol').value);
+
+          populateColSelect(document.getElementById('cfg-nameCol'), cols, {
+            includeNone: false,
+            selectedValue: curName || guessColumnLetter(cols, /name|student/i, 0)
+          });
+          populateColSelect(document.getElementById('cfg-emailCol'), cols, {
+            includeNone: false,
+            selectedValue: curEmail || guessColumnLetter(cols, /e-?mail/i, 1)
+          });
+          populateColSelect(document.getElementById('cfg-workbookIdCol'), cols, {
+            includeNone: true,
+            selectedValue: curWb || guessColumnLetter(cols, /workbook|wkbk|tracker|file.*id/i)
+          });
+        } catch (err) {}
+      }
+
+      async function cfgInit() {
+        try {
+          const saved = await callBackend('getCourseDefaults');
+          sharedCourseDefaults = saved || {};
+          populateSheetDropdown(
+            document.getElementById('cfg-rosterSheet'),
+            saved.sheets,
+            saved.rosterSheet || saved.activeSheet
+          );
+          if (saved.headerRow) document.getElementById('cfg-headerRow').value = saved.headerRow;
+          if (saved.templateId) document.getElementById('cfg-templateId').value = saved.templateId;
+          if (saved.startRow) document.getElementById('cfg-startRow').value = saved.startRow;
+          if (saved.endRow !== undefined) document.getElementById('cfg-endRow').value = saved.endRow;
+
+          await cfgLoadColumns(saved);
+          cfgUpdateSummaryMeta(saved);
+        } catch (err) {}
+      }
+
+      async function cfgSaveAndApplyToAll() {
+        const defaults = cfgCollectDefaults();
+        const status = document.getElementById('cfg-status');
+        const btn = document.getElementById('cfg-applyBtn');
+        btn.disabled = true;
+        status.style.color = '#1a73e8';
+        status.textContent = 'Saving and syncing across all 4 tabs...';
+
+        try {
+          await callBackend('saveCourseDefaults', defaults);
+          sharedCourseDefaults = Object.assign({}, sharedCourseDefaults, defaults);
+          cfgUpdateSummaryMeta(defaults);
+
+          // 1. Apply to Generate tab
+          if (defaults.templateId) document.getElementById('gen-templateId').value = defaults.templateId;
+          if (defaults.rosterSheet) document.getElementById('gen-sheetName').value = defaults.rosterSheet;
+          if (defaults.headerRow) document.getElementById('gen-headerRow').value = defaults.headerRow;
+          if (defaults.startRow) document.getElementById('gen-startRow').value = defaults.startRow;
+          if (defaults.endRow !== undefined) document.getElementById('gen-endRow').value = defaults.endRow;
+          await genLoadColumns({
+            nameCol: defaults.nameCol,
+            emailCol: defaults.emailCol,
+            idCol: defaults.workbookIdCol
+          });
+          genSaveSettings();
+
+          // 2. Apply to Feedback tab
+          if (defaults.rosterSheet) document.getElementById('fb-studentSheetSelect').value = defaults.rosterSheet;
+          if (defaults.headerRow) document.getElementById('fb-headerRow').value = defaults.headerRow;
+          if (defaults.templateId) document.getElementById('fb-templateId').value = defaults.templateId;
+          if (defaults.startRow) document.getElementById('fb-startRow').value = defaults.startRow;
+          if (defaults.endRow !== undefined) document.getElementById('fb-endRow').value = defaults.endRow;
+          await fbLoadColumns({ studentIdCol: defaults.workbookIdCol });
+          fbSaveSettings();
+
+          // 3. Apply to Copy Sheet tab
+          if (defaults.templateId) document.getElementById('cs-templateId').value = defaults.templateId;
+          if (defaults.rosterSheet) document.getElementById('cs-studentSheetSelect').value = defaults.rosterSheet;
+          if (defaults.headerRow) document.getElementById('cs-headerRow').value = defaults.headerRow;
+          if (defaults.startRow) document.getElementById('cs-startRow').value = defaults.startRow;
+          if (defaults.endRow !== undefined) document.getElementById('cs-endRow').value = defaults.endRow;
+          await csLoadColumns({
+            studentNameCol: defaults.nameCol,
+            studentIdCol: defaults.workbookIdCol
+          });
+          csSaveSettings();
+
+          // 4. Apply to Email tab
+          if (defaults.rosterSheet) document.getElementById('em-sheetName').value = defaults.rosterSheet;
+          if (defaults.headerRow) document.getElementById('em-headerRow').value = defaults.headerRow;
+          if (defaults.startRow) document.getElementById('em-startRow').value = defaults.startRow;
+          if (defaults.endRow !== undefined) document.getElementById('em-endRow').value = defaults.endRow;
+          await emLoadColumns({
+            nameCol: defaults.nameCol,
+            emailCol: defaults.emailCol,
+            workbookCol: defaults.workbookIdCol
+          });
+          emSaveSettings();
+
+          status.style.color = '#137333';
+          status.textContent = 'Saved and applied to Generate, Feedback, Copy Sheet, and Email!';
+        } catch (err) {
+          status.style.color = '#d93025';
+          status.textContent = 'Error: ' + err.message;
+        } finally {
+          btn.disabled = false;
+        }
       }
 
       // ==================== TAB 1: GENERATOR ====================
+      async function genLoadColumns(savedOverride, { resetForNewSheet = false } = {}) {
+        const sheetName = document.getElementById('gen-sheetName').value;
+        const headerRow = document.getElementById('gen-headerRow').value || 1;
+        if (!sheetName) return;
+
+        try {
+          const cols = await fetchSheetColumnsCached(sheetName, headerRow, { forceRefresh: resetForNewSheet });
+          const saved = savedOverride || {};
+          const curName = resetForNewSheet ? '' : (saved.nameCol || document.getElementById('gen-nameCol').value);
+          const curEmail = resetForNewSheet ? '' : (saved.emailCol || document.getElementById('gen-emailCol').value);
+          const curId = resetForNewSheet ? '' : (saved.idCol || document.getElementById('gen-idCol').value);
+          const curDate = resetForNewSheet
+            ? ''
+            : (saved.dateCol !== undefined ? saved.dateCol : document.getElementById('gen-dateCol').value);
+
+          populateColSelect(document.getElementById('gen-nameCol'), cols, {
+            includeNone: false,
+            selectedValue: curName || sharedCourseDefaults.nameCol || guessColumnLetter(cols, /name|student/i, 0)
+          });
+          populateColSelect(document.getElementById('gen-emailCol'), cols, {
+            includeNone: false,
+            selectedValue: curEmail || sharedCourseDefaults.emailCol || guessColumnLetter(cols, /e-?mail/i, 1)
+          });
+          populateColSelect(document.getElementById('gen-idCol'), cols, {
+            includeNone: false,
+            selectedValue: curId || sharedCourseDefaults.workbookIdCol || guessColumnLetter(cols, /workbook|wkbk|tracker|file.*id/i, 2)
+          });
+          populateColSelect(document.getElementById('gen-dateCol'), cols, {
+            includeNone: true,
+            selectedValue: !resetForNewSheet && saved.dateCol !== undefined
+              ? curDate
+              : (curDate || guessColumnLetter(cols, /date.*shared|shared/i))
+          });
+        } catch (err) {}
+      }
+
       async function genInit() {
         const select = document.getElementById('gen-sheetName');
         try {
-          const info = await callBackend('getSheetInfo');
-          populateSheetDropdown(select, info.sheets, info.activeSheet);
+          const [info, saved] = await Promise.all([
+            callBackend('getSheetInfo'),
+            callBackend('getSettings')
+          ]);
+          const fallbackSheet = (saved && saved.sheetName) || sharedCourseDefaults.rosterSheet || info.activeSheet;
+          populateSheetDropdown(select, info.sheets, fallbackSheet);
 
-          const saved = await callBackend('getSettings');
           const container = document.getElementById('gen-mappingContainer');
           container.innerHTML = '';
 
+          const effectiveTemplate = (saved && saved.templateId) || sharedCourseDefaults.templateId || '';
+          if (effectiveTemplate) document.getElementById('gen-templateId').value = effectiveTemplate;
+
+          const effectiveHeaderRow = (saved && saved.headerRow) || sharedCourseDefaults.headerRow || '1';
+          document.getElementById('gen-headerRow').value = effectiveHeaderRow;
+
+          const effectiveStartRow = (saved && saved.startRow) || sharedCourseDefaults.startRow || '2';
+          document.getElementById('gen-startRow').value = effectiveStartRow;
+
+          const effectiveEndRow = saved && saved.endRow !== undefined
+            ? saved.endRow
+            : (sharedCourseDefaults.endRow !== undefined ? sharedCourseDefaults.endRow : '50');
+          document.getElementById('gen-endRow').value = effectiveEndRow;
+
           if (saved) {
-            if (saved.templateId) document.getElementById('gen-templateId').value = saved.templateId;
             if (saved.folderName) document.getElementById('gen-folderName').value = saved.folderName;
             if (saved.createInWorkbookFolder !== undefined) {
               document.getElementById('gen-createInParent').checked = saved.createInWorkbookFolder;
             }
-            if (saved.sheetName && info.sheets.includes(saved.sheetName)) select.value = saved.sheetName;
-            if (saved.startRow) document.getElementById('gen-startRow').value = saved.startRow;
-            if (saved.endRow) document.getElementById('gen-endRow').value = saved.endRow;
             if (saved.namingPattern) document.getElementById('gen-namingPattern').value = saved.namingPattern;
-            if (saved.nameCol) document.getElementById('gen-nameCol').value = saved.nameCol;
-            if (saved.emailCol) document.getElementById('gen-emailCol').value = saved.emailCol;
-            if (saved.idCol) document.getElementById('gen-idCol').value = saved.idCol;
-            if (saved.dateCol) document.getElementById('gen-dateCol').value = saved.dateCol;
             if (saved.shareRole) document.getElementById('gen-shareRole').value = saved.shareRole;
             if (saved.writeAsLink !== undefined) {
               document.getElementById('gen-writeAsLink').checked = saved.writeAsLink;
             }
-
             if (saved.mappings && saved.mappings.length > 0) {
               saved.mappings.forEach(m => genAddMappingRow(m.prefix, m.col, m.suffix, m.cell));
             } else {
@@ -834,6 +1226,8 @@ Here is a summary of what I currently have recorded for your work in the course.
           } else {
             genAddDefaultMappings();
           }
+
+          await genLoadColumns(saved || {});
         } catch (err) {
           document.getElementById('gen-status').innerHTML =
             '<span style="color:#d93025;">Failed to load settings: ' + escapeHtml(err.message) + '</span>';
@@ -877,10 +1271,6 @@ Here is a summary of what I currently have recorded for your work in the course.
         container.appendChild(div);
       }
 
-      function genSaveSettings() {
-        callBackend('saveSettings', genCollectSettings()).catch(() => {});
-      }
-
       function genAddDefaultMappings() {
         genAddMappingRow('', 'A', '', 'A1');
         genAddMappingRow('', 'B', '', 'A2');
@@ -903,17 +1293,22 @@ Here is a summary of what I currently have recorded for your work in the course.
           folderName: document.getElementById('gen-folderName').value.trim(),
           createInWorkbookFolder: document.getElementById('gen-createInParent').checked,
           sheetName: document.getElementById('gen-sheetName').value,
+          headerRow: document.getElementById('gen-headerRow').value,
           startRow: document.getElementById('gen-startRow').value,
           endRow: document.getElementById('gen-endRow').value,
           namingPattern: document.getElementById('gen-namingPattern').value.trim(),
-          nameCol: document.getElementById('gen-nameCol').value.trim(),
-          emailCol: document.getElementById('gen-emailCol').value.trim(),
-          idCol: document.getElementById('gen-idCol').value.trim(),
-          dateCol: document.getElementById('gen-dateCol').value.trim(),
+          nameCol: document.getElementById('gen-nameCol').value,
+          emailCol: document.getElementById('gen-emailCol').value,
+          idCol: document.getElementById('gen-idCol').value,
+          dateCol: document.getElementById('gen-dateCol').value,
           shareRole: document.getElementById('gen-shareRole').value,
           writeAsLink: document.getElementById('gen-writeAsLink').checked,
           mappings: mappings
         };
+      }
+
+      function genSaveSettings() {
+        callBackend('saveSettings', genCollectSettings()).catch(() => {});
       }
 
       async function genRunPreview(actionName) {
@@ -964,6 +1359,7 @@ Here is a summary of what I currently have recorded for your work in the course.
             await runBatchWithProgress({
               items: scan.students,
               statusDiv: statusDiv,
+              panelSelector: '#tab-generator',
               actionLabel: 'Generating',
               doneVerb: `Generated (in "${prep.folderName}")`,
               formatItemLabel: s => `Row ${s.row}: ${s.name} → "${s.fileName}"`,
@@ -1004,6 +1400,7 @@ Here is a summary of what I currently have recorded for your work in the course.
             await runBatchWithProgress({
               items: scan.students,
               statusDiv: statusDiv,
+              panelSelector: '#tab-generator',
               actionLabel: 'Sharing',
               doneVerb: `Shared (${settings.shareRole})`,
               formatItemLabel: s => `Row ${s.row}: ${s.email}`,
@@ -1017,13 +1414,46 @@ Here is a summary of what I currently have recorded for your work in the course.
       }
 
       // ==================== TAB 2: PUSH FEEDBACK ====================
+      async function fbLoadColumns(savedOverride, { resetForNewSheet = false } = {}) {
+        const sheetName = document.getElementById('fb-studentSheetSelect').value;
+        const headerRow = document.getElementById('fb-headerRow').value || 1;
+        if (!sheetName) return;
+
+        try {
+          const cols = await fetchSheetColumnsCached(sheetName, headerRow, { forceRefresh: resetForNewSheet });
+          const saved = savedOverride || {};
+          const curId = resetForNewSheet
+            ? ''
+            : ((saved.studentIdCol ?? saved.idColumn) || document.getElementById('fb-idColumn').value);
+          const curFb = resetForNewSheet ? '' : (saved.feedbackCol || document.getElementById('fb-feedbackCol').value);
+          const curDate = resetForNewSheet
+            ? ''
+            : (saved.dateCol !== undefined ? saved.dateCol : document.getElementById('fb-dateCol').value);
+
+          populateColSelect(document.getElementById('fb-idColumn'), cols, {
+            includeNone: false,
+            selectedValue: curId || sharedCourseDefaults.workbookIdCol || guessColumnLetter(cols, /workbook|wkbk|tracker|file.*id/i, 0)
+          });
+          populateColSelect(document.getElementById('fb-feedbackCol'), cols, {
+            includeNone: false,
+            selectedValue: curFb || guessColumnLetter(cols, /feedback|comment|note/i, 1)
+          });
+          populateColSelect(document.getElementById('fb-dateCol'), cols, {
+            includeNone: true,
+            selectedValue: !resetForNewSheet && saved.dateCol !== undefined
+              ? curDate
+              : (curDate || guessColumnLetter(cols, /date.*push|date.*sent|pushed/i))
+          });
+        } catch (err) {}
+      }
+
       function fbCollectOptions() {
         return {
           studentSheetName: document.getElementById('fb-studentSheetSelect').value,
           headerRow: document.getElementById('fb-headerRow').value,
-          studentIdCol: document.getElementById('fb-idColumn').value.trim(),
-          feedbackCol: document.getElementById('fb-feedbackCol').value.trim(),
-          dateCol: document.getElementById('fb-dateCol').value.trim(),
+          studentIdCol: document.getElementById('fb-idColumn').value,
+          feedbackCol: document.getElementById('fb-feedbackCol').value,
+          dateCol: document.getElementById('fb-dateCol').value,
           templateId: document.getElementById('fb-templateId').value.trim(),
           targetSheetName: document.getElementById('fb-targetSheetName').value.trim(),
           targetGid: document.getElementById('fb-targetGid').value.trim(),
@@ -1072,22 +1502,20 @@ Here is a summary of what I currently have recorded for your work in the course.
         try {
           const saved = await callBackend('getSavedFeedbackSettings');
           if (!saved) return;
-          populateSheetDropdown(select, saved.sheets, saved.studentSheetName || saved.activeSheet);
+          const fallbackSheet = saved.studentSheetName || sharedCourseDefaults.rosterSheet || saved.activeSheet;
+          populateSheetDropdown(select, saved.sheets, fallbackSheet);
 
           const fieldMap = {
-            'fb-headerRow': saved.headerRow,
-            'fb-idColumn': saved.studentIdCol ?? saved.idColumn,
-            'fb-feedbackCol': saved.feedbackCol,
-            'fb-dateCol': saved.dateCol,
-            'fb-templateId': saved.templateId,
+            'fb-headerRow': saved.headerRow || sharedCourseDefaults.headerRow,
+            'fb-templateId': saved.templateId || sharedCourseDefaults.templateId,
             'fb-targetSheetName': saved.targetSheetName,
             'fb-targetGid': saved.targetGid,
             'fb-matchCol': saved.matchCol,
             'fb-targetColumn': saved.targetColumn,
             'fb-targetCell': saved.targetCell,
             'fb-missingRowBehavior': saved.missingRowBehavior,
-            'fb-startRow': saved.startRow,
-            'fb-endRow': saved.endRow
+            'fb-startRow': saved.startRow || sharedCourseDefaults.startRow,
+            'fb-endRow': saved.endRow !== undefined ? saved.endRow : sharedCourseDefaults.endRow
           };
           Object.entries(fieldMap).forEach(([elId, val]) => {
             if (val !== undefined && val !== null && val !== '') {
@@ -1097,6 +1525,8 @@ Here is a summary of what I currently have recorded for your work in the course.
           if (saved.skipAlreadyPushed !== undefined) {
             document.getElementById('fb-skipAlreadyPushed').checked = saved.skipAlreadyPushed;
           }
+
+          await fbLoadColumns(saved);
         } catch (err) {
           select.innerHTML = '<option>Error loading sheets</option>';
         }
@@ -1105,7 +1535,7 @@ Here is a summary of what I currently have recorded for your work in the course.
       async function fbPreviewPush() {
         const options = fbCollectOptions();
         if (!options.studentSheetName || !options.studentIdCol || !options.feedbackCol) {
-          return alert('Please select a Roster Sheet, Student ID Column, and Feedback Column.');
+          return alert('Please select a Roster Sheet, Workbook ID Column, and Feedback Column.');
         }
 
         const pDiv = document.getElementById('fb-previewArea');
@@ -1129,7 +1559,7 @@ Here is a summary of what I currently have recorded for your work in the course.
 
       async function fbRunProcess() {
         const options = fbCollectOptions();
-        if (!options.studentIdCol) return alert('Student ID Column is required.');
+        if (!options.studentIdCol) return alert('Workbook ID Column is required.');
         if (!options.feedbackCol) return alert('Feedback Column is required.');
         if (!options.targetGid && !options.targetSheetName) {
           return alert('Please specify a Target Sheet Name or Sheet GID.');
@@ -1147,9 +1577,7 @@ Here is a summary of what I currently have recorded for your work in the course.
               return;
             }
 
-            const confirmed = confirm(
-              `Push feedback to ${res.total} student workbook(s)?`
-            );
+            const confirmed = confirm(`Push feedback to ${res.total} student workbook(s)?`);
             if (!confirmed) {
               statusDiv.textContent = 'Push cancelled.';
               return;
@@ -1158,6 +1586,7 @@ Here is a summary of what I currently have recorded for your work in the course.
             await runBatchWithProgress({
               items: res.students,
               statusDiv: statusDiv,
+              panelSelector: '#tab-feedback',
               actionLabel: 'Pushing',
               doneVerb: 'Pushed feedback for',
               formatItemLabel: s => `Row ${s.row}`,
@@ -1173,12 +1602,35 @@ Here is a summary of what I currently have recorded for your work in the course.
       // ==================== TAB 3: COPY SHEET ====================
       let csTemplateSheetsData = [];
 
+      async function csLoadColumns(savedOverride, { resetForNewSheet = false } = {}) {
+        const sheetName = document.getElementById('cs-studentSheetSelect').value;
+        const headerRow = document.getElementById('cs-headerRow').value || 1;
+        if (!sheetName) return;
+
+        try {
+          const cols = await fetchSheetColumnsCached(sheetName, headerRow, { forceRefresh: resetForNewSheet });
+          const saved = savedOverride || {};
+          const curName = resetForNewSheet ? '' : (saved.studentNameCol || document.getElementById('cs-nameColumn').value);
+          const curId = resetForNewSheet ? '' : (saved.studentIdCol || document.getElementById('cs-idColumn').value);
+
+          populateColSelect(document.getElementById('cs-nameColumn'), cols, {
+            includeNone: false,
+            selectedValue: curName || sharedCourseDefaults.nameCol || guessColumnLetter(cols, /name|student/i, 0)
+          });
+          populateColSelect(document.getElementById('cs-idColumn'), cols, {
+            includeNone: false,
+            selectedValue: curId || sharedCourseDefaults.workbookIdCol || guessColumnLetter(cols, /workbook|wkbk|tracker|file.*id/i, 1)
+          });
+        } catch (err) {}
+      }
+
       function csCollectSettings() {
         return {
           templateId: document.getElementById('cs-templateId').value.trim(),
           studentSheetName: document.getElementById('cs-studentSheetSelect').value,
-          studentNameCol: document.getElementById('cs-nameColumn').value.trim() || 'A',
-          studentIdCol: document.getElementById('cs-idColumn').value.trim(),
+          headerRow: document.getElementById('cs-headerRow').value,
+          studentNameCol: document.getElementById('cs-nameColumn').value || 'A',
+          studentIdCol: document.getElementById('cs-idColumn').value,
           startRow: document.getElementById('cs-startRow').value,
           endRow: document.getElementById('cs-endRow').value,
           makeVisible: document.getElementById('cs-makeVisible').checked,
@@ -1195,15 +1647,25 @@ Here is a summary of what I currently have recorded for your work in the course.
         try {
           const saved = await callBackend('getSavedCopySheetSettings');
           if (!saved) return;
-          populateSheetDropdown(select, saved.sheets, saved.studentSheetName || saved.activeSheet);
+          const fallbackSheet = saved.studentSheetName || sharedCourseDefaults.rosterSheet || saved.activeSheet;
+          populateSheetDropdown(select, saved.sheets, fallbackSheet);
 
-          if (saved.templateId) document.getElementById('cs-templateId').value = saved.templateId;
-          if (saved.studentNameCol) document.getElementById('cs-nameColumn').value = saved.studentNameCol;
-          if (saved.studentIdCol) document.getElementById('cs-idColumn').value = saved.studentIdCol;
-          if (saved.startRow) document.getElementById('cs-startRow').value = saved.startRow;
-          if (saved.endRow) document.getElementById('cs-endRow').value = saved.endRow;
+          const effectiveTemplate = saved.templateId || sharedCourseDefaults.templateId || '';
+          if (effectiveTemplate) document.getElementById('cs-templateId').value = effectiveTemplate;
+
+          const effectiveHeaderRow = saved.headerRow || sharedCourseDefaults.headerRow || '1';
+          document.getElementById('cs-headerRow').value = effectiveHeaderRow;
+
+          const effectiveStartRow = saved.startRow || sharedCourseDefaults.startRow || '2';
+          document.getElementById('cs-startRow').value = effectiveStartRow;
+
+          const effectiveEndRow = saved.endRow !== undefined ? saved.endRow : (sharedCourseDefaults.endRow || '');
+          document.getElementById('cs-endRow').value = effectiveEndRow;
+
           if (saved.makeVisible !== undefined) document.getElementById('cs-makeVisible').checked = saved.makeVisible;
           if (saved.allowNewSheet !== undefined) document.getElementById('cs-allowNewSheet').checked = saved.allowNewSheet;
+
+          await csLoadColumns(saved);
         } catch (err) {
           select.innerHTML = '<option>Error loading sheets</option>';
         }
@@ -1259,14 +1721,14 @@ Here is a summary of what I currently have recorded for your work in the course.
       async function csPreviewStudents() {
         const options = {
           studentSheetName: document.getElementById('cs-studentSheetSelect').value,
-          studentNameCol: document.getElementById('cs-nameColumn').value.trim() || 'A',
-          studentIdCol: document.getElementById('cs-idColumn').value.trim(),
+          studentNameCol: document.getElementById('cs-nameColumn').value || 'A',
+          studentIdCol: document.getElementById('cs-idColumn').value,
           startRow: document.getElementById('cs-startRow').value,
           endRow: document.getElementById('cs-endRow').value
         };
 
         if (!options.studentSheetName || !options.studentIdCol) {
-          return alert('Please select a Roster Sheet and ID Column Letter.');
+          return alert('Please select a Roster Sheet and Workbook ID Column.');
         }
 
         const previewDiv = document.getElementById('cs-previewArea');
@@ -1325,6 +1787,7 @@ Here is a summary of what I currently have recorded for your work in the course.
             await runBatchWithProgress({
               items: preview.students,
               statusDiv: statusDiv,
+              panelSelector: '#tab-copysheet',
               actionLabel: 'Copying sheet',
               doneVerb: 'Copied sheet to',
               formatItemLabel: s => `Row ${s.row}: ${s.name}`,
@@ -1363,6 +1826,7 @@ Here is a summary of what I currently have recorded for your work in the course.
           separator: document.getElementById('em-separator').value,
           defaultValueHeader: document.getElementById('em-defaultValueHeader').value.trim(),
           skipBlankItems: document.getElementById('em-skipBlankItems').checked,
+          enableStatusBadges: document.getElementById('em-enableStatusBadges').checked,
           subject: document.getElementById('em-subject').value.trim(),
           introText: document.getElementById('em-introText').value,
           closingText: document.getElementById('em-closingText').value,
@@ -1389,25 +1853,6 @@ Here is a summary of what I currently have recorded for your work in the course.
         const el = document.getElementById('em-quotaInfo');
         if (quota !== null && quota !== undefined) {
           el.textContent = `Remaining Gmail daily quota: ${Number(quota).toLocaleString()}`;
-        }
-      }
-
-      function emPopulateColSelect(selectEl, columns, { includeNone = false, selectedValue = '' } = {}) {
-        selectEl.innerHTML = '';
-        if (includeNone) {
-          const noneOpt = document.createElement('option');
-          noneOpt.value = '';
-          noneOpt.text = '(None)';
-          selectEl.appendChild(noneOpt);
-        }
-        columns.forEach(c => {
-          const opt = document.createElement('option');
-          opt.value = c.colLetter;
-          opt.text = `${c.colLetter}: ${c.header}`;
-          selectEl.appendChild(opt);
-        });
-        if (selectedValue && columns.some(c => c.colLetter === selectedValue)) {
-          selectEl.value = selectedValue;
         }
       }
 
@@ -1533,8 +1978,7 @@ Here is a summary of what I currently have recorded for your work in the course.
         checklist.innerHTML = '<span class="sub-label">Loading columns...</span>';
 
         try {
-          const res = await callBackend('getEmailSheetColumns', { sheetName, headerRow });
-          emLoadedColumns = (res && res.columns) || [];
+          emLoadedColumns = await fetchSheetColumnsCached(sheetName, headerRow, { forceRefresh: resetForNewSheet });
 
           const saved = savedOverride || {};
           const currentName = resetForNewSheet ? '' : (saved.nameCol || document.getElementById('em-nameCol').value);
@@ -1546,30 +1990,25 @@ Here is a summary of what I currently have recorded for your work in the course.
             ? ''
             : (saved.dateCol !== undefined ? saved.dateCol : document.getElementById('em-dateCol').value);
 
-          const guessedName = (emLoadedColumns.find(c => /name|student/i.test(c.header)) || emLoadedColumns[0] || {}).colLetter || '';
-          const guessedEmail = (emLoadedColumns.find(c => /e-?mail/i.test(c.header)) || emLoadedColumns[1] || {}).colLetter || '';
-          const guessedWorkbook = (emLoadedColumns.find(c => /workbook|wkbk|tracker|file.*id/i.test(c.header)) || {}).colLetter || '';
-          const guessedDate = (emLoadedColumns.find(c => /date.*sent|emailed|email.*date/i.test(c.header)) || {}).colLetter || '';
-
-          emPopulateColSelect(document.getElementById('em-nameCol'), emLoadedColumns, {
+          populateColSelect(document.getElementById('em-nameCol'), emLoadedColumns, {
             includeNone: true,
-            selectedValue: currentName || guessedName
+            selectedValue: currentName || sharedCourseDefaults.nameCol || guessColumnLetter(emLoadedColumns, /name|student/i, 0)
           });
-          emPopulateColSelect(document.getElementById('em-emailCol'), emLoadedColumns, {
+          populateColSelect(document.getElementById('em-emailCol'), emLoadedColumns, {
             includeNone: false,
-            selectedValue: currentEmail || guessedEmail
+            selectedValue: currentEmail || sharedCourseDefaults.emailCol || guessColumnLetter(emLoadedColumns, /e-?mail/i, 1)
           });
-          emPopulateColSelect(document.getElementById('em-workbookCol'), emLoadedColumns, {
+          populateColSelect(document.getElementById('em-workbookCol'), emLoadedColumns, {
             includeNone: true,
             selectedValue: !resetForNewSheet && saved.workbookCol !== undefined
               ? currentWorkbook
-              : (currentWorkbook || guessedWorkbook)
+              : (currentWorkbook || sharedCourseDefaults.workbookIdCol || guessColumnLetter(emLoadedColumns, /workbook|wkbk|tracker|file.*id/i))
           });
-          emPopulateColSelect(document.getElementById('em-dateCol'), emLoadedColumns, {
+          populateColSelect(document.getElementById('em-dateCol'), emLoadedColumns, {
             includeNone: true,
             selectedValue: !resetForNewSheet && saved.dateCol !== undefined
               ? currentDate
-              : (currentDate || guessedDate)
+              : (currentDate || guessColumnLetter(emLoadedColumns, /date.*sent|emailed|email.*date/i))
           });
 
           const savedCols = resetForNewSheet
@@ -1589,18 +2028,22 @@ Here is a summary of what I currently have recorded for your work in the course.
           const saved = await callBackend('getSavedEmailSettings');
           if (!saved) return;
 
-          populateSheetDropdown(sheetSelect, saved.sheets, saved.sheetName || saved.activeSheet);
+          const fallbackSheet = saved.sheetName || sharedCourseDefaults.rosterSheet || saved.activeSheet;
+          populateSheetDropdown(sheetSelect, saved.sheets, fallbackSheet);
           emUpdateQuotaDisplay(saved.remainingQuota);
 
-          if (saved.headerRow) document.getElementById('em-headerRow').value = saved.headerRow;
-          if (saved.startRow) document.getElementById('em-startRow').value = saved.startRow;
+          document.getElementById('em-headerRow').value = saved.headerRow || sharedCourseDefaults.headerRow || '1';
+          document.getElementById('em-startRow').value = saved.startRow || sharedCourseDefaults.startRow || '2';
           if (saved.endRow !== undefined) document.getElementById('em-endRow').value = saved.endRow;
+          else if (sharedCourseDefaults.endRow) document.getElementById('em-endRow').value = sharedCourseDefaults.endRow;
+
           if (saved.skipAlreadySent !== undefined) document.getElementById('em-skipAlreadySent').checked = saved.skipAlreadySent;
           if (saved.usePreferredName !== undefined) document.getElementById('em-usePreferredName').checked = saved.usePreferredName;
           if (saved.itemHeaderLabel) document.getElementById('em-itemHeaderLabel').value = saved.itemHeaderLabel;
           if (saved.separator !== undefined) document.getElementById('em-separator').value = saved.separator;
           if (saved.defaultValueHeader) document.getElementById('em-defaultValueHeader').value = saved.defaultValueHeader;
           if (saved.skipBlankItems !== undefined) document.getElementById('em-skipBlankItems').checked = saved.skipBlankItems;
+          if (saved.enableStatusBadges !== undefined) document.getElementById('em-enableStatusBadges').checked = saved.enableStatusBadges;
           if (saved.subject) document.getElementById('em-subject').value = saved.subject;
           if (saved.introText) document.getElementById('em-introText').value = saved.introText;
           if (saved.closingText) document.getElementById('em-closingText').value = saved.closingText;
@@ -1744,16 +2187,17 @@ Here is a summary of what I currently have recorded for your work in the course.
             await runBatchWithProgress({
               items: scan.recipients,
               statusDiv: statusDiv,
+              panelSelector: '#tab-email',
               actionLabel: options.saveAsDraft ? 'Creating draft' : 'Sending',
               doneVerb: options.saveAsDraft ? 'Created Gmail drafts for' : 'Sent emails to',
               formatItemLabel: r => `Row ${r.row}: ${r.name} (${r.email})`,
               processItem: r =>
-                callBackend('sendSingleProgressEmail', Object.assign({}, options, { currentRow: r.row }))
+                callBackend('sendSingleProgressEmail', Object.assign({}, options, { currentRow: r.row })),
+              onComplete: async () => {
+                const q = await callBackend('getEmailQuota');
+                if (q) emUpdateQuotaDisplay(q.remainingQuota);
+              }
             });
-
-            callBackend('getEmailQuota')
-              .then(q => q && emUpdateQuotaDisplay(q.remainingQuota))
-              .catch(() => {});
           } catch (err) {
             statusDiv.innerHTML = `<span style="color:#d93025;">Error: ${escapeHtml(err.message)}</span>`;
           }
@@ -1761,25 +2205,51 @@ Here is a summary of what I currently have recorded for your work in the course.
       }
 
       // ==================== BOOTSTRAP ====================
-      function initAllTabs() {
-        genInit();
-        fbInit();
-        csInit();
-        emInit();
+      async function initAllTabs() {
+        // Clear cached headers on manual refresh
+        Object.keys(sheetHeadersCache).forEach(k => delete sheetHeadersCache[k]);
+        // Load Course Defaults first so tabs can inherit defaults when unconfigured
+        await cfgInit();
+        await Promise.all([genInit(), fbInit(), csInit(), emInit()]);
       }
 
       window.addEventListener('DOMContentLoaded', () => {
         initAllTabs();
 
-        // Delegated auto-save for Generator (covers static fields and dynamic mapping rows)
+        // Course Defaults sheet/header reload
+        document.getElementById('cfg-rosterSheet').addEventListener('change', () => {
+          cfgLoadColumns(null, { resetForNewSheet: true });
+        });
+        document.getElementById('cfg-headerRow').addEventListener('change', () => {
+          cfgLoadColumns(null, { resetForNewSheet: true });
+        });
+
+        // Generator tab: reload columns on sheet/header change + delegated auto-save
+        document.getElementById('gen-sheetName').addEventListener('change', async () => {
+          await genLoadColumns(null, { resetForNewSheet: true });
+          genSaveSettings();
+        });
+        document.getElementById('gen-headerRow').addEventListener('change', async () => {
+          await genLoadColumns(null, { resetForNewSheet: true });
+          genSaveSettings();
+        });
         document.getElementById('tab-generator').addEventListener('change', e => {
-          if (e.target && e.target.matches('input, select')) {
+          if (e.target && e.target.matches('input, select') && e.target.id !== 'gen-sheetName' && e.target.id !== 'gen-headerRow') {
             genSaveSettings();
           }
         });
 
+        // Feedback tab: reload columns on sheet/header change + auto-save
+        document.getElementById('fb-studentSheetSelect').addEventListener('change', async () => {
+          await fbLoadColumns(null, { resetForNewSheet: true });
+          fbSaveSettings();
+        });
+        document.getElementById('fb-headerRow').addEventListener('change', async () => {
+          await fbLoadColumns(null, { resetForNewSheet: true });
+          fbSaveSettings();
+        });
         document.querySelectorAll('#tab-feedback input, #tab-feedback select').forEach(el => {
-          if (el.id !== 'fb-templateSheetSelect') {
+          if (el.id !== 'fb-templateSheetSelect' && el.id !== 'fb-studentSheetSelect' && el.id !== 'fb-headerRow') {
             el.addEventListener('change', fbSaveSettings);
           }
         });
@@ -1793,11 +2263,23 @@ Here is a summary of what I currently have recorded for your work in the course.
           } catch (err) {}
         });
 
+        // Copy Sheet tab: reload columns on sheet/header change + auto-save
+        document.getElementById('cs-studentSheetSelect').addEventListener('change', async () => {
+          await csLoadColumns(null, { resetForNewSheet: true });
+          csSaveSettings();
+        });
+        document.getElementById('cs-headerRow').addEventListener('change', async () => {
+          await csLoadColumns(null, { resetForNewSheet: true });
+          csSaveSettings();
+        });
         document.querySelectorAll('#tab-copysheet input, #tab-copysheet select').forEach(el => {
-          el.addEventListener('change', csSaveSettings);
+          if (el.id !== 'cs-studentSheetSelect' && el.id !== 'cs-headerRow') {
+            el.addEventListener('change', csSaveSettings);
+          }
         });
         document.getElementById('cs-templateSheetSelect').addEventListener('change', csUpdateProtectionSummary);
 
+        // Email tab: reload columns on sheet/header change + live preview + auto-save
         document.getElementById('em-sheetName').addEventListener('change', async () => {
           await emLoadColumns(null, { resetForNewSheet: true });
           emSaveSettings();

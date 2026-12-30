@@ -34,32 +34,7 @@ function saveEmailSettings(settings) {
  * columns so the sidebar can render interactive checkboxes and column dropdowns.
  */
 function getEmailSheetColumns(options) {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const sheet = ss.getSheetByName(options.sheetName) || ss.getActiveSheet();
-  if (!sheet) throw new Error(`Sheet "${options.sheetName}" not found.`);
-
-  const headerRow = Math.max(1, parseInt(options.headerRow, 10) || 1);
-  const lastCol = sheet.getLastColumn();
-  if (lastCol < 1 || headerRow > sheet.getMaxRows()) {
-    return { columns: [], lastRow: sheet.getLastRow() };
-  }
-
-  const headers = sheet.getRange(headerRow, 1, 1, lastCol).getDisplayValues()[0];
-  const columns = [];
-  for (let c = 0; c < headers.length; c++) {
-    const label = String(headers[c] || '').trim();
-    if (!label) continue;
-    columns.push({
-      colIndex: c + 1,
-      colLetter: columnToLetter_(c + 1),
-      header: label,
-    });
-  }
-
-  return {
-    columns: columns,
-    lastRow: sheet.getLastRow(),
-  };
+  return getSheetHeaders(options);
 }
 
 /**
@@ -121,10 +96,15 @@ function showEmailPreviewModal(options) {
   const template = HtmlService.createTemplateFromFile('EmailPreviewModal');
   // Escape closing script tags safely before embedding JSON into template
   template.previewsJson = JSON.stringify(previews).replace(/<\//g, '<\\/');
+  const modalOptions = Object.assign({}, options, {
+    testEmail: String(options.testEmail || getCurrentUserEmail_() || '').trim(),
+  });
+  template.emailOptionsJson = JSON.stringify(modalOptions).replace(/<\//g, '<\\/');
+  template.testEmail = modalOptions.testEmail;
   template.totalCount = scan.recipients.length;
   template.deliveryMode = options.saveAsDraft ? 'Gmail Draft' : 'Send via Gmail';
 
-  const output = template.evaluate().setWidth(700).setHeight(580);
+  const output = template.evaluate().setWidth(700).setHeight(600);
   SpreadsheetApp.getUi().showModalDialog(output, 'Email Preview');
 
   return { previewed: previews.length, total: scan.recipients.length };
@@ -138,8 +118,9 @@ function getEmailQuota() {
 }
 
 /**
- * Picks a random eligible student and sends a preview copy of their email to the
- * test recipient. Does NOT modify Date Sent.
+ * Sends a preview copy of a student's formatted email to the test recipient.
+ * If `options.targetRow` is specified, sends that exact student's email; otherwise
+ * picks a random eligible student. Does NOT modify Date Sent.
  */
 function sendTestProgressEmail(options) {
   const testEmail = String(options.testEmail || getCurrentUserEmail_() || '').trim();
@@ -152,13 +133,26 @@ function sendTestProgressEmail(options) {
     throw new Error('No students with valid email addresses found in the selected row range.');
   }
 
-  const randomIndex = Math.floor(Math.random() * scan.recipients.length);
-  const sample = scan.recipients[randomIndex];
+  const targetRow = options.targetRow ? parseInt(options.targetRow, 10) : 0;
+  let sample;
+  let isRandom = true;
+
+  if (targetRow > 0) {
+    sample = scan.recipients.find(r => r.row === targetRow);
+    if (!sample) {
+      throw new Error(`Could not find eligible student at Row ${targetRow}.`);
+    }
+    isRandom = false;
+  } else {
+    const randomIndex = Math.floor(Math.random() * scan.recipients.length);
+    sample = scan.recipients[randomIndex];
+  }
 
   const rows = buildStudentTableRows_(sample.rowValues, scan.structure, Boolean(options.skipBlankItems));
   const toHeader = formatRecipientAddress_(sample.name, sample.email);
   const rendered = buildEmailPayloads_(sample, rows, scan.structure, options, {
     isTest: true,
+    isRandomSample: isRandom,
     originalEmail: sample.email,
     toHeader: toHeader,
   });
@@ -181,6 +175,7 @@ function sendTestProgressEmail(options) {
     studentEmail: sample.email,
     studentToHeader: toHeader,
     studentRow: sample.row,
+    isRandomSample: isRandom,
     itemCount: rows.length,
     remainingQuota: getRemainingEmailQuota_(),
   };
@@ -472,6 +467,8 @@ function buildEmailPayloads_(student, rows, structure, options, meta) {
   const closingText = applyEmailPlaceholders_(closingRaw, student);
   const toHeader = meta.toHeader || formatRecipientAddress_(student.name, student.email);
 
+  const enableStatusBadges = options.enableStatusBadges !== false;
+
   const htmlBody = renderProgressEmailHtml_({
     subject: baseSubject,
     introText: introText,
@@ -479,7 +476,9 @@ function buildEmailPayloads_(student, rows, structure, options, meta) {
     structure: structure,
     rows: rows,
     isTest: meta.isTest,
+    isRandomSample: meta.isRandomSample !== false,
     toHeader: toHeader,
+    enableStatusBadges: enableStatusBadges,
     student: student,
   });
 
@@ -496,10 +495,22 @@ function buildEmailPayloads_(student, rows, structure, options, meta) {
   return { subject: subject, htmlBody: htmlBody, textBody: textBody };
 }
 
-function renderProgressEmailHtml_({ subject, introText, closingText, structure, rows, isTest, toHeader, student }) {
+function renderProgressEmailHtml_({
+  subject,
+  introText,
+  closingText,
+  structure,
+  rows,
+  isTest,
+  isRandomSample,
+  toHeader,
+  enableStatusBadges,
+  student,
+}) {
+  const sampleOrigin = isRandomSample === false ? `Row ${student.row}` : `randomly from Row ${student.row}`;
   const testBanner = isTest
     ? `<div style="background:#fef7e0;border:1px solid #fbbc04;border-radius:6px;padding:10px 14px;margin-bottom:16px;font-size:12.5px;color:#5f4b00;">
-         <strong>Test Preview</strong> — Sampled randomly from Row ${student.row}.<br>
+         <strong>Test Preview</strong> — Sampled ${sampleOrigin}.<br>
          <strong>To header on real send:</strong> <code>${escapeHtml_(toHeader)}</code><br>
          No email was sent to the student and no Date Sent was recorded.
        </div>`
@@ -508,11 +519,20 @@ function renderProgressEmailHtml_({ subject, introText, closingText, structure, 
   const introHtml = textToParagraphsHtml_(introText);
   const closingHtml = textToParagraphsHtml_(closingText);
 
+  // Detect compact value columns (e.g. "% Complete", "Status") so they stay crisp & single-line
+  const compactColFlags = structure.valueColumns.map((colName, cIdx) => {
+    if (colName.length > 20) return false;
+    return rows.every(r => {
+      const v = r.values[cIdx] || '';
+      return !v.includes('\n') && v.length <= 18;
+    });
+  });
+
   const headersHtml = [structure.itemHeaderLabel, ...structure.valueColumns]
     .map(
       (h, idx) =>
         `<th style="text-align:left;padding:10px 12px;background:#1f3a5f;color:#ffffff;font-size:13px;font-weight:600;border:1px solid #1f3a5f;${
-          idx === 0 ? 'white-space:nowrap;' : ''
+          idx === 0 || compactColFlags[idx - 1] ? 'white-space:nowrap;' : ''
         }">${escapeHtml_(h)}</th>`
     )
     .join('');
@@ -526,9 +546,10 @@ function renderProgressEmailHtml_({ subject, introText, closingText, structure, 
               r.item
             )}</td>`;
             const valCells = r.values
-              .map(v => {
-                const display = v ? escapeHtml_(v).replace(/\r?\n/g, '<br>') : '<span style="color:#9aa0a6;">&mdash;</span>';
-                return `<td style="padding:9px 12px;border:1px solid #dadce0;color:#3c4043;vertical-align:top;">${display}</td>`;
+              .map((v, cIdx) => {
+                const nowrap = compactColFlags[cIdx] ? 'white-space:nowrap;' : '';
+                const display = formatStatusCellHtml_(v, enableStatusBadges !== false);
+                return `<td style="padding:9px 12px;border:1px solid #dadce0;color:#3c4043;vertical-align:top;${nowrap}">${display}</td>`;
               })
               .join('');
             return `<tr style="background:${bg};">${itemCell}${valCells}</tr>`;
@@ -605,6 +626,59 @@ function applyEmailPlaceholders_(text, student) {
     .replace(/<Name>/gi, parsed.displayName)
     .replace(/<FirstName>/gi, parsed.firstName)
     .replace(/<WorkbookUrl>/gi, (student && student.workbookUrl) || '');
+}
+
+/**
+ * Classifies compact status/percentage text into a subtle visual badge tier
+ * ('positive' | 'partial' | 'attention' | null) for scannable progress tables.
+ */
+function classifyStatusBadge_(rawValue) {
+  const v = String(rawValue || '').trim();
+  if (!v || v.length > 32 || v.includes('\n')) return null;
+
+  // Percentage values (e.g. "100%", "75.5%", "0%")
+  const pctMatch = v.match(/^(\d+(?:\.\d+)?)\s*%$/);
+  if (pctMatch) {
+    const pct = parseFloat(pctMatch[1]);
+    if (pct >= 90) return 'positive';
+    if (pct >= 50) return 'partial';
+    return 'attention';
+  }
+
+  if (/^(complete[d]?|done|yes|pass(ed)?|meets(\s+expectations)?|exceeds(\s+expectations)?|satisfactory|mastered|proficient|on\s+track|submitted|strong|exemplary)$/i.test(v)) {
+    return 'positive';
+  }
+  if (/^(in\s+progress|partial(ly)?|revis(e|ion|ing)|needs\s+revision|developing|approaching|working|late|pending|check-?in)$/i.test(v)) {
+    return 'partial';
+  }
+  if (/^(missing|incomplete|not\s+submitted|not\s+started|no|absent|needs\s+attention|unsubmitted|not\s+yet)$/i.test(v)) {
+    return 'attention';
+  }
+
+  return null;
+}
+
+/**
+ * Formats a table cell value as HTML, optionally rendering a subtle pill badge
+ * for recognized completion/ungrading status terms and percentages.
+ */
+function formatStatusCellHtml_(rawValue, enableStatusBadges) {
+  const v = String(rawValue || '').trim();
+  if (!v) return '<span style="color:#9aa0a6;">&mdash;</span>';
+
+  if (enableStatusBadges) {
+    const tier = classifyStatusBadge_(v);
+    if (tier) {
+      const styles = {
+        positive: 'background:#e6f4ea;color:#137333;border:1px solid #ceead6;',
+        partial: 'background:#fef7e0;color:#b06000;border:1px solid #fde293;',
+        attention: 'background:#fce8e6;color:#c5221f;border:1px solid #fad2cf;',
+      };
+      return `<span style="display:inline-block;padding:2px 8px;border-radius:12px;font-size:12px;font-weight:600;${styles[tier]}">${escapeHtml_(v)}</span>`;
+    }
+  }
+
+  return escapeHtml_(v).replace(/\r?\n/g, '<br>');
 }
 
 function textToParagraphsHtml_(text) {

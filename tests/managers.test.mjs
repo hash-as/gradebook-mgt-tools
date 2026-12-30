@@ -30,6 +30,7 @@ function createMockSheet(name, rows, { richTextCols = {}, formulaCols = {}, shee
     getName: () => name,
     getSheetId: () => sheetId,
     getLastRow: () => data.length,
+    getMaxRows: () => Math.max(data.length, 100),
     getLastColumn: () => Math.max(0, ...data.map(r => r.length)),
     _data: data,
     _written: written,
@@ -283,4 +284,87 @@ test('EmailManager distinguishes skippedSent vs skippedDrafts and exposes getEma
   assert.equal(preview.skippedDrafts, 1);
   assert.equal(preview.skippedInvalid, 1);
   assert.deepEqual(plain(ctx.getEmailQuota()), { remainingQuota: 1480 });
+});
+
+test('EmailManager sendTestProgressEmail supports targeted student row from Email Preview modal', () => {
+  const sheet = createMockSheet('Progress', [
+    ['Name', 'Email', 'HW1 - % Complete', 'HW1 - Notes'],
+    ['Alice Smith', 'alice@school.edu', '100%', 'Excellent'],
+    ['Jonathan (Jon) Doe', 'jon@school.edu', '75%', 'Needs minor revision'],
+  ]);
+
+  const sentCalls = [];
+  const ctx = loadContext(['Utils.js', 'CourseConfigManager.js', 'EmailManager.js'], {
+    SpreadsheetApp: {
+      getActiveSpreadsheet: () => ({
+        getSheetByName: () => sheet,
+        getActiveSheet: () => sheet,
+      }),
+    },
+    GmailApp: {
+      sendEmail: (to, subject, textBody, opts) => sentCalls.push({ to, subject, textBody, opts }),
+    },
+    MailApp: { getRemainingDailyQuota: () => 1499 },
+    Session: { getActiveUser: () => ({ getEmail: () => 'prof@school.edu' }) },
+  });
+
+  const res = plain(
+    ctx.sendTestProgressEmail({
+      sheetName: 'Progress',
+      headerRow: 1,
+      nameCol: 'A',
+      emailCol: 'B',
+      selectedCols: ['C', 'D'],
+      separator: ' - ',
+      testEmail: 'prof@school.edu',
+      targetRow: 3,
+      enableStatusBadges: true,
+    })
+  );
+
+  assert.equal(res.studentRow, 3);
+  assert.equal(res.studentName, 'Jon Doe');
+  assert.equal(res.isRandomSample, false);
+  assert.equal(sentCalls.length, 1);
+  assert.equal(sentCalls[0].to, 'prof@school.edu');
+  assert.ok(sentCalls[0].subject.includes('[TEST - Jon Doe]'));
+  assert.ok(sentCalls[0].opts.htmlBody.includes('Sampled Row 3.'));
+  assert.ok(sentCalls[0].opts.htmlBody.includes('#fef7e0')); // 75% amber status badge
+});
+
+test('CourseConfigManager saves/loads shared defaults and returns sheet headers', () => {
+  const store = {};
+  const sheet = createMockSheet('Roster', [
+    ['Student Name', 'Email', '', 'Workbook ID'],
+    ['Alice', 'alice@school.edu', '', '1ID'],
+  ]);
+
+  const ctx = loadContext(['Utils.js', 'CourseConfigManager.js'], {
+    PropertiesService: {
+      getDocumentProperties: () => ({
+        getProperty: k => store[k] || null,
+        setProperty: (k, v) => (store[k] = v),
+      }),
+    },
+    SpreadsheetApp: {
+      getActiveSpreadsheet: () => ({
+        getSheets: () => [sheet],
+        getSheetByName: () => sheet,
+        getActiveSheet: () => sheet,
+      }),
+    },
+  });
+
+  ctx.saveCourseDefaults({ rosterSheet: 'Roster', nameCol: 'A', emailCol: 'B', workbookIdCol: 'D' });
+  const loaded = plain(ctx.getCourseDefaults());
+  assert.equal(loaded.rosterSheet, 'Roster');
+  assert.equal(loaded.workbookIdCol, 'D');
+  assert.deepEqual(loaded.sheets, ['Roster']);
+
+  const headers = plain(ctx.getSheetHeaders({ sheetName: 'Roster', headerRow: 1 }));
+  assert.deepEqual(headers.columns, [
+    { colIndex: 1, colLetter: 'A', header: 'Student Name' },
+    { colIndex: 2, colLetter: 'B', header: 'Email' },
+    { colIndex: 4, colLetter: 'D', header: 'Workbook ID' },
+  ]);
 });

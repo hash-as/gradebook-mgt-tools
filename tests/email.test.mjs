@@ -102,3 +102,25 @@ test('buildEmailPayloads_ renders workbook link button, escaping, and test previ
   assert.ok(!realPayload.htmlBody.includes('Test Preview'));
   assert.ok(!realPayload.htmlBody.includes('Open Your Course Workbook'));
 });
+
+test('classifyStatusBadge_ and formatStatusCellHtml_ classify percentages and ungrading statuses cleanly', () => {
+  const ctx = loadEmailContext();
+  assert.equal(ctx.classifyStatusBadge_('100%'), 'positive');
+  assert.equal(ctx.classifyStatusBadge_('92.5%'), 'positive');
+  assert.equal(ctx.classifyStatusBadge_('Meets Expectations'), 'positive');
+  assert.equal(ctx.classifyStatusBadge_('Complete'), 'positive');
+  assert.equal(ctx.classifyStatusBadge_('75%'), 'partial');
+  assert.equal(ctx.classifyStatusBadge_('Needs Revision'), 'partial');
+  assert.equal(ctx.classifyStatusBadge_('In Progress'), 'partial');
+  assert.equal(ctx.classifyStatusBadge_('0%'), 'attention');
+  assert.equal(ctx.classifyStatusBadge_('25%'), 'attention');
+  assert.equal(ctx.classifyStatusBadge_('Missing'), 'attention');
+  assert.equal(ctx.classifyStatusBadge_('Great reflection on chapter 3!'), null);
+  assert.equal(ctx.classifyStatusBadge_('Line 1\nLine 2'), null);
+
+  const badgeHtml = ctx.formatStatusCellHtml_('100%', true);
+  assert.ok(badgeHtml.includes('#e6f4ea') && badgeHtml.includes('100%'));
+
+  const plainHtml = ctx.formatStatusCellHtml_('100%', false);
+  assert.equal(plainHtml, '100%');
+});
