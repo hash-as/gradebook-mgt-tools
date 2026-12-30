@@ -59,6 +59,12 @@ const ACTION_REGISTRY = {
   showEmailPreviewModal: (payload) => showEmailPreviewModal(payload),
   sendTestProgressEmail: (payload) => sendTestProgressEmail(payload),
   sendSingleProgressEmail: (payload) => sendSingleProgressEmail(payload),
+
+  // Collect / Reverse-Sync from Student Workbooks (CollectManager.js)
+  getSavedCollectSettings: () => getSavedCollectSettings(),
+  saveCollectSettings: (payload) => saveCollectSettings(payload),
+  previewCollectTargets: (payload) => previewCollectTargets(payload),
+  collectFromSingleStudent: (payload) => collectFromSingleStudent(payload),
 };
 
 /**

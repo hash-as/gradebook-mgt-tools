@@ -15,6 +15,7 @@
     "versions": "clasp versions",
     "open": "clasp open-script",
     "attach": "node scripts/attach.mjs",
+    "attach:all": "node scripts/attach.mjs --all-from .workbooks.local.json",
     "create-sheet": "node scripts/attach.mjs --new"
   },
   "repository": {
@@ -23,7 +24,7 @@
   },
   "keywords": [],
   "author": "",
-  "license": "ISC",
+  "license": "MIT",
   "type": "commonjs",
   "bugs": {
     "url": "https://github.com/hash-as/gradebook-mgt-tools/issues"

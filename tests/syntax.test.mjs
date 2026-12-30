@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -61,5 +63,45 @@ test('every action in Router ACTION_REGISTRY maps to a real function in src/', (
 test('appsscript.json and templates are valid JSON', () => {
   JSON.parse(fs.readFileSync(path.join(SRC_DIR, 'appsscript.json'), 'utf8'));
   JSON.parse(fs.readFileSync(path.join(REPO_ROOT, '.clasp.json.example'), 'utf8'));
+  JSON.parse(fs.readFileSync(path.join(REPO_ROOT, '.workbooks.local.json.example'), 'utf8'));
   JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'jsconfig.json'), 'utf8'));
+});
+
+test('attach.mjs --all-from supports batch manifest dry-run with mixed dev and versioned entries', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'attach-test-'));
+  const manifestPath = path.join(tmpDir, 'manifest.json');
+  try {
+    fs.writeFileSync(
+      manifestPath,
+      JSON.stringify({
+        workbooks: [
+          { name: 'Course A', boundScriptId: '1BOUND_SCRIPT_AAA12345', mode: 'dev' },
+          { name: 'Template', boundScriptId: '1BOUND_SCRIPT_BBB67890', version: 3 },
+        ],
+      }),
+      'utf8'
+    );
+
+    const res = spawnSync(
+      process.execPath,
+      [
+        path.join(REPO_ROOT, 'scripts', 'attach.mjs'),
+        '--all-from',
+        manifestPath,
+        '--library-id',
+        '1MOCK_LIBRARY_ID_1234567890',
+        '--dry-run',
+      ],
+      { encoding: 'utf8' }
+    );
+
+    assert.equal(res.status, 0, res.stderr);
+    assert.ok(res.stdout.includes('DRY RUN: Course A'));
+    assert.ok(res.stdout.includes('"developmentMode": true'));
+    assert.ok(res.stdout.includes('DRY RUN: Template'));
+    assert.ok(res.stdout.includes('"version": "3"'));
+    assert.ok(res.stdout.includes('"developmentMode": false'));
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 });

@@ -4,6 +4,7 @@
  *   1. An existing Google Spreadsheet (`npm run attach -- <SHEET_URL_OR_ID>`)
  *   2. A brand-new Google Spreadsheet (`npm run create-sheet -- --title "Workbook Template"`)
  *   3. An existing bound Apps Script (`npm run attach -- --update <BOUND_SCRIPT_ID>`)
+ *   4. Multiple workbooks listed in a local JSON manifest (`npm run attach:all` or `--all-from <FILE>`)
  */
 
 import fs from 'node:fs';
@@ -29,10 +30,13 @@ Usage:
   npm run attach -- <SPREADSHEET_URL_OR_ID> [options]
   npm run create-sheet -- [--title "Workbook Template"] [options]
   npm run attach -- --update <BOUND_SCRIPT_ID> [options]
+  npm run attach:all [-- --dry-run]
+  npm run attach -- --all-from <MANIFEST_JSON> [options]
 
 Options:
   --new                      Create a new Google Sheet pre-wired with the wrapper & library
   --update <scriptId>        Overwrite an existing bound Apps Script project
+  --all-from <jsonFile>      Batch-attach/update all workbooks listed in a JSON manifest
   --library-id <scriptId>    Standalone library Script ID (default: scriptId in .clasp.json)
   --version <number>         Pin to a specific library version (sets developmentMode: false)
   --dev                      Use library HEAD in development mode (default if --version omitted)
@@ -48,9 +52,11 @@ function parseArgs(argv) {
     target: null,
     createNew: false,
     updateScriptId: null,
+    manifestFile: null,
     libraryId: null,
     version: null,
     devMode: true,
+    explicitMode: false,
     title: null,
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Chicago',
     dryRun: false,
@@ -66,15 +72,19 @@ function parseArgs(argv) {
     } else if (arg === '--dev') {
       opts.devMode = true;
       opts.version = null;
+      opts.explicitMode = true;
     } else if (arg === '--dry-run') {
       opts.dryRun = true;
     } else if (arg === '--update') {
       opts.updateScriptId = requireValue(argv, ++i, '--update');
+    } else if (arg === '--all-from') {
+      opts.manifestFile = requireValue(argv, ++i, '--all-from');
     } else if (arg === '--library-id') {
       opts.libraryId = requireValue(argv, ++i, '--library-id');
     } else if (arg === '--version') {
       opts.version = requireValue(argv, ++i, '--version');
       opts.devMode = false;
+      opts.explicitMode = true;
     } else if (arg === '--title') {
       opts.title = requireValue(argv, ++i, '--title');
     } else if (arg === '--timezone') {
@@ -104,7 +114,7 @@ function fail(message) {
 }
 
 function extractDriveId(input) {
-  const trimmed = input.trim();
+  const trimmed = String(input || '').trim();
   const sheetMatch = trimmed.match(/\/spreadsheets\/(?:u\/\d+\/)?d\/([a-zA-Z0-9_-]+)/);
   if (sheetMatch) return sheetMatch[1];
 
@@ -184,7 +194,6 @@ function runClasp(args, cwd, { captureJson = false } = {}) {
 }
 
 function writeWrapperFiles(dir, manifestContent) {
-  // Remove any default starter .js / .gs files created by Apps Script
   for (const entry of fs.readdirSync(dir)) {
     if (entry.endsWith('.js') || entry.endsWith('.gs')) {
       fs.unlinkSync(path.join(dir, entry));
@@ -194,47 +203,33 @@ function writeWrapperFiles(dir, manifestContent) {
   fs.writeFileSync(path.join(dir, 'appsscript.json'), manifestContent, 'utf8');
 }
 
-function main() {
-  const opts = parseArgs(process.argv.slice(2));
-
-  if (opts.help) {
-    printHelp();
-    return;
-  }
-
-  const modeCount =
-    Number(opts.createNew) + Number(Boolean(opts.updateScriptId)) + Number(Boolean(opts.target));
-
-  if (modeCount === 0) {
-    printHelp();
-    process.exit(1);
-  }
-  if (modeCount > 1) {
-    fail('Specify only one of: <SPREADSHEET_URL_OR_ID>, --new, or --update <BOUND_SCRIPT_ID>.');
-  }
-
-  if (!opts.devMode && (!opts.version || !/^\d+$/.test(String(opts.version)))) {
+function executeSingleTarget({
+  createNew = false,
+  updateScriptId = null,
+  target = null,
+  libraryId,
+  version,
+  devMode,
+  title,
+  timezone,
+  dryRun,
+  label = null,
+}) {
+  if (!devMode && (!version || !/^\d+$/.test(String(version)))) {
     fail('--version must be a positive integer (e.g. --version 1).');
   }
 
-  const libraryId = resolveLibraryId(opts.libraryId);
-  const manifestContent = renderManifest({
-    libraryId,
-    version: opts.version,
-    devMode: opts.devMode,
-    timezone: opts.timezone,
-  });
+  const manifestContent = renderManifest({ libraryId, version, devMode, timezone });
+  const modeLabel = devMode ? 'Development (HEAD)' : `Version ${version}`;
 
-  const modeLabel = opts.devMode ? 'Development (HEAD)' : `Version ${opts.version}`;
-
-  if (opts.dryRun) {
-    console.log('--- DRY RUN ---');
-    if (opts.createNew) {
-      console.log(`Mode:      Create new Google Sheet ("${opts.title || 'Workbook Template'}")`);
-    } else if (opts.updateScriptId) {
-      console.log(`Mode:      Update bound script (${extractDriveId(opts.updateScriptId)})`);
+  if (dryRun) {
+    console.log(label ? `--- DRY RUN: ${label} ---` : '--- DRY RUN ---');
+    if (createNew) {
+      console.log(`Mode:      Create new Google Sheet ("${title || 'Workbook Template'}")`);
+    } else if (updateScriptId) {
+      console.log(`Mode:      Update bound script (${extractDriveId(updateScriptId)})`);
     } else {
-      console.log(`Mode:      Attach to existing spreadsheet (${extractDriveId(opts.target)})`);
+      console.log(`Mode:      Attach to existing spreadsheet (${extractDriveId(target)})`);
     }
     console.log(`Library:   ${libraryId} (${modeLabel})`);
     console.log('\nGenerated appsscript.json:');
@@ -252,26 +247,30 @@ function main() {
     let boundScriptId;
     let spreadsheetId;
 
-    if (opts.createNew) {
-      const title = opts.title || 'Workbook Template';
-      console.log(`Creating new Google Sheet "${title}" with bound wrapper script...`);
+    if (label) {
+      console.log(`\n=== ${label} ===`);
+    }
+
+    if (createNew) {
+      const sheetTitle = title || 'Workbook Template';
+      console.log(`Creating new Google Sheet "${sheetTitle}" with bound wrapper script...`);
       const created = runClasp(
-        ['-P', tempDir, '--json', 'create', '--type', 'sheets', '--title', title],
+        ['-P', tempDir, '--json', 'create', '--type', 'sheets', '--title', sheetTitle],
         tempDir,
         { captureJson: true }
       );
       boundScriptId = created.scriptId;
       spreadsheetId = created.parentId;
-    } else if (opts.updateScriptId) {
-      boundScriptId = extractDriveId(opts.updateScriptId);
+    } else if (updateScriptId) {
+      boundScriptId = extractDriveId(updateScriptId);
       console.log(`Updating existing bound Apps Script (${boundScriptId})...`);
       fs.writeFileSync(claspConfigPath, JSON.stringify({ scriptId: boundScriptId }, null, 2), 'utf8');
     } else {
-      spreadsheetId = extractDriveId(opts.target);
-      const title = opts.title || 'Workbook Tools Wrapper';
-      console.log(`Creating bound Apps Script "${title}" inside spreadsheet ${spreadsheetId}...`);
+      spreadsheetId = extractDriveId(target);
+      const scriptTitle = title || 'Workbook Tools Wrapper';
+      console.log(`Creating bound Apps Script "${scriptTitle}" inside spreadsheet ${spreadsheetId}...`);
       const created = runClasp(
-        ['-P', tempDir, '--json', 'create', '--parentId', spreadsheetId, '--title', title],
+        ['-P', tempDir, '--json', 'create', '--parentId', spreadsheetId, '--title', scriptTitle],
         tempDir,
         { captureJson: true }
       );
@@ -285,15 +284,117 @@ function main() {
     console.log('\nSuccess!');
     if (spreadsheetId) {
       console.log(`  Spreadsheet:   https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit`);
-      if (opts.createNew) {
+      if (createNew) {
         console.log(`  Template URL:  https://docs.google.com/spreadsheets/d/${spreadsheetId}/copy`);
       }
     }
     console.log(`  Bound Script:  https://script.google.com/d/${boundScriptId}/edit`);
     console.log(`  Library Link:  ${libraryId} (${modeLabel})`);
-    console.log('\nReload the Google Sheet to see the "Workbook Tools" menu.');
   } finally {
     fs.rmSync(tempDir, { recursive: true, force: true });
+  }
+}
+
+function runManifestBatch(opts, libraryId) {
+  const manifestPath = path.resolve(process.cwd(), opts.manifestFile);
+  if (!fs.existsSync(manifestPath)) {
+    fail(
+      `Manifest file not found: ${manifestPath}\n` +
+        'Copy .workbooks.local.json.example to .workbooks.local.json and add your workbook script IDs.'
+    );
+  }
+
+  const parsed = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  const entries = Array.isArray(parsed) ? parsed : parsed.workbooks;
+  if (!Array.isArray(entries) || entries.length === 0) {
+    fail(`Manifest ${manifestPath} does not contain a non-empty "workbooks" array.`);
+  }
+
+  console.log(`Processing ${entries.length} workbook(s) from ${path.basename(manifestPath)}...`);
+
+  entries.forEach((entry, idx) => {
+    const label = entry.name || `Workbook #${idx + 1}`;
+    const hasBound = Boolean(entry.boundScriptId);
+    const hasSheet = Boolean(entry.spreadsheetId);
+    if (!hasBound && !hasSheet) {
+      fail(`Entry "${label}" must specify either "boundScriptId" or "spreadsheetId".`);
+    }
+
+    // CLI --version/--dev overrides per-entry setting when explicitly passed
+    let entryDevMode = opts.devMode;
+    let entryVersion = opts.version;
+    if (!opts.explicitMode) {
+      if (entry.version !== undefined && entry.version !== null && String(entry.version) !== '0') {
+        entryDevMode = false;
+        entryVersion = String(entry.version);
+      } else {
+        entryDevMode = true;
+        entryVersion = null;
+      }
+    }
+
+    executeSingleTarget({
+      createNew: false,
+      updateScriptId: hasBound ? entry.boundScriptId : null,
+      target: !hasBound ? entry.spreadsheetId : null,
+      libraryId: entry.libraryId ? extractDriveId(entry.libraryId) : libraryId,
+      version: entryVersion,
+      devMode: entryDevMode,
+      title: entry.title || opts.title || label,
+      timezone: entry.timezone || opts.timezone,
+      dryRun: opts.dryRun,
+      label,
+    });
+  });
+
+  console.log(`\nFinished processing ${entries.length} workbook(s).`);
+}
+
+function main() {
+  const opts = parseArgs(process.argv.slice(2));
+
+  if (opts.help) {
+    printHelp();
+    return;
+  }
+
+  const modeCount =
+    Number(opts.createNew) +
+    Number(Boolean(opts.updateScriptId)) +
+    Number(Boolean(opts.manifestFile)) +
+    Number(Boolean(opts.target));
+
+  if (modeCount === 0) {
+    printHelp();
+    process.exit(1);
+  }
+  if (modeCount > 1) {
+    fail(
+      'Specify only one of: <SPREADSHEET_URL_OR_ID>, --new, --update <BOUND_SCRIPT_ID>, or --all-from <FILE>.'
+    );
+  }
+
+  const libraryId = resolveLibraryId(opts.libraryId);
+
+  if (opts.manifestFile) {
+    runManifestBatch(opts, libraryId);
+    return;
+  }
+
+  executeSingleTarget({
+    createNew: opts.createNew,
+    updateScriptId: opts.updateScriptId,
+    target: opts.target,
+    libraryId,
+    version: opts.version,
+    devMode: opts.devMode,
+    title: opts.title,
+    timezone: opts.timezone,
+    dryRun: opts.dryRun,
+  });
+
+  if (!opts.dryRun) {
+    console.log('\nReload the Google Sheet to see the "Workbook Tools" menu.');
   }
 }
 

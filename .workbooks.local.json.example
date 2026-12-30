@@ -1,0 +1,14 @@
+{
+  "workbooks": [
+    {
+      "name": "Course Workbook (Dev / HEAD)",
+      "boundScriptId": "PASTE_BOUND_APPS_SCRIPT_ID_OR_URL",
+      "mode": "dev"
+    },
+    {
+      "name": "Shared Template Workbook (Pinned Version)",
+      "boundScriptId": "PASTE_TEMPLATE_BOUND_SCRIPT_ID_OR_URL",
+      "version": 3
+    }
+  ]
+}

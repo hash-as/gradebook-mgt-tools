@@ -1,9 +1,10 @@
 # Dependencies
 node_modules/
 
-# Personal clasp config & credentials (keep your personal Script ID and auth private)
+# Personal clasp config, credentials & local workbook manifest (keep private IDs out of Git)
 .clasp.json
 .clasprc.json
+.workbooks.local.json
 
 # Temporary working directories
 .tmp/

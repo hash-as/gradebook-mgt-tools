@@ -28,8 +28,8 @@
         flex: 1;
         border: none;
         background: transparent;
-        padding: 8px 3px;
-        font-size: 11px;
+        padding: 8px 2px;
+        font-size: 10.5px;
         font-weight: 600;
         color: #5f6368;
         border-bottom: 2px solid transparent;
@@ -329,8 +329,9 @@
     <div class="tabs-bar">
       <button class="tab-btn active" data-tab="generator" onclick="switchTab('generator')">Generate</button>
       <button class="tab-btn" data-tab="feedback" onclick="switchTab('feedback')">Feedback</button>
-      <button class="tab-btn" data-tab="copysheet" onclick="switchTab('copysheet')">Copy Sheet</button>
+      <button class="tab-btn" data-tab="copysheet" onclick="switchTab('copysheet')">Copy</button>
       <button class="tab-btn" data-tab="email" onclick="switchTab('email')">Email</button>
+      <button class="tab-btn" data-tab="collect" onclick="switchTab('collect')">Collect</button>
       <button class="refresh-btn" title="Refresh sheets &amp; columns" onclick="initAllTabs()">&#x21bb;</button>
     </div>
 
@@ -771,6 +772,128 @@ Here is a summary of what I currently have recorded for your work in the course.
       <div id="em-status" class="status-box"></div>
     </div>
 
+    <!-- ==================== TAB 5: COLLECT FROM STUDENT WORKBOOKS ==================== -->
+    <div id="tab-collect" class="panel">
+      <h3>Master Workbook Destination</h3>
+
+      <div class="row-flex form-group">
+        <div style="flex: 2;">
+          <label for="col-studentSheetSelect">Roster Sheet:</label>
+          <select id="col-studentSheetSelect"><option value="">Loading...</option></select>
+        </div>
+        <div style="flex: 1;">
+          <label for="col-headerRow">Header Row:</label>
+          <input type="number" id="col-headerRow" value="1" min="1">
+        </div>
+      </div>
+
+      <div class="form-inline">
+        <label for="col-nameCol">Name Col:</label>
+        <select id="col-nameCol"><option value="">Loading...</option></select>
+      </div>
+      <div class="form-inline">
+        <label for="col-idCol">Workbook ID Col:</label>
+        <select id="col-idCol"><option value="">Loading...</option></select>
+      </div>
+      <div class="form-inline" id="col-destColRow">
+        <label for="col-destCol">Destination Col:</label>
+        <select id="col-destCol"><option value="">(None)</option></select>
+      </div>
+      <div class="form-inline">
+        <label for="col-lastModCol">Last Modified Col:</label>
+        <select id="col-lastModCol"><option value="">(None)</option></select>
+      </div>
+      <div class="form-inline">
+        <label for="col-dateCol">Date Collected Col:</label>
+        <select id="col-dateCol"><option value="">(None)</option></select>
+      </div>
+
+      <hr>
+
+      <h3>Source in Student Workbook</h3>
+      <div class="form-group">
+        <label for="col-extractMode">What to Collect:</label>
+        <select id="col-extractMode">
+          <option value="cell">Fixed cell (e.g. reflection box B5)</option>
+          <option value="match_row">Match row by assignment name</option>
+          <option value="last_modified">Drive Last Modified date only (fast)</option>
+        </select>
+      </div>
+
+      <div id="col-sourceSheetSection">
+        <details class="optional-box">
+          <summary>Load sheet list from Template Workbook (optional)</summary>
+          <div class="form-group" style="margin-bottom: 6px;">
+            <input type="text" id="col-templateId" placeholder="Paste Template Workbook URL or ID">
+            <button class="btn btn-full" style="margin-top: 5px;" onclick="colLoadTemplateSheets()">Load Template Sheets</button>
+          </div>
+          <div class="form-group" style="margin-bottom: 0;">
+            <select id="col-templateSheetSelect" disabled>
+              <option value="">-- Load Template First --</option>
+            </select>
+          </div>
+        </details>
+
+        <div class="row-flex form-group">
+          <div style="flex: 2;">
+            <span class="sub-label">Source Sheet Name</span>
+            <input type="text" id="col-sourceSheetName" placeholder="e.g. Self-Assessment">
+          </div>
+          <div style="flex: 1;">
+            <span class="sub-label">Sheet GID (Opt)</span>
+            <input type="number" id="col-sourceGid" placeholder="e.g. 12345">
+          </div>
+        </div>
+
+        <div id="col-cellModeFields" class="form-group">
+          <label for="col-sourceCell">Source Cell (A1 notation):</label>
+          <input type="text" id="col-sourceCell" placeholder="e.g. B5">
+        </div>
+
+        <div id="col-matchRowFields" class="form-group" style="display:none;">
+          <div class="row-flex" style="margin-bottom: 6px;">
+            <div>
+              <span class="sub-label">Match Col</span>
+              <input type="text" id="col-sourceMatchCol" value="A" placeholder="e.g. A">
+            </div>
+            <div>
+              <span class="sub-label">Value Col to Pull</span>
+              <input type="text" id="col-sourceValueCol" value="B" placeholder="e.g. C">
+            </div>
+          </div>
+          <div>
+            <span class="sub-label">Match Label (blank = use Destination Col header)</span>
+            <input type="text" id="col-matchLabel" placeholder="Optional override label">
+          </div>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>Row Range to Process:</label>
+        <div class="row-flex">
+          <div><input type="number" id="col-startRow" placeholder="Start" value="2" min="1"></div>
+          <div><input type="number" id="col-endRow" placeholder="End (Opt)" min="1"></div>
+        </div>
+        <label class="checkbox-label">
+          <input type="checkbox" id="col-onlyOverwriteNonEmpty" checked> Only overwrite if student cell is non-empty
+        </label>
+        <label class="checkbox-label">
+          <input type="checkbox" id="col-skipExistingDest"> Skip rows that already have a Destination value
+        </label>
+        <label class="checkbox-label">
+          <input type="checkbox" id="col-onlyIfModified"> Skip opening workbook if unchanged since Date Collected
+        </label>
+      </div>
+
+      <div class="form-group">
+        <button class="btn btn-full" onclick="colPreviewTargets()">Preview Target Students</button>
+        <div id="col-previewArea" class="preview-box" style="display:none;"></div>
+      </div>
+
+      <button class="btn btn-primary btn-full" id="col-runBtn" onclick="colRunCollect()">Collect from Student Workbooks</button>
+      <div id="col-status" class="status-box"></div>
+    </div>
+
     <script>
       // ==================== SHARED UTILITIES ====================
       let sharedCourseDefaults = {};
@@ -1134,8 +1257,20 @@ Here is a summary of what I currently have recorded for your work in the course.
           });
           emSaveSettings();
 
+          // 5. Apply to Collect tab
+          if (defaults.rosterSheet) document.getElementById('col-studentSheetSelect').value = defaults.rosterSheet;
+          if (defaults.headerRow) document.getElementById('col-headerRow').value = defaults.headerRow;
+          if (defaults.templateId) document.getElementById('col-templateId').value = defaults.templateId;
+          if (defaults.startRow) document.getElementById('col-startRow').value = defaults.startRow;
+          if (defaults.endRow !== undefined) document.getElementById('col-endRow').value = defaults.endRow;
+          await colLoadColumns({
+            studentNameCol: defaults.nameCol,
+            studentIdCol: defaults.workbookIdCol
+          });
+          colSaveSettings();
+
           status.style.color = '#137333';
-          status.textContent = 'Saved and applied to Generate, Feedback, Copy Sheet, and Email!';
+          status.textContent = 'Saved and applied to all 5 tabs!';
         } catch (err) {
           status.style.color = '#d93025';
           status.textContent = 'Error: ' + err.message;
@@ -2204,13 +2339,248 @@ Here is a summary of what I currently have recorded for your work in the course.
         });
       }
 
+      // ==================== TAB 5: COLLECT FROM STUDENT WORKBOOKS ====================
+      function colSyncModeVisibility() {
+        const mode = document.getElementById('col-extractMode').value;
+        document.getElementById('col-sourceSheetSection').style.display = mode === 'last_modified' ? 'none' : 'block';
+        document.getElementById('col-cellModeFields').style.display = mode === 'cell' ? 'block' : 'none';
+        document.getElementById('col-matchRowFields').style.display = mode === 'match_row' ? 'block' : 'none';
+      }
+
+      async function colLoadColumns(savedOverride, { resetForNewSheet = false } = {}) {
+        const sheetName = document.getElementById('col-studentSheetSelect').value;
+        const headerRow = document.getElementById('col-headerRow').value || 1;
+        if (!sheetName) return;
+
+        try {
+          const cols = await fetchSheetColumnsCached(sheetName, headerRow, { forceRefresh: resetForNewSheet });
+          const saved = savedOverride || {};
+          const curName = resetForNewSheet ? '' : (saved.studentNameCol || document.getElementById('col-nameCol').value);
+          const curId = resetForNewSheet ? '' : (saved.studentIdCol || document.getElementById('col-idCol').value);
+          const curDest = resetForNewSheet
+            ? ''
+            : (saved.destCol !== undefined ? saved.destCol : document.getElementById('col-destCol').value);
+          const curLastMod = resetForNewSheet
+            ? ''
+            : (saved.lastModifiedCol !== undefined ? saved.lastModifiedCol : document.getElementById('col-lastModCol').value);
+          const curDate = resetForNewSheet
+            ? ''
+            : (saved.dateCol !== undefined ? saved.dateCol : document.getElementById('col-dateCol').value);
+
+          populateColSelect(document.getElementById('col-nameCol'), cols, {
+            includeNone: false,
+            selectedValue: curName || sharedCourseDefaults.nameCol || guessColumnLetter(cols, /name|student/i, 0)
+          });
+          populateColSelect(document.getElementById('col-idCol'), cols, {
+            includeNone: false,
+            selectedValue: curId || sharedCourseDefaults.workbookIdCol || guessColumnLetter(cols, /workbook|wkbk|tracker|file.*id/i, 1)
+          });
+          populateColSelect(document.getElementById('col-destCol'), cols, {
+            includeNone: true,
+            selectedValue: !resetForNewSheet && saved.destCol !== undefined
+              ? curDest
+              : (curDest || guessColumnLetter(cols, /reflection|self|check-?in|response|collect/i))
+          });
+          populateColSelect(document.getElementById('col-lastModCol'), cols, {
+            includeNone: true,
+            selectedValue: !resetForNewSheet && saved.lastModifiedCol !== undefined
+              ? curLastMod
+              : (curLastMod || guessColumnLetter(cols, /last.*mod|updated|edited/i))
+          });
+          populateColSelect(document.getElementById('col-dateCol'), cols, {
+            includeNone: true,
+            selectedValue: !resetForNewSheet && saved.dateCol !== undefined
+              ? curDate
+              : (curDate || guessColumnLetter(cols, /date.*collect|collected|synced/i))
+          });
+        } catch (err) {}
+      }
+
+      function colCollectOptions() {
+        return {
+          studentSheetName: document.getElementById('col-studentSheetSelect').value,
+          headerRow: document.getElementById('col-headerRow').value,
+          studentNameCol: document.getElementById('col-nameCol').value || 'A',
+          studentIdCol: document.getElementById('col-idCol').value,
+          destCol: document.getElementById('col-destCol').value,
+          lastModifiedCol: document.getElementById('col-lastModCol').value,
+          dateCol: document.getElementById('col-dateCol').value,
+          extractMode: document.getElementById('col-extractMode').value,
+          templateId: document.getElementById('col-templateId').value.trim(),
+          sourceSheetName: document.getElementById('col-sourceSheetName').value.trim(),
+          sourceGid: document.getElementById('col-sourceGid').value.trim(),
+          sourceCell: document.getElementById('col-sourceCell').value.trim(),
+          sourceMatchCol: document.getElementById('col-sourceMatchCol').value.trim() || 'A',
+          sourceValueCol: document.getElementById('col-sourceValueCol').value.trim() || 'B',
+          matchLabel: document.getElementById('col-matchLabel').value.trim(),
+          startRow: document.getElementById('col-startRow').value.trim(),
+          endRow: document.getElementById('col-endRow').value.trim(),
+          onlyOverwriteNonEmpty: document.getElementById('col-onlyOverwriteNonEmpty').checked,
+          skipExistingDest: document.getElementById('col-skipExistingDest').checked,
+          onlyIfModified: document.getElementById('col-onlyIfModified').checked
+        };
+      }
+
+      function colSaveSettings() {
+        callBackend('saveCollectSettings', colCollectOptions()).catch(() => {});
+      }
+
+      async function colLoadTemplateSheets() {
+        const templateId = document.getElementById('col-templateId').value.trim();
+        if (!templateId) return alert('Please paste a Template Workbook URL or ID first.');
+
+        colSaveSettings();
+        const select = document.getElementById('col-templateSheetSelect');
+        select.innerHTML = '<option>Loading...</option>';
+        select.disabled = true;
+
+        try {
+          const sheets = await callBackend('getTemplateSheetDetails', templateId);
+          select.innerHTML = '<option value="">-- Choose a source sheet --</option>';
+          (sheets || []).forEach(s => {
+            const opt = document.createElement('option');
+            opt.value = JSON.stringify({ id: s.id, name: s.name });
+            opt.text = `${s.name} [GID: ${s.id}]`;
+            select.appendChild(opt);
+          });
+          select.disabled = false;
+        } catch (err) {
+          select.innerHTML = '<option>Error loading sheets</option>';
+          document.getElementById('col-status').innerHTML =
+            '<span style="color:#d93025;">Error: ' + escapeHtml(err.message) + '</span>';
+        }
+      }
+
+      async function colInit() {
+        const select = document.getElementById('col-studentSheetSelect');
+        try {
+          const saved = await callBackend('getSavedCollectSettings');
+          if (!saved) return;
+          const fallbackSheet = saved.studentSheetName || sharedCourseDefaults.rosterSheet || saved.activeSheet;
+          populateSheetDropdown(select, saved.sheets, fallbackSheet);
+
+          const fieldMap = {
+            'col-headerRow': saved.headerRow || sharedCourseDefaults.headerRow,
+            'col-extractMode': saved.extractMode,
+            'col-templateId': saved.templateId || sharedCourseDefaults.templateId,
+            'col-sourceSheetName': saved.sourceSheetName,
+            'col-sourceGid': saved.sourceGid,
+            'col-sourceCell': saved.sourceCell,
+            'col-sourceMatchCol': saved.sourceMatchCol,
+            'col-sourceValueCol': saved.sourceValueCol,
+            'col-matchLabel': saved.matchLabel,
+            'col-startRow': saved.startRow || sharedCourseDefaults.startRow,
+            'col-endRow': saved.endRow !== undefined ? saved.endRow : sharedCourseDefaults.endRow
+          };
+          Object.entries(fieldMap).forEach(([elId, val]) => {
+            if (val !== undefined && val !== null && val !== '') {
+              document.getElementById(elId).value = val;
+            }
+          });
+          if (saved.onlyOverwriteNonEmpty !== undefined) {
+            document.getElementById('col-onlyOverwriteNonEmpty').checked = saved.onlyOverwriteNonEmpty;
+          }
+          if (saved.skipExistingDest !== undefined) {
+            document.getElementById('col-skipExistingDest').checked = saved.skipExistingDest;
+          }
+          if (saved.onlyIfModified !== undefined) {
+            document.getElementById('col-onlyIfModified').checked = saved.onlyIfModified;
+          }
+
+          colSyncModeVisibility();
+          await colLoadColumns(saved);
+        } catch (err) {
+          select.innerHTML = '<option>Error loading sheets</option>';
+        }
+      }
+
+      async function colPreviewTargets() {
+        const options = colCollectOptions();
+        if (!options.studentSheetName || !options.studentIdCol) {
+          return alert('Please select a Roster Sheet and Workbook ID Column.');
+        }
+
+        const pDiv = document.getElementById('col-previewArea');
+        pDiv.style.display = 'block';
+        pDiv.textContent = 'Scanning...';
+
+        try {
+          const res = await callBackend('previewCollectTargets', options);
+          const skipNote = res && res.skippedExisting > 0 ? ` (Skipped ${res.skippedExisting} with existing value)` : '';
+          if (!res || res.total === 0) {
+            pDiv.textContent = 'No student workbooks ready to collect.' + skipNote;
+            return;
+          }
+          pDiv.innerHTML =
+            `<strong>${res.total} Student Workbook(s) Ready:</strong>${escapeHtml(skipNote)}<br>` +
+            res.students.map(s => `• Row ${s.row}: ${escapeHtml(s.name)}`).join('<br>');
+        } catch (err) {
+          pDiv.innerHTML = '<span style="color:#d93025;">Error: ' + escapeHtml(err.message) + '</span>';
+        }
+      }
+
+      async function colRunCollect() {
+        const options = colCollectOptions();
+        if (!options.studentIdCol) return alert('Workbook ID Column is required.');
+        if (options.extractMode === 'last_modified') {
+          if (!options.lastModifiedCol) return alert('Please select a Last Modified Col to write timestamps into.');
+        } else {
+          if (!options.destCol) return alert('Please select a Destination Col to write collected values into.');
+          if (!options.sourceSheetName && !options.sourceGid) {
+            return alert('Please specify a Source Sheet Name or Sheet GID.');
+          }
+          if (options.extractMode === 'cell' && !options.sourceCell) {
+            return alert('Please enter a Source Cell (e.g. B5).');
+          }
+        }
+
+        await withPanelLock('#tab-collect', async () => {
+          colSaveSettings();
+          const statusDiv = document.getElementById('col-status');
+          statusDiv.innerHTML = '<span style="color:#1a73e8;">Scanning student workbooks...</span>';
+
+          try {
+            const scan = await callBackend('previewCollectTargets', options);
+            if (!scan || scan.total === 0) {
+              statusDiv.innerHTML = '<strong>No student workbooks found to collect from.</strong>';
+              return;
+            }
+
+            const modeText =
+              options.extractMode === 'last_modified'
+                ? 'Last Modified timestamps'
+                : options.extractMode === 'cell'
+                  ? `cell ${options.sourceCell}`
+                  : 'matching rows';
+
+            if (!confirm(`Collect ${modeText} from ${scan.total} student workbook(s)?`)) {
+              statusDiv.textContent = 'Collect cancelled.';
+              return;
+            }
+
+            await runBatchWithProgress({
+              items: scan.students,
+              statusDiv: statusDiv,
+              panelSelector: '#tab-collect',
+              actionLabel: 'Collecting',
+              doneVerb: 'Collected from',
+              formatItemLabel: s => `Row ${s.row}: ${s.name}`,
+              processItem: s =>
+                callBackend('collectFromSingleStudent', Object.assign({}, options, { currentRow: s.row }))
+            });
+          } catch (err) {
+            statusDiv.innerHTML = `<span style="color:#d93025;">Error: ${escapeHtml(err.message)}</span>`;
+          }
+        });
+      }
+
       // ==================== BOOTSTRAP ====================
       async function initAllTabs() {
         // Clear cached headers on manual refresh
         Object.keys(sheetHeadersCache).forEach(k => delete sheetHeadersCache[k]);
         // Load Course Defaults first so tabs can inherit defaults when unconfigured
         await cfgInit();
-        await Promise.all([genInit(), fbInit(), csInit(), emInit()]);
+        await Promise.all([genInit(), fbInit(), csInit(), emInit(), colInit()]);
       }
 
       window.addEventListener('DOMContentLoaded', () => {
@@ -2298,6 +2668,39 @@ Here is a summary of what I currently have recorded for your work in the course.
         document.querySelectorAll('#tab-email input, #tab-email select, #tab-email textarea').forEach(el => {
           if (el.id !== 'em-sheetName' && el.id !== 'em-headerRow' && el.id !== 'em-saveAsDraft') {
             el.addEventListener('change', emSaveSettings);
+          }
+        });
+
+        // Collect tab: reload columns on sheet/header change + mode toggle + auto-save
+        document.getElementById('col-studentSheetSelect').addEventListener('change', async () => {
+          await colLoadColumns(null, { resetForNewSheet: true });
+          colSaveSettings();
+        });
+        document.getElementById('col-headerRow').addEventListener('change', async () => {
+          await colLoadColumns(null, { resetForNewSheet: true });
+          colSaveSettings();
+        });
+        document.getElementById('col-extractMode').addEventListener('change', () => {
+          colSyncModeVisibility();
+          colSaveSettings();
+        });
+        document.getElementById('col-templateSheetSelect').addEventListener('change', e => {
+          if (!e.target.value) return;
+          try {
+            const parsed = JSON.parse(e.target.value);
+            document.getElementById('col-sourceSheetName').value = parsed.name;
+            document.getElementById('col-sourceGid').value = parsed.id;
+            colSaveSettings();
+          } catch (err) {}
+        });
+        document.querySelectorAll('#tab-collect input, #tab-collect select').forEach(el => {
+          if (
+            el.id !== 'col-studentSheetSelect' &&
+            el.id !== 'col-headerRow' &&
+            el.id !== 'col-extractMode' &&
+            el.id !== 'col-templateSheetSelect'
+          ) {
+            el.addEventListener('change', colSaveSettings);
           }
         });
       });

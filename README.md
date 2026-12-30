@@ -2,14 +2,16 @@
 
 Google Apps Script tools for managing course workbooks in Google Sheets (designed for ungrading and portfolio/workbook-based courses):
 
-- **Workbook Generator & Sharing** — Generate individual student Google Spreadsheets from a template into a target Drive folder (scoped to your course workbook's folder by default), apply custom cell mappings (`A1` or `SheetName!A1`), log clickable workbook links back to your roster, and share workbooks as Editor, Commenter, or Viewer with live progress & Stop controls.
-- **Push Feedback** — Push per-student feedback into each student's workbook (matching by Sheet GID or Sheet Name, auto-detecting assignment rows or targeting an explicit cell) with configurable header rows, skip-already-pushed safety, and live progress.
-- **Copy Sheet to Student Workbooks** — Copy or cleanly overwrite an entire template tab (preserving dimensions, layout, frozen panes, hidden rows/columns, and range/sheet protections) across student workbooks row-by-row with live progress & Stop controls.
+- **Shared Course Defaults & Header Dropdowns** — Configure your Roster Sheet, Header Row, Name/Email/Workbook ID columns, and Student Template Workbook once per course and apply across all 5 tabs. Supports raw IDs, full URLs, RichText hyperlinks, Google Sheets smart chips, and `=HYPERLINK()` formulas everywhere.
+- **Workbook Generator & Sharing** — Generate individual student Google Spreadsheets from a template into a target Drive folder (scoped to your course workbook's folder by default), apply custom cell mappings (`A1` or `SheetName!A1`), log clickable workbook links back to your roster, and share workbooks as Editor, Commenter, or Viewer with live progress, Stop, and one-click **Retry Failed** controls.
+- **Push Feedback** — Push per-student feedback into each student's workbook (matching by Sheet GID or Sheet Name, configurable Match Col, orphan-row protection, or explicit cell override) with configurable header rows, skip-already-pushed safety, live progress, and Retry Failed.
+- **Copy Sheet to Student Workbooks** — Copy or cleanly overwrite an entire template tab (clearing stale rules/filters/bandings and syncing dimensions, layout, frozen panes, tab color, conditional formatting, filters, hidden rows/columns, and protections) across student workbooks row-by-row with live progress, Stop, and Retry Failed.
 - **Email Progress Summary** — Email formatted HTML progress summary tables to students via Gmail (saved in your Sent folder, or optionally saved as Gmail Drafts) with:
   - Interactive header-row column checkboxes and separator-based multi-column grouping (e.g. `HW1 - % Complete` + `HW1 - Notes` → one row for `HW1`)
-  - Preferred-name extraction from `(...)` or `/` (pronoun-safe) and formatted Gmail `To` display names
-  - Optional direct *"Open Your Course Workbook"* button inside each email
-  - Interactive in-Sheets HTML Email Preview modal + random-student test copy + Date Sent logging
+  - Preferred-name extraction from `(...)` or `/` (pronoun-safe) and formatted RFC 5322 Gmail `To` display names
+  - Optional status/percentage highlight badges and direct *"Open Your Course Workbook"* button inside each email
+  - Interactive in-Sheets HTML Email Preview modal with **"Send Test for This Student"**, random-student test copy, Draft vs. Sent tracking, and live quota refresh
+- **Collect from Student Workbooks (Reverse Sync)** — Pull student reflections, self-assessments, or revision requests from a fixed cell (e.g. `B5`) or matching assignment row in each student's workbook back into your master course workbook, plus optional Drive **Last Modified** timestamps and fast unchanged-workbook skipping.
 - **Extensible Unified Sidebar** — All tools live in one tabbed **Workbook Tools** sidebar backed by a single `runAction()` dispatcher, so adding new features only requires pushing the library.
 
 ---
@@ -18,17 +20,17 @@ Google Apps Script tools for managing course workbooks in Google Sheets (designe
 
 This repository uses a **Standalone Apps Script Library + Set-and-Forget Thin Wrapper** pattern:
 
-- **`src/`** — Core standalone Apps Script library (`Utils.js`, `Router.js`, `*Manager.js`, `ToolsSidebar.html`, `EmailPreviewModal.html`), developed locally and pushed directly via [`clasp`](https://github.com/google/clasp).
+- **`src/`** — Core standalone Apps Script library (`Utils.js`, `CourseConfigManager.js`, `Router.js`, `*Manager.js`, `ToolsSidebar.html`, `EmailPreviewModal.html`), developed locally and pushed directly via [`clasp`](https://github.com/google/clasp).
 - **`wrapper/`** — A permanent ~15-line bound script (`Code.js`) and manifest template attached once to each course workbook. It creates the **Workbook Tools → Open Tools Panel** menu and delegates all actions through `WorkbookLib.runAction()`.
-- **`scripts/attach.mjs`** — One-command CLI to attach the wrapper to any existing spreadsheet, update an existing bound script, or generate a brand-new pre-wired template sheet.
-- **`tests/`** — Automated Node (`node:test`) unit & syntax tests verifying utilities, name parsing, email table grouping, HTML rendering, and router action bindings.
+- **`scripts/attach.mjs`** — One-command CLI to attach the wrapper to any existing spreadsheet, update an existing bound script, batch-update multiple workbooks from a local manifest, or generate a brand-new pre-wired template sheet.
+- **`tests/`** — Automated Node (`node:test`) unit & syntax tests (also run automatically via GitHub Actions CI).
 
 ---
 
 ## Adding to a Course Workbook Spreadsheet
 
 ### Option A: One-Click Template Copy (Easiest for New Semesters)
-Start a new course workbook pre-wired with **Workbook Tools** (pinned to Library v2):
+Start a new course workbook pre-wired with **Workbook Tools** (pinned to Library v3):
 
 - **Make a copy:** https://docs.google.com/spreadsheets/d/1xqCC0nzxvQ7SKAVyfAV7H_vDeJsnpzDYNPuQup0LQYA/copy
 
@@ -37,20 +39,30 @@ Start a new course workbook pre-wired with **Workbook Tools** (pinned to Library
 To generate your own pre-wired template spreadsheet from this repo:
 
 ```bash
-npm run create-sheet -- --title "Workbook Template" --version 2
+npm run create-sheet -- --title "Workbook Template" --version 3
 ```
 
-### Option B: One-Command Attach to Any Existing Spreadsheet
+### Option B: One-Command Attach (or Batch Upgrade Multiple Workbooks)
 Once local development is set up (`npm install` and `npm run login`), attach the wrapper + library to any spreadsheet in one command:
 
 ```bash
 npm run attach -- "https://docs.google.com/spreadsheets/d/<SPREADSHEET_ID>/edit"
 ```
 
+Or batch-update multiple course workbooks at once using a local gitignored manifest:
+
+```bash
+cp .workbooks.local.json.example .workbooks.local.json
+# Add your workbook script/spreadsheet IDs to .workbooks.local.json
+npm run attach:all -- --dry-run
+npm run attach:all
+```
+
 Useful options:
 - `--dev` (default): Links the library in development mode (`HEAD`) so every `npm run push` takes effect immediately in your own workbooks.
 - `--version <N>`: Pins the spreadsheet to an immutable library version (required for other users who have View-only access to the library).
 - `--update <BOUND_SCRIPT_ID>`: Upgrades an existing bound script instead of creating a new one.
+- `--all-from <MANIFEST_JSON>`: Batch-attaches or updates every entry listed in a JSON manifest.
 - `--library-id <SCRIPT_ID>`: Overrides the `scriptId` from `.clasp.json`.
 - `--title "<NAME>"`: Customizes the bound Apps Script project name (default: `Workbook Tools Wrapper`).
 - `--timezone "<IANA_TZ>"`: Sets the bound script timezone (default: local timezone).
@@ -98,9 +110,12 @@ npm run pull
 npm run push
 
 # Create a numbered library release snapshot
-npm run version -- "v2.1 - Describe release changes"
+npm run version -- "v3.1 - Describe release changes"
 ```
 
 ## Privacy & Security
-- `.clasp.json` (your personal Script ID) and `.clasprc.json` (OAuth credentials) are listed in `.gitignore` and never committed to GitHub.
-- All workbook-specific settings (template IDs, column mappings, email templates) are stored per spreadsheet in `PropertiesService.getDocumentProperties()` rather than hardcoded in `src/`.
+- `.clasp.json` (your personal Script ID), `.clasprc.json` (OAuth credentials), and `.workbooks.local.json` (your personal workbook manifest) are listed in `.gitignore` and never committed to GitHub.
+- All workbook-specific settings (Course Defaults, template IDs, column mappings, email templates) are stored per spreadsheet in `PropertiesService.getDocumentProperties()` rather than hardcoded in `src/`.
+
+## License
+MIT — see [LICENSE](LICENSE).

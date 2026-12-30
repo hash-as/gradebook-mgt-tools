@@ -368,3 +368,113 @@ test('CourseConfigManager saves/loads shared defaults and returns sheet headers'
     { colIndex: 4, colLetter: 'D', header: 'Workbook ID' },
   ]);
 });
+
+test('CollectManager supports cell mode, match_row mode, last_modified mode, and unchanged-skip', () => {
+  const wbId = '1STUDENTCOLLECTWBID123456789';
+  const roster = createMockSheet('Roster', [
+    ['Name', 'WB', 'Week 5 Reflection', 'Last Mod', 'Date Collected'],
+    ['Alice', wbId, 'Prior note', '', ''],
+  ]);
+
+  const studentReflectionSheet = createMockSheet(
+    'Self-Assessment',
+    [
+      ['Item', 'Response'],
+      ['Week 5 Reflection', 'I revised Lab 2 after office hours.'],
+      ['Summary', 'Feeling confident'],
+    ],
+    { sheetId: 777 }
+  );
+
+  let openCount = 0;
+  let lastUpdated = new Date('2026-12-30T14:00:00Z');
+
+  const ctx = loadContext(['Utils.js', 'CollectManager.js'], {
+    SpreadsheetApp: {
+      getActiveSpreadsheet: () => ({
+        getSheetByName: () => roster,
+        getActiveSheet: () => roster,
+      }),
+      openById: () => {
+        openCount += 1;
+        return { getSheets: () => [studentReflectionSheet] };
+      },
+    },
+    DriveApp: {
+      getFileById: () => ({ getLastUpdated: () => lastUpdated }),
+    },
+    Utilities: { formatDate: d => d.toISOString().slice(0, 16).replace('T', ' ') },
+    Session: { getScriptTimeZone: () => 'UTC' },
+  });
+
+  // 1. match_row mode pulls value matching destination header ("Week 5 Reflection")
+  const matchRes = plain(
+    ctx.collectFromSingleStudent({
+      studentSheetName: 'Roster',
+      studentIdCol: 'B',
+      destCol: 'C',
+      lastModifiedCol: 'D',
+      dateCol: 'E',
+      extractMode: 'match_row',
+      sourceSheetName: 'Self-Assessment',
+      sourceMatchCol: 'A',
+      sourceValueCol: 'B',
+      currentRow: 2,
+    })
+  );
+  assert.equal(matchRes.success, 1);
+  assert.equal(roster._data[1][2], 'I revised Lab 2 after office hours.');
+  assert.equal(roster._data[1][3], '2026-12-30 14:00');
+  assert.equal(openCount, 1);
+
+  // 2. cell mode pulls fixed cell B3
+  const cellRes = plain(
+    ctx.collectFromSingleStudent({
+      studentSheetName: 'Roster',
+      studentIdCol: 'B',
+      destCol: 'C',
+      extractMode: 'cell',
+      sourceGid: 777,
+      sourceCell: 'B3',
+      currentRow: 2,
+    })
+  );
+  assert.equal(cellRes.success, 1);
+  assert.equal(roster._data[1][2], 'Feeling confident');
+  assert.equal(openCount, 2);
+
+  // 3. onlyIfModified skips opening spreadsheet when lastUpdated <= Date Collected
+  roster._data[1][4] = '2026-12-30T15:00:00Z';
+  const unchangedRes = plain(
+    ctx.collectFromSingleStudent({
+      studentSheetName: 'Roster',
+      studentIdCol: 'B',
+      destCol: 'C',
+      lastModifiedCol: 'D',
+      dateCol: 'E',
+      extractMode: 'cell',
+      sourceGid: 777,
+      sourceCell: 'B2',
+      onlyIfModified: true,
+      currentRow: 2,
+    })
+  );
+  assert.equal(unchangedRes.success, 1);
+  assert.equal(unchangedRes.unchanged, 1);
+  assert.equal(openCount, 2); // Did NOT call SpreadsheetApp.openById!
+
+  // 4. last_modified mode updates timestamp without opening spreadsheet
+  lastUpdated = new Date('2026-12-30T18:30:00Z');
+  const modRes = plain(
+    ctx.collectFromSingleStudent({
+      studentSheetName: 'Roster',
+      studentIdCol: 'B',
+      lastModifiedCol: 'D',
+      extractMode: 'last_modified',
+      currentRow: 2,
+    })
+  );
+  assert.equal(modRes.success, 1);
+  assert.equal(roster._data[1][3], '2026-12-30 18:30');
+  assert.equal(openCount, 2);
+});
