@@ -6,8 +6,9 @@ Google Apps Script tools for managing course workbooks in Google Sheets (designe
 - **Workbook Generator & Sharing** — Generate individual student Google Spreadsheets from a template into a target Drive folder (scoped to your course workbook's folder by default), apply custom cell mappings (`A1` or `SheetName!A1`), log clickable workbook links back to your roster, and share workbooks as Editor, Commenter, or Viewer with live progress, Stop, and one-click **Retry Failed** controls.
 - **Push Feedback** — Push per-student feedback into each student's workbook (matching by Sheet GID or Sheet Name, configurable Match Col, orphan-row protection, or explicit cell override) with configurable header rows, skip-already-pushed safety, live progress, and Retry Failed.
 - **Copy Sheet to Student Workbooks** — Copy or cleanly overwrite an entire template tab (clearing stale rules/filters/bandings and syncing dimensions, layout, frozen panes, tab color, conditional formatting, filters, hidden rows/columns, and protections) across student workbooks row-by-row with live progress, Stop, and Retry Failed.
-- **Email Progress Summary** — Email formatted HTML progress summary tables to students via Gmail (saved in your Sent folder, or optionally saved as Gmail Drafts) with:
-  - Interactive header-row column checkboxes and separator-based multi-column grouping (e.g. `HW1 - % Complete` + `HW1 - Notes` → one row for `HW1`)
+- **Email Progress Summary** — Email formatted HTML summaries or personalized cell-based notes to students via Gmail (saved in your Sent folder, or optionally saved as Gmail Drafts) with:
+  - **Zero, one, or multiple collapsible Table Sections** (e.g., separate titled *Homework* and *Checkpoints* tables, or one combined sectioned table) with separator-based multi-column grouping (`HW1 - % Complete` + `HW1 - Notes` → one row for `HW1`)
+  - **No-table / cell-content emails** via the `+ Insert column...` picker (`{{Column Name}}` in Subject & Message), optional shaded callout boxes for standalone cell blocks, and blank-cell skip safety
   - Preferred-name extraction from `(...)` or `/` (pronoun-safe) and formatted RFC 5322 Gmail `To` display names
   - Optional status/percentage highlight badges and direct *"Open Your Course Workbook"* button inside each email
   - Interactive in-Sheets HTML Email Preview modal with **"Send Test for This Student"**, random-student test copy, Draft vs. Sent tracking, and live quota refresh
@@ -30,7 +31,7 @@ This repository uses a **Standalone Apps Script Library + Set-and-Forget Thin Wr
 ## Adding to a Course Workbook Spreadsheet
 
 ### Option A: One-Click Template Copy (Easiest for New Semesters)
-Start a new course workbook pre-wired with **Workbook Tools** (pinned to Library v3):
+Start a new course workbook pre-wired with **Workbook Tools** (pinned to Library v4):
 
 - **Make a copy:** https://docs.google.com/spreadsheets/d/1xqCC0nzxvQ7SKAVyfAV7H_vDeJsnpzDYNPuQup0LQYA/copy
 
@@ -39,7 +40,7 @@ Start a new course workbook pre-wired with **Workbook Tools** (pinned to Library
 To generate your own pre-wired template spreadsheet from this repo:
 
 ```bash
-npm run create-sheet -- --title "Workbook Template" --version 3
+npm run create-sheet -- --title "Workbook Template" --version 4
 ```
 
 ### Option B: One-Command Attach (or Batch Upgrade Multiple Workbooks)

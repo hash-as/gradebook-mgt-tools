@@ -322,6 +322,113 @@
         cursor: pointer;
       }
       .retry-btn:hover:not(:disabled) { background: #fde293; }
+      .section-header-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        margin: 14px 0 8px 0;
+        padding-bottom: 4px;
+        border-bottom: 1px solid #e0e0e0;
+      }
+      .section-header-bar h3 { margin: 0; padding: 0; border: none; }
+      .insert-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        margin-bottom: 4px;
+      }
+      .insert-bar label { margin: 0; flex-shrink: 0; }
+      .insert-bar select {
+        width: auto;
+        max-width: 175px;
+        padding: 3px 6px;
+        font-size: 11px;
+        color: #174ea6;
+        background: #eef4ff;
+        border-color: #c6dafc;
+      }
+      .table-section-card {
+        border: 1px solid #dadce0;
+        border-radius: 6px;
+        background: #ffffff;
+        margin-bottom: 8px;
+        overflow: hidden;
+      }
+      .table-section-card > summary {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        padding: 7px 8px;
+        background: #f8f9fa;
+        cursor: pointer;
+        list-style: none;
+        font-size: 11.5px;
+        font-weight: 600;
+        color: #202124;
+      }
+      .table-section-card > summary::-webkit-details-marker { display: none; }
+      .table-section-card[open] > summary {
+        border-bottom: 1px solid #e0e0e0;
+        background: #eef4ff;
+        color: #174ea6;
+      }
+      .sec-title-wrap {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        min-width: 0;
+        flex: 1;
+      }
+      .sec-title-text {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .sec-count-pill {
+        font-size: 10px;
+        font-weight: 600;
+        padding: 1px 5px;
+        border-radius: 10px;
+        background: #e8eaed;
+        color: #3c4043;
+        flex-shrink: 0;
+      }
+      .sec-actions { display: flex; gap: 3px; flex-shrink: 0; }
+      .sec-icon-btn {
+        border: 1px solid #dadce0;
+        background: #fff;
+        color: #3c4043;
+        border-radius: 3px;
+        padding: 1px 5px;
+        font-size: 10px;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      .sec-icon-btn:hover:not(:disabled) { background: #e8eaed; }
+      .sec-icon-btn.danger:hover:not(:disabled) { background: #fce8e6; color: #c5221f; border-color: #fad2cf; }
+      .table-section-body { padding: 8px; }
+      .empty-tables-hint {
+        border: 1px dashed #dadce0;
+        border-radius: 5px;
+        padding: 8px 10px;
+        font-size: 11px;
+        color: #5f6368;
+        background: #fafafa;
+        margin-bottom: 8px;
+        line-height: 1.4;
+      }
+      .col-used-tag {
+        font-size: 9.5px;
+        color: #5f6368;
+        background: #f1f3f4;
+        border-radius: 3px;
+        padding: 1px 4px;
+        margin-left: auto;
+        white-space: nowrap;
+      }
       hr { border: 0; border-top: 1px solid #e0e0e0; margin: 12px 0; }
     </style>
   </head>
@@ -683,52 +790,27 @@
         </label>
       </div>
 
-      <h3>Table Columns &amp; Grouping</h3>
-      <div class="form-group">
-        <div class="mini-actions">
-          <button type="button" class="mini-btn" onclick="emSelectDataCols()">Select Data Cols</button>
-          <button type="button" class="mini-btn" onclick="emClearCols()">Clear</button>
-          <button type="button" class="mini-btn" onclick="emLoadColumns()">Reload Headers</button>
-        </div>
-        <div id="em-colChecklist" class="col-checklist">
-          <span class="sub-label">Loading columns...</span>
-        </div>
-      </div>
-
-      <div class="row-flex form-group">
-        <div>
-          <label for="em-itemHeaderLabel">Item Header:</label>
-          <input type="text" id="em-itemHeaderLabel" value="HW" placeholder="e.g. HW">
-        </div>
-        <div>
-          <label for="em-separator">Separator:</label>
-          <input type="text" id="em-separator" value=" - " placeholder="e.g.  - ">
-        </div>
-      </div>
-      <div class="form-group">
-        <label for="em-defaultValueHeader">Default Value Column (when no separator):</label>
-        <input type="text" id="em-defaultValueHeader" value="% Complete" placeholder="e.g. % Complete">
-        <span class="sub-label">Example: <code>HW1 - % Complete</code> &amp; <code>HW1 - Notes</code> group into one row for <strong>HW1</strong>.</span>
-        <label class="checkbox-label">
-          <input type="checkbox" id="em-skipBlankItems"> Skip items where all columns are blank
-        </label>
-        <label class="checkbox-label">
-          <input type="checkbox" id="em-enableStatusBadges" checked> Highlight status/percentage badges in table
-        </label>
-        <div id="em-tablePreview" class="table-preview-box">Select columns above to preview table layout.</div>
-      </div>
-
       <h3>Email Message</h3>
       <div class="form-group">
         <label for="em-subject">Subject:</label>
-        <input type="text" id="em-subject" value="Course Progress Summary" placeholder="Subject (supports <Name>, <FirstName>)">
+        <input type="text" id="em-subject" value="Course Progress Summary" placeholder="Subject (supports <FirstName>, {{Column}})">
       </div>
       <div class="form-group">
-        <label for="em-introText">Intro Message:</label>
-        <span class="sub-label">Placeholders: <code>&lt;Name&gt;</code>, <code>&lt;FirstName&gt;</code></span>
+        <div class="insert-bar">
+          <label for="em-introText">Message:</label>
+          <select id="em-insertColSelect" title="Insert a sheet column or placeholder at cursor">
+            <option value="">+ Insert column...</option>
+          </select>
+        </div>
         <textarea id="em-introText" rows="4">Hi &lt;FirstName&gt;,
 
 Here is a summary of what I currently have recorded for your work in the course. Please review the table below and let me know if you have any questions.</textarea>
+        <label class="checkbox-label">
+          <input type="checkbox" id="em-calloutStyle" checked> Style standalone <code>{{Column}}</code> lines as shaded callout box
+        </label>
+        <label class="checkbox-label">
+          <input type="checkbox" id="em-skipIfPlaceholdersBlank" checked> Skip student if all inserted <code>{{Column}}</code> cells are blank
+        </label>
       </div>
       <div class="form-group">
         <label for="em-closingText">Closing / Signature:</label>
@@ -749,6 +831,40 @@ Here is a summary of what I currently have recorded for your work in the course.
           <label for="em-cc">CC (for real sends/drafts):</label>
           <input type="text" id="em-cc" placeholder="Optional comma-separated emails">
         </div>
+      </details>
+
+      <div class="section-header-bar">
+        <h3>Tables (Optional)</h3>
+        <button type="button" class="mini-btn" onclick="emAddTableSection()">+ Add Table</button>
+      </div>
+      <div id="em-sectionsContainer"></div>
+
+      <details class="optional-box">
+        <summary>Table Formatting &amp; Grouping</summary>
+        <div class="form-group">
+          <label for="em-tableLayout">Multi-Table Layout:</label>
+          <select id="em-tableLayout">
+            <option value="separate">Separate titled tables</option>
+            <option value="sectioned">One combined table with section dividers</option>
+          </select>
+        </div>
+        <div class="row-flex form-group">
+          <div>
+            <label for="em-separator">Separator:</label>
+            <input type="text" id="em-separator" value=" - " placeholder="e.g.  - ">
+          </div>
+          <div>
+            <label for="em-defaultValueHeader">Default Value Col:</label>
+            <input type="text" id="em-defaultValueHeader" value="% Complete" placeholder="e.g. % Complete">
+          </div>
+        </div>
+        <span class="sub-label">Example: <code>HW1 - % Complete</code> &amp; <code>HW1 - Notes</code> group into one row for <strong>HW1</strong>.</span>
+        <label class="checkbox-label">
+          <input type="checkbox" id="em-skipBlankItems"> Skip items where all columns are blank
+        </label>
+        <label class="checkbox-label">
+          <input type="checkbox" id="em-enableStatusBadges" checked> Highlight status/percentage badges in table
+        </label>
       </details>
 
       <h3>Preview &amp; Delivery (Gmail)</h3>
@@ -1937,14 +2053,15 @@ Here is a summary of what I currently have recorded for your work in the course.
 
       // ==================== TAB 4: EMAIL PROGRESS SUMMARY ====================
       let emLoadedColumns = [];
-
-      function emGetSelectedCols() {
-        return Array.from(document.querySelectorAll('#em-colChecklist input[type="checkbox"]:checked')).map(
-          cb => cb.value
-        );
-      }
+      let emTableSections = []; // [{ title, itemHeaderLabel, selectedCols, open }]
 
       function emCollectOptions() {
+        const cleanSections = emTableSections.map(s => ({
+          title: String(s.title || '').trim(),
+          itemHeaderLabel: String(s.itemHeaderLabel || 'Item').trim() || 'Item',
+          selectedCols: Array.isArray(s.selectedCols) ? s.selectedCols.slice() : []
+        }));
+
         return {
           sheetName: document.getElementById('em-sheetName').value,
           headerRow: document.getElementById('em-headerRow').value,
@@ -1956,14 +2073,16 @@ Here is a summary of what I currently have recorded for your work in the course.
           endRow: document.getElementById('em-endRow').value,
           skipAlreadySent: document.getElementById('em-skipAlreadySent').checked,
           usePreferredName: document.getElementById('em-usePreferredName').checked,
-          selectedCols: emGetSelectedCols(),
-          itemHeaderLabel: document.getElementById('em-itemHeaderLabel').value.trim(),
+          tableSections: cleanSections,
+          tableLayout: document.getElementById('em-tableLayout').value,
           separator: document.getElementById('em-separator').value,
           defaultValueHeader: document.getElementById('em-defaultValueHeader').value.trim(),
           skipBlankItems: document.getElementById('em-skipBlankItems').checked,
           enableStatusBadges: document.getElementById('em-enableStatusBadges').checked,
           subject: document.getElementById('em-subject').value.trim(),
           introText: document.getElementById('em-introText').value,
+          calloutStyle: document.getElementById('em-calloutStyle').checked,
+          skipIfPlaceholdersBlank: document.getElementById('em-skipIfPlaceholdersBlank').checked,
           closingText: document.getElementById('em-closingText').value,
           senderName: document.getElementById('em-senderName').value.trim(),
           replyTo: document.getElementById('em-replyTo').value.trim(),
@@ -1991,77 +2110,55 @@ Here is a summary of what I currently have recorded for your work in the course.
         }
       }
 
-      function emRenderChecklist(columns, selectedSet) {
-        const container = document.getElementById('em-colChecklist');
-        container.innerHTML = '';
+      function emPopulateInsertPicker(columns) {
+        const select = document.getElementById('em-insertColSelect');
+        select.innerHTML = '<option value="">+ Insert column...</option>';
 
-        if (!columns || columns.length === 0) {
-          container.innerHTML = '<span class="sub-label">No headers found in the selected header row.</span>';
-          emUpdateTablePreview();
-          return;
-        }
-
-        columns.forEach(c => {
-          const label = document.createElement('label');
-          label.className = 'col-item';
-
-          const cb = document.createElement('input');
-          cb.type = 'checkbox';
-          cb.value = c.colLetter;
-          cb.checked = selectedSet.has(c.colLetter);
-          cb.addEventListener('change', () => {
-            emUpdateTablePreview();
-            emSaveSettings();
-          });
-
-          const badge = document.createElement('span');
-          badge.className = 'col-badge';
-          badge.textContent = c.colLetter;
-
-          const text = document.createElement('span');
-          text.textContent = c.header;
-
-          label.appendChild(cb);
-          label.appendChild(badge);
-          label.appendChild(text);
-          container.appendChild(label);
+        const colGroup = document.createElement('optgroup');
+        colGroup.label = 'Sheet Columns';
+        (columns || []).forEach(c => {
+          const opt = document.createElement('option');
+          opt.value = `{{${c.header}}}`;
+          opt.text = `${c.colLetter}: ${c.header}`;
+          colGroup.appendChild(opt);
         });
+        select.appendChild(colGroup);
 
-        emUpdateTablePreview();
+        const builtIn = document.createElement('optgroup');
+        builtIn.label = 'Built-in';
+        [
+          ['<FirstName>', 'First Name (<FirstName>)'],
+          ['<Name>', 'Full Name (<Name>)'],
+          ['<WorkbookUrl>', 'Workbook Link (<WorkbookUrl>)']
+        ].forEach(([val, text]) => {
+          const opt = document.createElement('option');
+          opt.value = val;
+          opt.text = text;
+          builtIn.appendChild(opt);
+        });
+        select.appendChild(builtIn);
       }
 
-      function emSelectDataCols() {
-        const excluded = new Set([
-          document.getElementById('em-nameCol').value,
-          document.getElementById('em-emailCol').value,
-          document.getElementById('em-workbookCol').value,
-          document.getElementById('em-dateCol').value
-        ]);
-        document.querySelectorAll('#em-colChecklist input[type="checkbox"]').forEach(cb => {
-          cb.checked = !excluded.has(cb.value);
-        });
-        emUpdateTablePreview();
+      function emInsertTokenIntoMessage(token) {
+        if (!token) return;
+        const ta = document.getElementById('em-introText');
+        const start = ta.selectionStart !== undefined ? ta.selectionStart : ta.value.length;
+        const end = ta.selectionEnd !== undefined ? ta.selectionEnd : ta.value.length;
+        ta.value = ta.value.slice(0, start) + token + ta.value.slice(end);
+        ta.focus();
+        const cursor = start + token.length;
+        ta.setSelectionRange(cursor, cursor);
         emSaveSettings();
       }
 
-      function emClearCols() {
-        document.querySelectorAll('#em-colChecklist input[type="checkbox"]').forEach(cb => {
-          cb.checked = false;
-        });
-        emUpdateTablePreview();
-        emSaveSettings();
-      }
-
-      function emUpdateTablePreview() {
-        const previewEl = document.getElementById('em-tablePreview');
-        const selectedLetters = emGetSelectedCols();
+      function emBuildSectionPreviewHtml(section) {
+        const selectedLetters = section.selectedCols || [];
         if (selectedLetters.length === 0) {
-          previewEl.textContent = 'Select columns above to preview table layout.';
-          return;
+          return 'Check columns above to include in this table.';
         }
 
         const sep = document.getElementById('em-separator').value;
-        const itemLabel = document.getElementById('em-itemHeaderLabel').value.trim() || 'Item';
+        const itemLabel = String(section.itemHeaderLabel || 'Item').trim() || 'Item';
         const fallbackVal = document.getElementById('em-defaultValueHeader').value.trim() || '% Complete';
 
         const colByLetter = {};
@@ -2097,11 +2194,261 @@ Here is a summary of what I currently have recorded for your work in the course.
         });
 
         const headerPreview = [itemLabel, ...valueCols].map(escapeHtml).join(' | ');
-        const shownItems = items.slice(0, 6).map(escapeHtml).join(', ');
-        const extra = items.length > 6 ? `, +${items.length - 6} more` : '';
-        previewEl.innerHTML =
-          `<strong>Table Columns:</strong> ${headerPreview}<br>` +
-          `<strong>Rows (${items.length}):</strong> ${shownItems}${extra}`;
+        const shownItems = items.slice(0, 5).map(escapeHtml).join(', ');
+        const extra = items.length > 5 ? `, +${items.length - 5} more` : '';
+        return `<strong>${headerPreview}</strong><br>${items.length} row(s): ${shownItems}${extra}`;
+      }
+
+      function emAddTableSection() {
+        // Collapse other cards so only the newly added section is expanded
+        emTableSections.forEach(s => (s.open = false));
+        const nextNum = emTableSections.length + 1;
+        emTableSections.push({
+          title: nextNum === 1 ? 'Homework' : `Section ${nextNum}`,
+          itemHeaderLabel: nextNum === 1 ? 'HW' : 'Item',
+          selectedCols: [],
+          open: true
+        });
+        emRenderSections();
+        emSaveSettings();
+      }
+
+      function emMoveSection(idx, delta) {
+        const target = idx + delta;
+        if (target < 0 || target >= emTableSections.length) return;
+        const item = emTableSections.splice(idx, 1)[0];
+        emTableSections.splice(target, 0, item);
+        emRenderSections();
+        emSaveSettings();
+      }
+
+      function emRemoveSection(idx) {
+        emTableSections.splice(idx, 1);
+        emRenderSections();
+        emSaveSettings();
+      }
+
+      function emSelectUnassignedCols(sectionIdx) {
+        const excluded = new Set([
+          document.getElementById('em-nameCol').value,
+          document.getElementById('em-emailCol').value,
+          document.getElementById('em-workbookCol').value,
+          document.getElementById('em-dateCol').value
+        ]);
+        emTableSections.forEach((sec, idx) => {
+          if (idx !== sectionIdx) {
+            (sec.selectedCols || []).forEach(c => excluded.add(c));
+          }
+        });
+        emTableSections[sectionIdx].selectedCols = emLoadedColumns
+          .map(c => c.colLetter)
+          .filter(letter => !excluded.has(letter));
+        emRenderSections();
+        emSaveSettings();
+      }
+
+      function emClearSectionCols(sectionIdx) {
+        emTableSections[sectionIdx].selectedCols = [];
+        emRenderSections();
+        emSaveSettings();
+      }
+
+      function emUpdateAllSectionPreviews() {
+        document.querySelectorAll('#em-sectionsContainer .js-sec-preview').forEach(el => {
+          const idx = Number(el.dataset.idx);
+          if (emTableSections[idx]) {
+            el.innerHTML = emBuildSectionPreviewHtml(emTableSections[idx]);
+          }
+        });
+      }
+
+      function emRenderSections() {
+        const container = document.getElementById('em-sectionsContainer');
+        container.innerHTML = '';
+
+        if (emTableSections.length === 0) {
+          container.innerHTML =
+            '<div class="empty-tables-hint">No tables attached &mdash; email will send your message and any inserted <code>{{Column}}</code> values only. Click <strong>+ Add Table</strong> to include one or more tables.</div>';
+          return;
+        }
+
+        // Map columns used in other sections so we can show subtle hints
+        const colOwnerMap = {};
+        emTableSections.forEach((sec, idx) => {
+          const name = sec.title || `Table ${idx + 1}`;
+          (sec.selectedCols || []).forEach(letter => {
+            if (!colOwnerMap[letter]) colOwnerMap[letter] = [];
+            colOwnerMap[letter].push({ idx, name });
+          });
+        });
+
+        emTableSections.forEach((sec, idx) => {
+          const details = document.createElement('details');
+          details.className = 'table-section-card';
+          if (sec.open) details.open = true;
+          details.addEventListener('toggle', () => {
+            sec.open = details.open;
+          });
+
+          // Summary header bar
+          const summary = document.createElement('summary');
+          const titleWrap = document.createElement('span');
+          titleWrap.className = 'sec-title-wrap';
+
+          const titleSpan = document.createElement('span');
+          titleSpan.className = 'sec-title-text';
+          titleSpan.textContent = sec.title || `Table ${idx + 1}`;
+
+          const countPill = document.createElement('span');
+          countPill.className = 'sec-count-pill';
+          countPill.textContent = `${(sec.selectedCols || []).length} cols`;
+
+          titleWrap.appendChild(titleSpan);
+          titleWrap.appendChild(countPill);
+
+          const actions = document.createElement('span');
+          actions.className = 'sec-actions';
+
+          const mkIconBtn = (label, title, disabled, cls, handler) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = `sec-icon-btn ${cls || ''}`.trim();
+            btn.textContent = label;
+            btn.title = title;
+            btn.disabled = disabled;
+            btn.addEventListener('click', e => {
+              e.preventDefault();
+              e.stopPropagation();
+              handler();
+            });
+            return btn;
+          };
+
+          actions.appendChild(mkIconBtn('↑', 'Move section up', idx === 0, '', () => emMoveSection(idx, -1)));
+          actions.appendChild(
+            mkIconBtn('↓', 'Move section down', idx === emTableSections.length - 1, '', () => emMoveSection(idx, 1))
+          );
+          actions.appendChild(mkIconBtn('✕', 'Remove table section', false, 'danger', () => emRemoveSection(idx)));
+
+          summary.appendChild(titleWrap);
+          summary.appendChild(actions);
+          details.appendChild(summary);
+
+          // Body
+          const body = document.createElement('div');
+          body.className = 'table-section-body';
+
+          // Title + Item Header inputs
+          const rowFields = document.createElement('div');
+          rowFields.className = 'row-flex form-group';
+
+          const titleCol = document.createElement('div');
+          titleCol.innerHTML = '<label>Section Title:</label>';
+          const titleInput = document.createElement('input');
+          titleInput.type = 'text';
+          titleInput.placeholder = 'e.g. Homework';
+          titleInput.value = sec.title || '';
+          titleInput.addEventListener('input', () => {
+            sec.title = titleInput.value;
+            titleSpan.textContent = sec.title.trim() || `Table ${idx + 1}`;
+          });
+          titleInput.addEventListener('change', emSaveSettings);
+          titleCol.appendChild(titleInput);
+
+          const itemCol = document.createElement('div');
+          itemCol.innerHTML = '<label>Item Header:</label>';
+          const itemInput = document.createElement('input');
+          itemInput.type = 'text';
+          itemInput.placeholder = 'e.g. HW';
+          itemInput.value = sec.itemHeaderLabel || '';
+          itemInput.addEventListener('input', () => {
+            sec.itemHeaderLabel = itemInput.value;
+            previewDiv.innerHTML = emBuildSectionPreviewHtml(sec);
+          });
+          itemInput.addEventListener('change', emSaveSettings);
+          itemCol.appendChild(itemInput);
+
+          rowFields.appendChild(titleCol);
+          rowFields.appendChild(itemCol);
+          body.appendChild(rowFields);
+
+          // Mini actions
+          const mini = document.createElement('div');
+          mini.className = 'mini-actions';
+          const selBtn = document.createElement('button');
+          selBtn.type = 'button';
+          selBtn.className = 'mini-btn';
+          selBtn.textContent = 'Select Unassigned';
+          selBtn.onclick = () => emSelectUnassignedCols(idx);
+          const clrBtn = document.createElement('button');
+          clrBtn.type = 'button';
+          clrBtn.className = 'mini-btn';
+          clrBtn.textContent = 'Clear';
+          clrBtn.onclick = () => emClearSectionCols(idx);
+          mini.appendChild(selBtn);
+          mini.appendChild(clrBtn);
+          body.appendChild(mini);
+
+          // Column checklist
+          const checklist = document.createElement('div');
+          checklist.className = 'col-checklist';
+          const selectedSet = new Set(sec.selectedCols || []);
+
+          if (!emLoadedColumns.length) {
+            checklist.innerHTML = '<span class="sub-label">No headers found in header row.</span>';
+          } else {
+            emLoadedColumns.forEach(c => {
+              const label = document.createElement('label');
+              label.className = 'col-item';
+
+              const cb = document.createElement('input');
+              cb.type = 'checkbox';
+              cb.value = c.colLetter;
+              cb.checked = selectedSet.has(c.colLetter);
+              cb.addEventListener('change', () => {
+                if (cb.checked) selectedSet.add(c.colLetter);
+                else selectedSet.delete(c.colLetter);
+                sec.selectedCols = emLoadedColumns
+                  .map(col => col.colLetter)
+                  .filter(l => selectedSet.has(l));
+                countPill.textContent = `${sec.selectedCols.length} cols`;
+                previewDiv.innerHTML = emBuildSectionPreviewHtml(sec);
+                emSaveSettings();
+              });
+
+              const badge = document.createElement('span');
+              badge.className = 'col-badge';
+              badge.textContent = c.colLetter;
+
+              const text = document.createElement('span');
+              text.textContent = c.header;
+
+              label.appendChild(cb);
+              label.appendChild(badge);
+              label.appendChild(text);
+
+              const otherOwners = (colOwnerMap[c.colLetter] || []).filter(o => o.idx !== idx);
+              if (otherOwners.length > 0 && !cb.checked) {
+                const tag = document.createElement('span');
+                tag.className = 'col-used-tag';
+                tag.textContent = `in ${otherOwners[0].name}`;
+                label.appendChild(tag);
+              }
+
+              checklist.appendChild(label);
+            });
+          }
+          body.appendChild(checklist);
+
+          const previewDiv = document.createElement('div');
+          previewDiv.className = 'table-preview-box js-sec-preview';
+          previewDiv.dataset.idx = String(idx);
+          previewDiv.innerHTML = emBuildSectionPreviewHtml(sec);
+          body.appendChild(previewDiv);
+
+          details.appendChild(body);
+          container.appendChild(details);
+        });
       }
 
       async function emLoadColumns(savedOverride, { resetForNewSheet = false } = {}) {
@@ -2109,11 +2456,9 @@ Here is a summary of what I currently have recorded for your work in the course.
         const headerRow = document.getElementById('em-headerRow').value || 1;
         if (!sheetName) return;
 
-        const checklist = document.getElementById('em-colChecklist');
-        checklist.innerHTML = '<span class="sub-label">Loading columns...</span>';
-
         try {
           emLoadedColumns = await fetchSheetColumnsCached(sheetName, headerRow, { forceRefresh: resetForNewSheet });
+          emPopulateInsertPicker(emLoadedColumns);
 
           const saved = savedOverride || {};
           const currentName = resetForNewSheet ? '' : (saved.nameCol || document.getElementById('em-nameCol').value);
@@ -2146,14 +2491,36 @@ Here is a summary of what I currently have recorded for your work in the course.
               : (currentDate || guessColumnLetter(emLoadedColumns, /date.*sent|emailed|email.*date/i))
           });
 
-          const savedCols = resetForNewSheet
-            ? []
-            : (Array.isArray(saved.selectedCols) ? saved.selectedCols : emGetSelectedCols());
           const validLetters = new Set(emLoadedColumns.map(c => c.colLetter));
-          const selectedSet = new Set(savedCols.filter(l => validLetters.has(l)));
-          emRenderChecklist(emLoadedColumns, selectedSet);
+          if (resetForNewSheet) {
+            emTableSections.forEach(s => (s.selectedCols = []));
+          } else if (Array.isArray(saved.tableSections)) {
+            emTableSections = saved.tableSections.map((s, idx) => ({
+              title: s.title || '',
+              itemHeaderLabel: s.itemHeaderLabel || 'Item',
+              selectedCols: (s.selectedCols || []).filter(l => validLetters.has(l)),
+              open: saved.tableSections.length === 1 && idx === 0
+            }));
+          } else if (Array.isArray(saved.selectedCols) && saved.selectedCols.length > 0) {
+            // Seamless migration from legacy single-table settings
+            emTableSections = [
+              {
+                title: '',
+                itemHeaderLabel: saved.itemHeaderLabel || 'HW',
+                selectedCols: saved.selectedCols.filter(l => validLetters.has(l)),
+                open: true
+              }
+            ];
+          } else {
+            emTableSections.forEach(s => {
+              s.selectedCols = (s.selectedCols || []).filter(l => validLetters.has(l));
+            });
+          }
+
+          emRenderSections();
         } catch (err) {
-          checklist.innerHTML = '<span style="color:#d93025;">Error loading columns: ' + escapeHtml(err.message) + '</span>';
+          document.getElementById('em-sectionsContainer').innerHTML =
+            '<span style="color:#d93025;">Error loading columns: ' + escapeHtml(err.message) + '</span>';
         }
       }
 
@@ -2174,14 +2541,18 @@ Here is a summary of what I currently have recorded for your work in the course.
 
           if (saved.skipAlreadySent !== undefined) document.getElementById('em-skipAlreadySent').checked = saved.skipAlreadySent;
           if (saved.usePreferredName !== undefined) document.getElementById('em-usePreferredName').checked = saved.usePreferredName;
-          if (saved.itemHeaderLabel) document.getElementById('em-itemHeaderLabel').value = saved.itemHeaderLabel;
+          if (saved.tableLayout) document.getElementById('em-tableLayout').value = saved.tableLayout;
           if (saved.separator !== undefined) document.getElementById('em-separator').value = saved.separator;
           if (saved.defaultValueHeader) document.getElementById('em-defaultValueHeader').value = saved.defaultValueHeader;
           if (saved.skipBlankItems !== undefined) document.getElementById('em-skipBlankItems').checked = saved.skipBlankItems;
           if (saved.enableStatusBadges !== undefined) document.getElementById('em-enableStatusBadges').checked = saved.enableStatusBadges;
           if (saved.subject) document.getElementById('em-subject').value = saved.subject;
-          if (saved.introText) document.getElementById('em-introText').value = saved.introText;
-          if (saved.closingText) document.getElementById('em-closingText').value = saved.closingText;
+          if (saved.introText !== undefined) document.getElementById('em-introText').value = saved.introText;
+          if (saved.calloutStyle !== undefined) document.getElementById('em-calloutStyle').checked = saved.calloutStyle;
+          if (saved.skipIfPlaceholdersBlank !== undefined) {
+            document.getElementById('em-skipIfPlaceholdersBlank').checked = saved.skipIfPlaceholdersBlank;
+          }
+          if (saved.closingText !== undefined) document.getElementById('em-closingText').value = saved.closingText;
           if (saved.senderName) document.getElementById('em-senderName').value = saved.senderName;
           if (saved.replyTo) document.getElementById('em-replyTo').value = saved.replyTo;
           if (saved.cc) document.getElementById('em-cc').value = saved.cc;
@@ -2198,10 +2569,22 @@ Here is a summary of what I currently have recorded for your work in the course.
         }
       }
 
+      function emValidateBeforeAction(options) {
+        if (!options.emailCol) {
+          alert('Please select an Email column.');
+          return false;
+        }
+        const hasTableCols = (options.tableSections || []).some(s => s.selectedCols && s.selectedCols.length > 0);
+        if (!hasTableCols && !String(options.introText || '').trim()) {
+          alert('Please write a message or add a table section with selected columns.');
+          return false;
+        }
+        return true;
+      }
+
       async function emPreviewRecipients() {
         const options = emCollectOptions();
-        if (!options.emailCol) return alert('Please select an Email column.');
-        if (!options.selectedCols.length) return alert('Please select at least one column for the summary table.');
+        if (!emValidateBeforeAction(options)) return;
 
         emSaveSettings();
         const pDiv = document.getElementById('em-previewArea');
@@ -2215,6 +2598,7 @@ Here is a summary of what I currently have recorded for your work in the course.
           const skippedParts = [];
           if (res.skippedSent > 0) skippedParts.push(`${res.skippedSent} already sent`);
           if (res.skippedDrafts > 0) skippedParts.push(`${res.skippedDrafts} drafted`);
+          if (res.skippedBlankContent > 0) skippedParts.push(`${res.skippedBlankContent} blank cell content`);
           if (res.skippedInvalid > 0) skippedParts.push(`${res.skippedInvalid} missing/invalid email`);
           const skippedNote = skippedParts.length ? ` (Skipped: ${skippedParts.join(', ')})` : '';
 
@@ -2239,8 +2623,7 @@ Here is a summary of what I currently have recorded for your work in the course.
 
       async function emOpenPreviewModal() {
         const options = emCollectOptions();
-        if (!options.emailCol) return alert('Please select an Email column.');
-        if (!options.selectedCols.length) return alert('Please select at least one column for the summary table.');
+        if (!emValidateBeforeAction(options)) return;
 
         emSaveSettings();
         const statusDiv = document.getElementById('em-status');
@@ -2260,8 +2643,7 @@ Here is a summary of what I currently have recorded for your work in the course.
 
       async function emSendTestEmail() {
         const options = emCollectOptions();
-        if (!options.emailCol) return alert('Please select an Email column.');
-        if (!options.selectedCols.length) return alert('Please select at least one column for the summary table.');
+        if (!emValidateBeforeAction(options)) return;
         if (!options.testEmail) return alert('Please enter a Test Preview Recipient email address.');
 
         emSaveSettings();
@@ -2273,10 +2655,14 @@ Here is a summary of what I currently have recorded for your work in the course.
         try {
           const res = await callBackend('sendTestProgressEmail', options);
           emUpdateQuotaDisplay(res.remainingQuota);
+          const detail =
+            res.sectionCount > 0
+              ? `${res.sectionCount} table(s), ${res.itemCount} row(s)`
+              : 'message-only (no table)';
           statusDiv.innerHTML =
             `<span style="color:#137333;"><strong>Test email sent!</strong></span><br>` +
             `Sent to: <strong>${escapeHtml(res.testEmail)}</strong><br>` +
-            `Random sample (Row ${res.studentRow}): <strong>${escapeHtml(res.studentToHeader || res.studentName)}</strong> (${res.itemCount} table row(s))`;
+            `Random sample (Row ${res.studentRow}): <strong>${escapeHtml(res.studentToHeader || res.studentName)}</strong> (${detail})`;
         } catch (err) {
           statusDiv.innerHTML = '<span style="color:#d93025;">Error: ' + escapeHtml(err.message) + '</span>';
         } finally {
@@ -2286,8 +2672,7 @@ Here is a summary of what I currently have recorded for your work in the course.
 
       async function emSendAllEmails() {
         const options = emCollectOptions();
-        if (!options.emailCol) return alert('Please select an Email column.');
-        if (!options.selectedCols.length) return alert('Please select at least one column for the summary table.');
+        if (!emValidateBeforeAction(options)) return;
         if (!options.subject) return alert('Please enter an email Subject.');
 
         await withPanelLock('#tab-email', async () => {
@@ -2312,7 +2697,7 @@ Here is a summary of what I currently have recorded for your work in the course.
 
             const promptMsg = options.saveAsDraft
               ? `Create ${scan.total} Gmail Draft(s) for students?\n\nSubject: ${options.subject}\n\nNo emails will be sent until you review and send them from Gmail Drafts.`
-              : `Send progress summary emails to ${scan.total} student(s) via Gmail?\n\nSubject: ${options.subject}\n\nEach email will appear in your Gmail Sent folder.`;
+              : `Send emails to ${scan.total} student(s) via Gmail?\n\nSubject: ${options.subject}\n\nEach email will appear in your Gmail Sent folder.`;
 
             if (!confirm(promptMsg)) {
               statusDiv.textContent = options.saveAsDraft ? 'Draft creation cancelled.' : 'Sending cancelled.';
@@ -2649,7 +3034,7 @@ Here is a summary of what I currently have recorded for your work in the course.
         });
         document.getElementById('cs-templateSheetSelect').addEventListener('change', csUpdateProtectionSummary);
 
-        // Email tab: reload columns on sheet/header change + live preview + auto-save
+        // Email tab: reload columns on sheet/header change + insert picker + live previews + auto-save
         document.getElementById('em-sheetName').addEventListener('change', async () => {
           await emLoadColumns(null, { resetForNewSheet: true });
           emSaveSettings();
@@ -2658,15 +3043,26 @@ Here is a summary of what I currently have recorded for your work in the course.
           await emLoadColumns(null, { resetForNewSheet: true });
           emSaveSettings();
         });
+        document.getElementById('em-insertColSelect').addEventListener('change', e => {
+          if (e.target.value) {
+            emInsertTokenIntoMessage(e.target.value);
+            e.target.value = '';
+          }
+        });
         document.getElementById('em-saveAsDraft').addEventListener('change', () => {
           emSyncDraftButtonLabel();
           emSaveSettings();
         });
-        ['em-itemHeaderLabel', 'em-separator', 'em-defaultValueHeader'].forEach(id => {
-          document.getElementById(id).addEventListener('input', emUpdateTablePreview);
+        ['em-separator', 'em-defaultValueHeader'].forEach(id => {
+          document.getElementById(id).addEventListener('input', emUpdateAllSectionPreviews);
         });
         document.querySelectorAll('#tab-email input, #tab-email select, #tab-email textarea').forEach(el => {
-          if (el.id !== 'em-sheetName' && el.id !== 'em-headerRow' && el.id !== 'em-saveAsDraft') {
+          if (
+            el.id !== 'em-sheetName' &&
+            el.id !== 'em-headerRow' &&
+            el.id !== 'em-saveAsDraft' &&
+            el.id !== 'em-insertColSelect'
+          ) {
             el.addEventListener('change', emSaveSettings);
           }
         });

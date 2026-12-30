@@ -2,11 +2,13 @@
  * Email Progress Summary Manager
  *
  * Features:
- * - Multi-column (or 2-column) summary table grouped by configurable header separator
+ * - Zero, one, or multiple named table sections (separate titled tables or unified sectioned table)
+ * - No-table / cell-content emails via `{{Column Name}}` placeholders in Subject & Message
+ * - Optional shaded callout boxes for standalone `{{Column}}` blocks + blank-placeholder skip safety
+ * - Multi-column header grouping via configurable separator (e.g. "HW1 - % Complete", "HW1 - Notes")
  * - Preferred name extraction from `(...)` or `/` (pronoun-safe) + RFC 5322 To display name
- * - Optional direct "Open Your Course Workbook" button from each student's Workbook ID column
- * - Interactive in-Sheets HTML Email Preview modal (browse students before sending)
- * - Random-student Test Preview email
+ * - Optional direct "Open Your Course Workbook" button & status/percentage highlight badges
+ * - Interactive in-Sheets HTML Email Preview modal with targeted "Send Test for This Student"
  * - Send via Gmail (keeps Sent copy) OR Save as Gmail Drafts, with live progress & Date Sent log
  */
 
@@ -30,8 +32,7 @@ function saveEmailSettings(settings) {
 }
 
 /**
- * Reads the configured header row from the selected sheet and returns all non-empty
- * columns so the sidebar can render interactive checkboxes and column dropdowns.
+ * Reads the configured header row from the selected sheet and returns all non-empty columns.
  */
 function getEmailSheetColumns(options) {
   return getSheetHeaders(options);
@@ -46,13 +47,15 @@ function previewProgressEmails(options) {
     total: scan.recipients.length,
     skippedSent: scan.skippedSent,
     skippedDrafts: scan.skippedDrafts,
+    skippedBlankContent: scan.skippedBlankContent,
     skippedInvalid: scan.skippedInvalid,
     remainingQuota: getRemainingEmailQuota_(),
-    tableSummary: {
-      columns: [scan.structure.itemHeaderLabel, ...scan.structure.valueColumns],
-      itemCount: scan.structure.items.length,
-      items: scan.structure.items.map(it => it.name),
-    },
+    sectionSummaries: scan.sections.map(sec => ({
+      title: sec.title,
+      columns: [sec.itemHeaderLabel, ...sec.valueColumns],
+      itemCount: sec.items.length,
+      items: sec.items.map(it => it.name),
+    })),
     recipients: scan.recipients.map(r => ({
       row: r.row,
       rawName: r.rawName,
@@ -71,17 +74,16 @@ function previewProgressEmails(options) {
  * instructor can flip through rendered student emails before sending or drafting.
  */
 function showEmailPreviewModal(options) {
-  // Include all valid students in range so preview works even if Date Sent is populated
   const scan = scanEmailRecipients_(Object.assign({}, options, { skipAlreadySent: false }));
   if (scan.recipients.length === 0) {
-    throw new Error('No students with valid email addresses found in the selected row range.');
+    throw new Error('No eligible students found in the selected row range.');
   }
 
   const maxPreview = 40;
   const previews = scan.recipients.slice(0, maxPreview).map(student => {
-    const rows = buildStudentTableRows_(student.rowValues, scan.structure, Boolean(options.skipBlankItems));
+    const builtSections = buildStudentSections_(student.rowValues, scan.sections, Boolean(options.skipBlankItems));
     const toHeader = formatRecipientAddress_(student.name, student.email);
-    const rendered = buildEmailPayloads_(student, rows, scan.structure, options, {
+    const rendered = buildEmailPayloads_(student, builtSections, scan.headers, options, {
       isTest: false,
       toHeader: toHeader,
     });
@@ -94,7 +96,6 @@ function showEmailPreviewModal(options) {
   });
 
   const template = HtmlService.createTemplateFromFile('EmailPreviewModal');
-  // Escape closing script tags safely before embedding JSON into template
   template.previewsJson = JSON.stringify(previews).replace(/<\//g, '<\\/');
   const modalOptions = Object.assign({}, options, {
     testEmail: String(options.testEmail || getCurrentUserEmail_() || '').trim(),
@@ -130,7 +131,7 @@ function sendTestProgressEmail(options) {
 
   const scan = scanEmailRecipients_(Object.assign({}, options, { skipAlreadySent: false }));
   if (scan.recipients.length === 0) {
-    throw new Error('No students with valid email addresses found in the selected row range.');
+    throw new Error('No eligible students found in the selected row range.');
   }
 
   const targetRow = options.targetRow ? parseInt(options.targetRow, 10) : 0;
@@ -148,9 +149,10 @@ function sendTestProgressEmail(options) {
     sample = scan.recipients[randomIndex];
   }
 
-  const rows = buildStudentTableRows_(sample.rowValues, scan.structure, Boolean(options.skipBlankItems));
+  const builtSections = buildStudentSections_(sample.rowValues, scan.sections, Boolean(options.skipBlankItems));
+  const totalItems = builtSections.reduce((acc, s) => acc + s.rows.length, 0);
   const toHeader = formatRecipientAddress_(sample.name, sample.email);
-  const rendered = buildEmailPayloads_(sample, rows, scan.structure, options, {
+  const rendered = buildEmailPayloads_(sample, builtSections, scan.headers, options, {
     isTest: true,
     isRandomSample: isRandom,
     originalEmail: sample.email,
@@ -176,14 +178,15 @@ function sendTestProgressEmail(options) {
     studentToHeader: toHeader,
     studentRow: sample.row,
     isRandomSample: isRandom,
-    itemCount: rows.length,
+    sectionCount: builtSections.length,
+    itemCount: totalItems,
     remainingQuota: getRemainingEmailQuota_(),
   };
 }
 
 /**
- * Sends (or saves as a Gmail Draft) a single student's progress summary email
- * and logs the timestamp to Date Sent column if configured.
+ * Sends (or saves as a Gmail Draft) a single student's email and logs the
+ * timestamp to Date Sent column if configured.
  */
 function sendSingleProgressEmail(options) {
   const rowNum = parseInt(options.currentRow, 10);
@@ -222,16 +225,21 @@ function sendSingleProgressEmail(options) {
   }
 
   try {
-    const structure = parseEmailTableStructure_(
-      headers,
-      options.selectedCols,
-      options.separator,
-      options.itemHeaderLabel,
-      options.defaultValueHeader
-    );
+    const sections = parseEmailSections_(headers, options);
+    const introText = String(options.introText || '').trim();
+    if (sections.length === 0 && !introText) {
+      return { success: 0, errors: [`Row ${rowNum}: Add a message or at least one table section.`] };
+    }
 
-    if (structure.items.length === 0) {
-      return { success: 0, errors: [`Row ${rowNum}: No table columns selected.`] };
+    const referencedCols = findReferencedColumnIndices_(
+      [options.subject, options.introText, options.closingText],
+      headers
+    );
+    if (options.skipIfPlaceholdersBlank && referencedCols.length > 0) {
+      const hasAnyPlaceholderValue = referencedCols.some(idx => String(rowValues[idx] || '').trim() !== '');
+      if (!hasAnyPlaceholderValue) {
+        return { success: 0, skipped: 1, errors: [] };
+      }
     }
 
     const wbId = workbookColIdx ? readSingleCellId_(sheet, rowNum, workbookColIdx, rowValues[workbookColIdx - 1]) : '';
@@ -247,14 +255,17 @@ function sendSingleProgressEmail(options) {
       workbookUrl: workbookUrl,
       rowValues: rowValues,
     };
-    const rows = buildStudentTableRows_(rowValues, structure, Boolean(options.skipBlankItems));
 
-    if (rows.length === 0) {
-      return { success: 0, errors: [`Row ${rowNum} (${student.name}): Skipped — all selected items are blank.`] };
+    const builtSections = buildStudentSections_(rowValues, sections, Boolean(options.skipBlankItems));
+    const totalTableRows = builtSections.reduce((acc, s) => acc + s.rows.length, 0);
+
+    // If tables were configured, all table rows were blank/skipped, and no cell placeholders exist, skip cleanly
+    if (sections.length > 0 && totalTableRows === 0 && referencedCols.length === 0) {
+      return { success: 0, errors: [`Row ${rowNum} (${student.name}): Skipped — all selected table items are blank.`] };
     }
 
     const recipientTo = formatRecipientAddress_(student.name, email);
-    const rendered = buildEmailPayloads_(student, rows, structure, options, {
+    const rendered = buildEmailPayloads_(student, builtSections, headers, options, {
       isTest: false,
       toHeader: recipientTo,
     });
@@ -295,9 +306,6 @@ function scanEmailRecipients_(options) {
   if (!sheet) throw new Error(`Sheet "${options.sheetName}" not found.`);
 
   if (!options.emailCol) throw new Error('Email column is required.');
-  if (!options.selectedCols || options.selectedCols.length === 0) {
-    throw new Error('Select at least one column to include in the summary table.');
-  }
 
   const headerRow = Math.max(1, parseInt(options.headerRow, 10) || 1);
   const lastRow = sheet.getLastRow();
@@ -306,27 +314,35 @@ function scanEmailRecipients_(options) {
   const startRow = Math.max(headerRow + 1, parseInt(options.startRow, 10) || headerRow + 1);
   const endRow = options.endRow ? Math.min(lastRow, parseInt(options.endRow, 10)) : lastRow;
 
-  const headers = sheet.getRange(headerRow, 1, 1, lastCol).getDisplayValues()[0];
-  const structure = parseEmailTableStructure_(
-    headers,
-    options.selectedCols,
-    options.separator,
-    options.itemHeaderLabel,
-    options.defaultValueHeader
-  );
+  const headers = lastCol > 0 ? sheet.getRange(headerRow, 1, 1, lastCol).getDisplayValues()[0] : [];
+  const sections = parseEmailSections_(headers, options);
+  const introText = String(options.introText || '').trim();
 
-  if (structure.items.length === 0) {
-    throw new Error('None of the selected columns matched a valid header.');
+  if (sections.length === 0 && !introText) {
+    throw new Error('Add a message or select at least one table section.');
   }
 
   if (startRow > endRow || endRow < 1) {
-    return { structure: structure, recipients: [], skippedSent: 0, skippedDrafts: 0, skippedInvalid: 0 };
+    return {
+      headers: headers,
+      sections: sections,
+      recipients: [],
+      skippedSent: 0,
+      skippedDrafts: 0,
+      skippedBlankContent: 0,
+      skippedInvalid: 0,
+    };
   }
 
   const nameColIdx = options.nameCol ? letterToColumn(options.nameCol) : 0;
   const emailColIdx = letterToColumn(options.emailCol);
   const dateColIdx = options.dateCol ? letterToColumn(options.dateCol) : 0;
   const workbookColIdx = options.workbookCol ? letterToColumn(options.workbookCol) : 0;
+
+  const referencedCols = findReferencedColumnIndices_(
+    [options.subject, options.introText, options.closingText],
+    headers
+  );
 
   const numRows = endRow - startRow + 1;
   const data = sheet.getRange(startRow, 1, numRows, lastCol).getDisplayValues();
@@ -335,6 +351,7 @@ function scanEmailRecipients_(options) {
   const recipients = [];
   let skippedSent = 0;
   let skippedDrafts = 0;
+  let skippedBlankContent = 0;
   let skippedInvalid = 0;
   const usePreferred = options.usePreferredName !== false;
 
@@ -358,6 +375,14 @@ function scanEmailRecipients_(options) {
       continue;
     }
 
+    if (options.skipIfPlaceholdersBlank && referencedCols.length > 0) {
+      const hasAnyVal = referencedCols.some(idx => String(rowValues[idx] || '').trim() !== '');
+      if (!hasAnyVal) {
+        skippedBlankContent++;
+        continue;
+      }
+    }
+
     const parsedName = parseStudentName_(rawName, usePreferred);
     const wbId = workbookColIdx ? workbookIds[i] : '';
     const workbookUrl = wbId ? `https://docs.google.com/spreadsheets/d/${wbId}/edit` : '';
@@ -375,12 +400,59 @@ function scanEmailRecipients_(options) {
   }
 
   return {
-    structure: structure,
+    headers: headers,
+    sections: sections,
     recipients: recipients,
     skippedSent: skippedSent,
     skippedDrafts: skippedDrafts,
+    skippedBlankContent: skippedBlankContent,
     skippedInvalid: skippedInvalid,
   };
+}
+
+/**
+ * Normalizes modern `options.tableSections` OR legacy `options.selectedCols` into
+ * an array of section definitions (may be empty for no-table emails).
+ */
+function normalizeTableSections_(options) {
+  if (Array.isArray(options.tableSections)) {
+    return options.tableSections
+      .map(sec => ({
+        title: String(sec.title || '').trim(),
+        itemHeaderLabel: String(sec.itemHeaderLabel || options.itemHeaderLabel || 'Item').trim() || 'Item',
+        selectedCols: Array.isArray(sec.selectedCols) ? sec.selectedCols.filter(Boolean) : [],
+      }))
+      .filter(sec => sec.selectedCols.length > 0);
+  }
+  if (Array.isArray(options.selectedCols) && options.selectedCols.length > 0) {
+    return [
+      {
+        title: '',
+        itemHeaderLabel: String(options.itemHeaderLabel || 'Item').trim() || 'Item',
+        selectedCols: options.selectedCols.filter(Boolean),
+      },
+    ];
+  }
+  return [];
+}
+
+/**
+ * Parses all configured table sections against the sheet's header row.
+ */
+function parseEmailSections_(headers, options) {
+  const defs = normalizeTableSections_(options);
+  return defs
+    .map(def => {
+      const struct = parseEmailTableStructure_(
+        headers,
+        def.selectedCols,
+        options.separator,
+        def.itemHeaderLabel,
+        options.defaultValueHeader
+      );
+      return Object.assign({ title: def.title }, struct);
+    })
+    .filter(sec => sec.items.length > 0);
 }
 
 function parseEmailTableStructure_(headers, selectedCols, separator, itemHeaderLabel, defaultValueHeader) {
@@ -452,41 +524,136 @@ function buildStudentTableRows_(rowValues, structure, skipBlankItems) {
   return rows;
 }
 
-function buildEmailPayloads_(student, rows, structure, options, meta) {
+/**
+ * Builds student-specific rows for every configured table section, automatically
+ * omitting sections that end up empty when `skipBlankItems` is enabled.
+ */
+function buildStudentSections_(rowValues, sections, skipBlankItems) {
+  const out = [];
+  (sections || []).forEach(sec => {
+    const rows = buildStudentTableRows_(rowValues, sec, skipBlankItems);
+    if (skipBlankItems && rows.length === 0) return;
+    out.push({
+      title: sec.title || '',
+      structure: sec,
+      rows: rows,
+    });
+  });
+  return out;
+}
+
+/**
+ * Resolves a `{{Token}}` placeholder name to a 0-based column index in `headers`,
+ * matching case-insensitively against column header names or explicit column letters.
+ * Returns -1 for built-in tokens (`Name`, `FirstName`, `WorkbookUrl`) or unknown tokens.
+ */
+function resolveHeaderTokenIndex_(token, headers) {
+  const key = String(token || '').trim();
+  if (!key) return -1;
+  const lower = key.toLowerCase();
+  if (lower === 'name' || lower === 'firstname' || lower === 'workbookurl') return -1;
+
+  // 1. Exact case-insensitive header name match
+  for (let i = 0; i < (headers || []).length; i++) {
+    if (String(headers[i] || '').trim().toLowerCase() === lower) {
+      return i;
+    }
+  }
+
+  // 2. Explicit "Col:K" syntax
+  const colPrefix = key.match(/^col\s*:\s*([A-Za-z]+)$/i);
+  if (colPrefix) {
+    const idx = letterToColumn(colPrefix[1]) - 1;
+    if (idx >= 0 && idx < (headers || []).length) return idx;
+  }
+
+  // 3. Bare column letter fallback (e.g. "{{K}}")
+  if (/^[A-Za-z]{1,2}$/.test(key)) {
+    const idx = letterToColumn(key) - 1;
+    if (idx >= 0 && idx < (headers || []).length) return idx;
+  }
+
+  return -1;
+}
+
+/**
+ * Scans template texts for `{{Column}}` placeholders and returns unique 0-based column indices.
+ */
+function findReferencedColumnIndices_(texts, headers) {
+  const found = [];
+  const seen = {};
+  (texts || []).forEach(txt => {
+    const matches = String(txt || '').match(/\{\{([^}]+)\}\}/g) || [];
+    matches.forEach(raw => {
+      const inner = raw.slice(2, -2);
+      const idx = resolveHeaderTokenIndex_(inner, headers);
+      if (idx !== -1 && !seen[idx]) {
+        seen[idx] = true;
+        found.push(idx);
+      }
+    });
+  });
+  return found;
+}
+
+/**
+ * Builds the subject, HTML email body, and plain-text fallback body for one student.
+ * Accepts either modern `builtSections` (array) or legacy `(rows, structure)` signature.
+ */
+function buildEmailPayloads_(student, rowsOrSections, headersOrStructure, options, meta) {
+  let builtSections;
+  let headers;
+
+  // Backwards-compatible overload: buildEmailPayloads_(student, rows, structure, options, meta)
+  if (headersOrStructure && !Array.isArray(headersOrStructure) && headersOrStructure.valueColumns) {
+    builtSections = [
+      {
+        title: headersOrStructure.title || '',
+        structure: headersOrStructure,
+        rows: rowsOrSections || [],
+      },
+    ];
+    headers = [];
+  } else {
+    builtSections = Array.isArray(rowsOrSections) ? rowsOrSections : [];
+    headers = Array.isArray(headersOrStructure) ? headersOrStructure : [];
+  }
+
   const rawSubject = String(options.subject || 'Course Progress Summary').trim();
-  const baseSubject = applyEmailPlaceholders_(rawSubject, student);
+  const baseSubject = applyEmailPlaceholders_(rawSubject, student, headers);
   const subject = meta.isTest ? `[TEST - ${student.name}] ${baseSubject}` : baseSubject;
 
   const introRaw = String(
-    options.introText ||
-      'Hi <FirstName>,\n\nHere is a summary of what I currently have recorded for your work in the course. Please review the table below and reach out if anything looks unexpected or if you have questions.'
+    options.introText !== undefined && options.introText !== null
+      ? options.introText
+      : 'Hi <FirstName>,\n\nHere is a summary of what I currently have recorded for your work in the course. Please review the table below and reach out if anything looks unexpected or if you have questions.'
   ).trim();
-  const closingRaw = String(options.closingText || 'Best regards,').trim();
+  const closingRaw = String(options.closingText !== undefined ? options.closingText : 'Best regards,').trim();
 
-  const introText = applyEmailPlaceholders_(introRaw, student);
-  const closingText = applyEmailPlaceholders_(closingRaw, student);
   const toHeader = meta.toHeader || formatRecipientAddress_(student.name, student.email);
-
   const enableStatusBadges = options.enableStatusBadges !== false;
+  const calloutStyle = options.calloutStyle !== false;
+  const tableLayout = options.tableLayout === 'sectioned' ? 'sectioned' : 'separate';
 
   const htmlBody = renderProgressEmailHtml_({
     subject: baseSubject,
-    introText: introText,
-    closingText: closingText,
-    structure: structure,
-    rows: rows,
+    introRaw: introRaw,
+    closingRaw: closingRaw,
+    headers: headers,
+    builtSections: builtSections,
+    tableLayout: tableLayout,
     isTest: meta.isTest,
     isRandomSample: meta.isRandomSample !== false,
     toHeader: toHeader,
     enableStatusBadges: enableStatusBadges,
+    calloutStyle: calloutStyle,
     student: student,
   });
 
   const textBody = renderProgressEmailText_({
-    introText: introText,
-    closingText: closingText,
-    structure: structure,
-    rows: rows,
+    introText: applyEmailPlaceholders_(introRaw, student, headers),
+    closingText: applyEmailPlaceholders_(closingRaw, student, headers),
+    builtSections: builtSections,
     isTest: meta.isTest,
     toHeader: toHeader,
     student: student,
@@ -497,14 +664,16 @@ function buildEmailPayloads_(student, rows, structure, options, meta) {
 
 function renderProgressEmailHtml_({
   subject,
-  introText,
-  closingText,
-  structure,
-  rows,
+  introRaw,
+  closingRaw,
+  headers,
+  builtSections,
+  tableLayout,
   isTest,
   isRandomSample,
   toHeader,
   enableStatusBadges,
+  calloutStyle,
   student,
 }) {
   const sampleOrigin = isRandomSample === false ? `Row ${student.row}` : `randomly from Row ${student.row}`;
@@ -516,10 +685,59 @@ function renderProgressEmailHtml_({
        </div>`
     : '';
 
-  const introHtml = textToParagraphsHtml_(introText);
-  const closingHtml = textToParagraphsHtml_(closingText);
+  const introHtml = renderMessageBlocksHtml_(introRaw, student, headers, calloutStyle);
+  const closingHtml = renderMessageBlocksHtml_(closingRaw, student, headers, calloutStyle);
+  const tablesHtml = renderEmailTablesHtml_(builtSections, tableLayout, enableStatusBadges !== false);
 
-  // Detect compact value columns (e.g. "% Complete", "Status") so they stay crisp & single-line
+  const workbookButtonHtml = student.workbookUrl
+    ? `<div style="margin:18px 0 20px 0;">
+         <a href="${escapeHtml_(student.workbookUrl)}" target="_blank" style="display:inline-block;background:#1a73e8;color:#ffffff;text-decoration:none;font-weight:600;font-size:13.5px;padding:10px 18px;border-radius:6px;">Open Your Course Workbook &rarr;</a>
+       </div>`
+    : '';
+
+  return `<!DOCTYPE html>
+<html>
+  <body style="margin:0;padding:0;background:#f4f6f8;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#202124;">
+    <div style="max-width:640px;margin:20px auto;background:#ffffff;border:1px solid #dadce0;border-radius:8px;overflow:hidden;">
+      <div style="background:#1f3a5f;padding:18px 24px;">
+        <div style="font-size:18px;font-weight:600;color:#ffffff;line-height:1.3;">${escapeHtml_(subject)}</div>
+      </div>
+      <div style="padding:22px 24px;font-size:14px;line-height:1.55;color:#202124;">
+        ${testBanner}
+        ${introHtml}
+        ${tablesHtml}
+        ${workbookButtonHtml}
+        ${closingHtml}
+      </div>
+    </div>
+  </body>
+</html>`;
+}
+
+/**
+ * Renders one or more table sections as either separate titled HTML tables (default)
+ * or a single combined table with shaded section divider rows. Returns "" when 0 sections.
+ */
+function renderEmailTablesHtml_(builtSections, tableLayout, enableStatusBadges) {
+  if (!builtSections || builtSections.length === 0) return '';
+
+  if (tableLayout === 'sectioned' && builtSections.length > 1) {
+    return renderUnifiedSectionedTableHtml_(builtSections, enableStatusBadges);
+  }
+
+  return builtSections
+    .map(sec => {
+      const headingHtml = sec.title
+        ? `<h3 style="margin:20px 0 8px 0;font-size:14.5px;font-weight:700;color:#1f3a5f;border-bottom:2px solid #e8f0fe;padding-bottom:4px;">${escapeHtml_(
+            sec.title
+          )}</h3>`
+        : '';
+      return headingHtml + renderSingleTableHtml_(sec.structure, sec.rows, enableStatusBadges);
+    })
+    .join('');
+}
+
+function renderSingleTableHtml_(structure, rows, enableStatusBadges) {
   const compactColFlags = structure.valueColumns.map((colName, cIdx) => {
     if (colName.length > 20) return false;
     return rows.every(r => {
@@ -548,7 +766,7 @@ function renderProgressEmailHtml_({
             const valCells = r.values
               .map((v, cIdx) => {
                 const nowrap = compactColFlags[cIdx] ? 'white-space:nowrap;' : '';
-                const display = formatStatusCellHtml_(v, enableStatusBadges !== false);
+                const display = formatStatusCellHtml_(v, enableStatusBadges);
                 return `<td style="padding:9px 12px;border:1px solid #dadce0;color:#3c4043;vertical-align:top;${nowrap}">${display}</td>`;
               })
               .join('');
@@ -557,75 +775,180 @@ function renderProgressEmailHtml_({
           .join('')
       : `<tr><td colspan="${1 + structure.valueColumns.length}" style="padding:12px;border:1px solid #dadce0;color:#5f6368;font-style:italic;">No recorded items to display.</td></tr>`;
 
-  const workbookButtonHtml = student.workbookUrl
-    ? `<div style="margin:18px 0 20px 0;">
-         <a href="${escapeHtml_(student.workbookUrl)}" target="_blank" style="display:inline-block;background:#1a73e8;color:#ffffff;text-decoration:none;font-weight:600;font-size:13.5px;padding:10px 18px;border-radius:6px;">Open Your Course Workbook &rarr;</a>
-       </div>`
-    : '';
-
-  return `<!DOCTYPE html>
-<html>
-  <body style="margin:0;padding:0;background:#f4f6f8;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#202124;">
-    <div style="max-width:640px;margin:20px auto;background:#ffffff;border:1px solid #dadce0;border-radius:8px;overflow:hidden;">
-      <div style="background:#1f3a5f;padding:18px 24px;">
-        <div style="font-size:18px;font-weight:600;color:#ffffff;line-height:1.3;">${escapeHtml_(subject)}</div>
-      </div>
-      <div style="padding:22px 24px;font-size:14px;line-height:1.55;color:#202124;">
-        ${testBanner}
-        ${introHtml}
-        <table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;margin:18px 0;font-size:13.5px;">
-          <thead>
-            <tr>${headersHtml}</tr>
-          </thead>
-          <tbody>
-            ${bodyRowsHtml}
-          </tbody>
-        </table>
-        ${workbookButtonHtml}
-        ${closingHtml}
-      </div>
-    </div>
-  </body>
-</html>`;
+  return `<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;margin:10px 0 18px 0;font-size:13.5px;">
+    <thead>
+      <tr>${headersHtml}</tr>
+    </thead>
+    <tbody>
+      ${bodyRowsHtml}
+    </tbody>
+  </table>`;
 }
 
-function renderProgressEmailText_({ introText, closingText, structure, rows, isTest, toHeader, student }) {
+function renderUnifiedSectionedTableHtml_(builtSections, enableStatusBadges) {
+  const unifiedCols = [];
+  builtSections.forEach(sec => {
+    sec.structure.valueColumns.forEach(c => {
+      if (!unifiedCols.includes(c)) unifiedCols.push(c);
+    });
+  });
+
+  const itemHeader = builtSections[0].structure.itemHeaderLabel || 'Item';
+  const totalCols = 1 + unifiedCols.length;
+  const headersHtml = [itemHeader, ...unifiedCols]
+    .map(
+      (h, idx) =>
+        `<th style="text-align:left;padding:10px 12px;background:#1f3a5f;color:#ffffff;font-size:13px;font-weight:600;border:1px solid #1f3a5f;${
+          idx === 0 ? 'white-space:nowrap;' : ''
+        }">${escapeHtml_(h)}</th>`
+    )
+    .join('');
+
+  const bodyParts = [];
+  builtSections.forEach(sec => {
+    if (sec.title) {
+      bodyParts.push(
+        `<tr style="background:#e8f0fe;"><td colspan="${totalCols}" style="padding:8px 12px;border:1px solid #dadce0;font-weight:700;color:#1f3a5f;font-size:13px;">${escapeHtml_(
+          sec.title
+        )}</td></tr>`
+      );
+    }
+
+    sec.rows.forEach((r, rIdx) => {
+      const bg = rIdx % 2 === 1 ? '#f8f9fa' : '#ffffff';
+      const itemCell = `<td style="padding:9px 12px;border:1px solid #dadce0;font-weight:600;color:#202124;vertical-align:top;white-space:nowrap;">${escapeHtml_(
+        r.item
+      )}</td>`;
+      const valCells = unifiedCols
+        .map(colName => {
+          const secColIdx = sec.structure.valueColumns.indexOf(colName);
+          const v = secColIdx !== -1 ? r.values[secColIdx] : '';
+          return `<td style="padding:9px 12px;border:1px solid #dadce0;color:#3c4043;vertical-align:top;">${formatStatusCellHtml_(
+            v,
+            enableStatusBadges
+          )}</td>`;
+        })
+        .join('');
+      bodyParts.push(`<tr style="background:${bg};">${itemCell}${valCells}</tr>`);
+    });
+  });
+
+  return `<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;margin:16px 0 18px 0;font-size:13.5px;">
+    <thead>
+      <tr>${headersHtml}</tr>
+    </thead>
+    <tbody>
+      ${bodyParts.join('')}
+    </tbody>
+  </table>`;
+}
+
+function renderProgressEmailText_({ introText, closingText, builtSections, isTest, toHeader, student }) {
   const lines = [];
   if (isTest) {
     lines.push(`[TEST PREVIEW — Row ${student.row} | To: ${toHeader}]`);
     lines.push('');
   }
-  lines.push(introText);
-  lines.push('');
+  if (introText) {
+    lines.push(introText);
+    lines.push('');
+  }
 
-  const headerLine = [structure.itemHeaderLabel, ...structure.valueColumns].join(' | ');
-  lines.push(headerLine);
-  lines.push('-'.repeat(Math.min(72, Math.max(20, headerLine.length))));
-
-  rows.forEach(r => {
-    const vals = r.values.map(v => (v ? v.replace(/\r?\n/g, ' ') : '—'));
-    lines.push([r.item, ...vals].join(' | '));
+  (builtSections || []).forEach(sec => {
+    if (sec.title) {
+      lines.push(`=== ${sec.title} ===`);
+    }
+    const headerLine = [sec.structure.itemHeaderLabel, ...sec.structure.valueColumns].join(' | ');
+    lines.push(headerLine);
+    lines.push('-'.repeat(Math.min(72, Math.max(20, headerLine.length))));
+    sec.rows.forEach(r => {
+      const vals = r.values.map(v => (v ? v.replace(/\r?\n/g, ' ') : '—'));
+      lines.push([r.item, ...vals].join(' | '));
+    });
+    lines.push('');
   });
 
   if (student.workbookUrl) {
-    lines.push('');
     lines.push(`Course Workbook: ${student.workbookUrl}`);
+    lines.push('');
   }
 
-  lines.push('');
-  lines.push(closingText);
-  return lines.join('\n');
+  if (closingText) {
+    lines.push(closingText);
+  }
+  return lines.join('\n').trim();
 }
 
-function applyEmailPlaceholders_(text, student) {
+/**
+ * Replaces built-in placeholders (`<Name>`, `<FirstName>`, `<WorkbookUrl>`) and
+ * sheet-column placeholders (`{{Column Name}}` or `{{Col:K}}`) with student values.
+ */
+function applyEmailPlaceholders_(text, student, headers) {
   const parsed =
     student && student.firstName
       ? { displayName: student.name || 'Student', firstName: student.firstName }
       : parseStudentName_(student ? student.name : '', true);
-  return String(text || '')
+
+  let out = String(text || '')
     .replace(/<Name>/gi, parsed.displayName)
     .replace(/<FirstName>/gi, parsed.firstName)
     .replace(/<WorkbookUrl>/gi, (student && student.workbookUrl) || '');
+
+  out = out.replace(/\{\{([^}]+)\}\}/g, (match, token) => {
+    const key = String(token || '').trim();
+    const lower = key.toLowerCase();
+    if (lower === 'name') return parsed.displayName;
+    if (lower === 'firstname') return parsed.firstName;
+    if (lower === 'workbookurl') return (student && student.workbookUrl) || '';
+
+    const idx = resolveHeaderTokenIndex_(key, headers);
+    if (idx !== -1 && student && Array.isArray(student.rowValues)) {
+      return String(student.rowValues[idx] || '').trim();
+    }
+    return match;
+  });
+
+  return out;
+}
+
+/**
+ * Renders message text into HTML paragraphs, optionally styling standalone `{{Column}}`
+ * blocks as shaded left-accent callout boxes when `calloutStyle` is enabled.
+ */
+function renderMessageBlocksHtml_(rawText, student, headers, calloutStyle) {
+  const trimmed = String(rawText || '').trim();
+  if (!trimmed) return '';
+
+  const blocks = trimmed.split(/\r?\n\r?\n+/);
+  return blocks
+    .map(block => {
+      const cleanBlock = block.trim();
+      if (!cleanBlock) return '';
+
+      // Standalone {{Column}} block -> shaded callout box when calloutStyle is enabled
+      const standaloneMatch = calloutStyle ? cleanBlock.match(/^\{\{([^}]+)\}\}$/) : null;
+      if (standaloneMatch) {
+        const idx = resolveHeaderTokenIndex_(standaloneMatch[1], headers);
+        if (idx !== -1 && student && Array.isArray(student.rowValues)) {
+          const cellVal = String(student.rowValues[idx] || '').trim();
+          if (!cellVal) return ''; // Omit empty callout card cleanly
+          const innerHtml = cellVal
+            .split(/\r?\n\r?\n+/)
+            .map((p, i, arr) => {
+              const margin = i < arr.length - 1 ? '0 0 8px 0' : '0';
+              return `<p style="margin:${margin};">${escapeHtml_(p.trim()).replace(/\r?\n/g, '<br>')}</p>`;
+            })
+            .join('');
+          return `<div style="background:#f4f7fb;border:1px solid #d2e3fc;border-left:4px solid #1f3a5f;border-radius:0 6px 6px 0;padding:12px 16px;margin:14px 0;color:#202124;font-size:14px;line-height:1.55;">${innerHtml}</div>`;
+        }
+      }
+
+      const resolved = applyEmailPlaceholders_(cleanBlock, student, headers).trim();
+      if (!resolved) return '';
+      return `<p style="margin:0 0 12px 0;">${escapeHtml_(resolved).replace(/\r?\n/g, '<br>')}</p>`;
+    })
+    .filter(Boolean)
+    .join('');
 }
 
 /**
@@ -636,7 +959,6 @@ function classifyStatusBadge_(rawValue) {
   const v = String(rawValue || '').trim();
   if (!v || v.length > 32 || v.includes('\n')) return null;
 
-  // Percentage values (e.g. "100%", "75.5%", "0%")
   const pctMatch = v.match(/^(\d+(?:\.\d+)?)\s*%$/);
   if (pctMatch) {
     const pct = parseFloat(pctMatch[1]);
@@ -679,13 +1001,6 @@ function formatStatusCellHtml_(rawValue, enableStatusBadges) {
   }
 
   return escapeHtml_(v).replace(/\r?\n/g, '<br>');
-}
-
-function textToParagraphsHtml_(text) {
-  return String(text || '')
-    .split(/\r?\n\r?\n+/)
-    .map(p => `<p style="margin:0 0 12px 0;">${escapeHtml_(p.trim()).replace(/\r?\n/g, '<br>')}</p>`)
-    .join('');
 }
 
 function getCurrentUserEmail_() {

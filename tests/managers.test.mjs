@@ -478,3 +478,37 @@ test('CollectManager supports cell mode, match_row mode, last_modified mode, and
   assert.equal(roster._data[1][3], '2026-12-30 18:30');
   assert.equal(openCount, 2);
 });
+
+test('EmailManager skips students with blank {{Column}} content in no-table mode when skipIfPlaceholdersBlank is true', () => {
+  const sheet = createMockSheet('Notes', [
+    ['Name', 'Email', 'Midterm Note'],
+    ['Alice', 'alice@school.edu', 'Great progress on project 1!'],
+    ['Bob', 'bob@school.edu', ''],
+  ]);
+
+  const ctx = loadContext(['Utils.js', 'CourseConfigManager.js', 'EmailManager.js'], {
+    SpreadsheetApp: {
+      getActiveSpreadsheet: () => ({
+        getSheetByName: () => sheet,
+        getActiveSheet: () => sheet,
+      }),
+    },
+    MailApp: { getRemainingDailyQuota: () => 1500 },
+  });
+
+  const preview = plain(
+    ctx.previewProgressEmails({
+      sheetName: 'Notes',
+      headerRow: 1,
+      nameCol: 'A',
+      emailCol: 'B',
+      tableSections: [],
+      introText: 'Hi <FirstName>,\n\n{{Midterm Note}}',
+      skipIfPlaceholdersBlank: true,
+    })
+  );
+
+  assert.equal(preview.total, 1);
+  assert.equal(preview.recipients[0].name, 'Alice');
+  assert.equal(preview.skippedBlankContent, 1);
+});

@@ -124,3 +124,99 @@ test('classifyStatusBadge_ and formatStatusCellHtml_ classify percentages and un
   const plainHtml = ctx.formatStatusCellHtml_('100%', false);
   assert.equal(plainHtml, '100%');
 });
+
+test('multi-section emails render separate titled tables by default and unified sectioned table when requested', () => {
+  const ctx = loadEmailContext();
+  const headers = [
+    'Name',
+    'Email',
+    'HW1 - % Complete',
+    'HW1 - Notes',
+    'CP1 - Status',
+    'CP2 - Status',
+  ];
+  const row = ['Jane Doe', 'jane@school.edu', '100%', 'Solid proofs', 'Meets Expectations', 'Needs Revision'];
+  const options = {
+    tableSections: [
+      { title: 'Homework', itemHeaderLabel: 'HW', selectedCols: ['C', 'D'] },
+      { title: 'Checkpoints', itemHeaderLabel: 'Checkpoint', selectedCols: ['E', 'F'] },
+    ],
+    tableLayout: 'separate',
+    separator: ' - ',
+    defaultValueHeader: 'Status',
+    subject: 'Course Progress',
+    introText: 'Hi <FirstName>,',
+    closingText: 'Best,',
+  };
+
+  const sections = ctx.parseEmailSections_(headers, options);
+  const built = ctx.buildStudentSections_(row, sections, false);
+  const student = { row: 2, name: 'Jane Doe', firstName: 'Jane', email: 'jane@school.edu', rowValues: row };
+
+  // Separate titled tables (default)
+  const sepPayload = ctx.buildEmailPayloads_(student, built, headers, options, { isTest: false });
+  assert.equal((sepPayload.htmlBody.match(/<table /g) || []).length, 2);
+  assert.ok(sepPayload.htmlBody.includes('>Homework</h3>'));
+  assert.ok(sepPayload.htmlBody.includes('>Checkpoints</h3>'));
+  assert.ok(sepPayload.htmlBody.includes('Solid proofs'));
+  assert.ok(sepPayload.htmlBody.includes('Needs Revision'));
+  assert.ok(sepPayload.textBody.includes('=== Homework ==='));
+  assert.ok(sepPayload.textBody.includes('=== Checkpoints ==='));
+
+  // Unified sectioned table
+  const secPayload = ctx.buildEmailPayloads_(
+    student,
+    built,
+    headers,
+    Object.assign({}, options, { tableLayout: 'sectioned' }),
+    { isTest: false }
+  );
+  assert.equal((secPayload.htmlBody.match(/<table /g) || []).length, 1);
+  assert.ok(secPayload.htmlBody.includes('background:#e8f0fe;') && secPayload.htmlBody.includes('Checkpoints'));
+});
+
+test('no-table emails resolve {{Column}} placeholders and style standalone blocks as shaded callout boxes', () => {
+  const ctx = loadEmailContext();
+  const headers = ['Name', 'Email', 'Topic', 'Midterm Feedback', 'Optional Extra'];
+  const row = [
+    'Jon Smith',
+    'jon@school.edu',
+    'Recursion',
+    'Strong explanation of base cases.\n\nConsider testing edge inputs.',
+    '',
+  ];
+  const student = { row: 2, name: 'Jon Smith', firstName: 'Jon', email: 'jon@school.edu', rowValues: row };
+  const baseOpts = {
+    tableSections: [],
+    subject: 'Feedback on {{Topic}}',
+    introText: 'Hi <FirstName>,\n\nHere are my notes on {{Topic}}:\n\n{{Midterm Feedback}}\n\n{{Optional Extra}}',
+    closingText: 'Best,',
+  };
+
+  // Callout style ON: standalone {{Midterm Feedback}} renders in shaded box, empty {{Optional Extra}} omitted, no <table>
+  const calloutRes = ctx.buildEmailPayloads_(
+    student,
+    [],
+    headers,
+    Object.assign({}, baseOpts, { calloutStyle: true }),
+    { isTest: false }
+  );
+  assert.equal(calloutRes.subject, 'Feedback on Recursion');
+  assert.equal((calloutRes.htmlBody.match(/<table /g) || []).length, 0);
+  assert.ok(calloutRes.htmlBody.includes('Here are my notes on Recursion:'));
+  assert.ok(calloutRes.htmlBody.includes('border-left:4px solid #1f3a5f'));
+  assert.ok(calloutRes.htmlBody.includes('Strong explanation of base cases.'));
+  assert.ok(calloutRes.htmlBody.includes('Consider testing edge inputs.'));
+  assert.equal((calloutRes.htmlBody.match(/border-left:4px solid #1f3a5f/g) || []).length, 1);
+
+  // Callout style OFF: renders as normal paragraph without callout border
+  const plainRes = ctx.buildEmailPayloads_(
+    student,
+    [],
+    headers,
+    Object.assign({}, baseOpts, { calloutStyle: false }),
+    { isTest: false }
+  );
+  assert.ok(!plainRes.htmlBody.includes('border-left:4px solid #1f3a5f'));
+  assert.ok(plainRes.htmlBody.includes('Strong explanation of base cases.'));
+});
