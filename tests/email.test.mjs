@@ -340,7 +340,8 @@ test('Email supports Card vs Minimal styles, accent color themes, course label, 
     },
     { isTest: false }
   );
-  assert.ok(!minimal.htmlBody.includes('border-top:3px'));
+  assert.ok(!minimal.htmlBody.includes('border-top:'));
+  assert.ok(minimal.htmlBody.includes('border:1px solid #e2e8f0;border-radius:10px'));
   assert.ok(minimal.htmlBody.includes('https://calendar.app.google/book-meeting'));
   assert.ok(minimal.htmlBody.includes('Book a Meeting &rarr;'));
   assert.ok(minimal.textBody.includes('Book a Meeting: https://calendar.app.google/book-meeting'));
