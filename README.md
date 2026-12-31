@@ -31,7 +31,7 @@ This repository uses a **Standalone Apps Script Library + Set-and-Forget Thin Wr
 ## Adding to a Course Workbook Spreadsheet
 
 ### Option A: One-Click Template Copy (Easiest for New Semesters)
-Start a new course workbook pre-wired with **Workbook Tools** (pinned to Library v4):
+Start a new course workbook pre-wired with **Workbook Tools** (pinned to Library v5):
 
 - **Make a copy:** https://docs.google.com/spreadsheets/d/1xqCC0nzxvQ7SKAVyfAV7H_vDeJsnpzDYNPuQup0LQYA/copy
 
@@ -40,7 +40,7 @@ Start a new course workbook pre-wired with **Workbook Tools** (pinned to Library
 To generate your own pre-wired template spreadsheet from this repo:
 
 ```bash
-npm run create-sheet -- --title "Workbook Template" --version 4
+npm run create-sheet -- --title "Workbook Template" --version 5
 ```
 
 ### Option B: One-Command Attach (or Batch Upgrade Multiple Workbooks)

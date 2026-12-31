@@ -4,192 +4,252 @@
     <base target="_top">
     <style>
       * { box-sizing: border-box; }
-      body {
+      html, body {
+        height: 100%;
         margin: 0;
-        font-family: Roboto, Arial, sans-serif;
+        padding: 0;
+        overflow: hidden;
+        font-family: Roboto, -apple-system, BlinkMacSystemFont, Arial, sans-serif;
         font-size: 12.5px;
         color: #202124;
-        background: #ffffff;
+        background: #f4f6f9;
+      }
+      body {
+        display: flex;
+        flex-direction: column;
       }
 
-      /* Top tab bar */
-      .tabs-bar {
-        position: sticky;
-        top: 0;
-        z-index: 20;
+      /* ==================== TOP BAR ==================== */
+      .topbar {
+        flex-shrink: 0;
         display: flex;
-        align-items: center;
-        background: #f8f9fa;
+        align-items: stretch;
+        background: #ffffff;
         border-bottom: 1px solid #dadce0;
-        padding: 4px 6px 0 6px;
-        gap: 2px;
+        padding: 2px 4px 0 4px;
+        gap: 1px;
+        z-index: 20;
       }
       .tab-btn {
-        flex: 1;
+        flex: 1 1 auto;
         border: none;
         background: transparent;
-        padding: 8px 2px;
+        padding: 9px 3px 8px 3px;
         font-size: 10.5px;
         font-weight: 600;
         color: #5f6368;
         border-bottom: 2px solid transparent;
         cursor: pointer;
         white-space: nowrap;
+        transition: color 0.12s, background 0.12s;
       }
-      .tab-btn:hover { color: #202124; background: #eef1f5; border-radius: 4px 4px 0 0; }
-      .tab-btn.active {
-        color: #1a73e8;
-        border-bottom-color: #1a73e8;
+      .tab-btn:hover { color: #202124; background: #f1f3f4; border-radius: 4px 4px 0 0; }
+      .tab-btn.active { color: #1a73e8; border-bottom-color: #1a73e8; }
+      .top-actions {
+        display: flex;
+        align-items: center;
+        gap: 1px;
+        padding-left: 2px;
+        margin-bottom: 2px;
       }
-      .refresh-btn {
+      .icon-btn {
+        position: relative;
         border: none;
         background: transparent;
         color: #5f6368;
         cursor: pointer;
         font-size: 14px;
-        padding: 4px 6px;
-        border-radius: 4px;
-        margin-bottom: 2px;
+        width: 24px;
+        height: 24px;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
       }
-      .refresh-btn:hover { background: #e8eaed; color: #202124; }
+      .icon-btn:hover { background: #eef1f5; color: #202124; }
+      .icon-btn.active { background: #e8f0fe; color: #1a73e8; }
+      .icon-dot {
+        position: absolute;
+        top: 4px;
+        right: 4px;
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: #1a73e8;
+        display: none;
+      }
 
-      /* Shared Course Defaults drawer */
-      .defaults-drawer {
-        background: #f1f6fd;
-        border-bottom: 1px solid #c6dafc;
-        padding: 7px 12px;
+      /* ==================== PANEL SHELL & STICKY FOOTER ==================== */
+      .panel {
+        display: none;
+        flex: 1;
+        flex-direction: column;
+        min-height: 0;
+        overflow: hidden;
       }
-      .defaults-drawer summary {
+      .panel.active { display: flex; }
+      .panel-body {
+        flex: 1;
+        overflow-y: auto;
+        padding: 10px;
+      }
+      .panel-footer {
+        flex-shrink: 0;
+        background: #ffffff;
+        border-top: 1px solid #dadce0;
+        padding: 8px 10px;
+        box-shadow: 0 -2px 6px rgba(0, 0, 0, 0.04);
+      }
+
+      /* ==================== CARDS & COLLAPSIBLE SUMMARIES ==================== */
+      .card {
+        background: #ffffff;
+        border: 1px solid #e1e5eb;
+        border-radius: 8px;
+        padding: 10px 11px;
+        margin-bottom: 10px;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.025);
+      }
+      .card-header {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        font-size: 11.5px;
-        font-weight: 600;
-        color: #174ea6;
+        gap: 6px;
+        margin-bottom: 8px;
+      }
+      .card-title {
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.45px;
+        color: #5f6368;
+        margin: 0 0 8px 0;
+      }
+      .card-header .card-title { margin-bottom: 0; }
+
+      details.collapse-card {
+        background: #ffffff;
+        border: 1px solid #e1e5eb;
+        border-radius: 8px;
+        margin-bottom: 10px;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.025);
+        overflow: hidden;
+      }
+      details.collapse-card > summary {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        padding: 8px 11px;
         cursor: pointer;
         list-style: none;
+        user-select: none;
       }
-      .defaults-drawer summary::-webkit-details-marker { display: none; }
-      .defaults-summary-meta {
-        font-weight: 400;
+      details.collapse-card > summary::-webkit-details-marker { display: none; }
+      details.collapse-card > summary:hover { background: #f8f9fa; }
+      details.collapse-card[open] > summary {
+        border-bottom: 1px solid #eef1f5;
+        background: #fafbfd;
+      }
+      .sum-left {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        font-size: 11.5px;
+        font-weight: 600;
+        color: #3c4043;
+        white-space: nowrap;
+      }
+      .sum-chevron {
+        display: inline-block;
+        font-size: 10px;
+        color: #5f6368;
+        transition: transform 0.15s ease;
+      }
+      details.collapse-card[open] > summary .sum-chevron { transform: rotate(90deg); }
+      .sum-meta {
         font-size: 10.5px;
-        color: #4a6b9d;
+        color: #5f6368;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
-        max-width: 170px;
+        text-align: right;
+        flex: 1;
       }
-      .defaults-body {
-        margin-top: 8px;
-        padding-top: 8px;
-        border-top: 1px solid #d2e3fc;
-      }
-      .defaults-status {
-        font-size: 11px;
-        margin-top: 6px;
-        color: #137333;
-      }
-      .defaults-status:empty { display: none; }
+      .collapse-body { padding: 10px 11px; }
 
-      /* Tab panels */
-      .panel { display: none; padding: 12px; }
-      .panel.active { display: block; }
-
-      h3 {
-        font-size: 13px;
-        margin: 14px 0 8px 0;
-        padding-bottom: 4px;
-        border-bottom: 1px solid #e0e0e0;
-        color: #202124;
+      /* ==================== SEGMENTED SUB-TOGGLE (GENERATE / SHARE) ==================== */
+      .seg-control {
+        display: flex;
+        background: #e8ecf1;
+        border-radius: 7px;
+        padding: 3px;
+        margin-bottom: 10px;
+        gap: 3px;
       }
-      h3:first-child { margin-top: 2px; }
+      .seg-btn {
+        flex: 1;
+        border: none;
+        background: transparent;
+        padding: 6px 8px;
+        border-radius: 5px;
+        font-size: 11.5px;
+        font-weight: 600;
+        color: #5f6368;
+        cursor: pointer;
+      }
+      .seg-btn.active {
+        background: #ffffff;
+        color: #1a73e8;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+      }
 
-      .form-group { margin-bottom: 10px; }
+      /* ==================== FORM ELEMENTS ==================== */
+      .form-group { margin-bottom: 9px; }
+      .form-group:last-child { margin-bottom: 0; }
       .form-inline {
-        margin-bottom: 8px;
+        margin-bottom: 7px;
         display: flex;
         align-items: center;
         justify-content: space-between;
         gap: 8px;
       }
-      .form-inline label { flex-basis: 44%; margin-bottom: 0; }
+      .form-inline:last-child { margin-bottom: 0; }
+      .form-inline label { flex-basis: 44%; margin-bottom: 0; font-weight: 500; color: #3c4043; }
       .form-inline input, .form-inline select { width: 54%; }
 
       label {
         display: block;
         font-weight: 600;
-        font-size: 12px;
-        margin-bottom: 4px;
+        font-size: 11.5px;
+        color: #3c4043;
+        margin-bottom: 3px;
       }
       .sub-label {
         display: block;
         font-weight: 400;
-        font-size: 11px;
+        font-size: 10.5px;
         color: #5f6368;
         margin-bottom: 3px;
+        line-height: 1.35;
       }
 
       input[type="text"], input[type="number"], input[type="email"], select, textarea {
         width: 100%;
-        padding: 6px 7px;
+        padding: 6px 8px;
         border: 1px solid #dadce0;
-        border-radius: 4px;
+        border-radius: 5px;
         font-size: 12px;
         font-family: inherit;
-        background: #fff;
+        color: #202124;
+        background: #ffffff;
+        transition: border-color 0.12s;
       }
-      textarea { resize: vertical; line-height: 1.4; }
+      textarea { resize: vertical; line-height: 1.45; }
       input:focus, select:focus, textarea:focus { outline: none; border-color: #1a73e8; }
 
-      .row-flex { display: flex; gap: 8px; }
+      .row-flex { display: flex; gap: 7px; }
       .row-flex > div { flex: 1; min-width: 0; }
-
-      .btn-row { display: flex; gap: 6px; margin-top: 8px; }
-      .btn {
-        flex: 1;
-        padding: 8px 6px;
-        border: 1px solid #dadce0;
-        border-radius: 4px;
-        background: #f8f9fa;
-        color: #202124;
-        font-weight: 600;
-        font-size: 11px;
-        cursor: pointer;
-      }
-      .btn:hover:not(:disabled) { background: #eef1f5; }
-      .btn-full { width: 100%; }
-      .btn-primary { background: #1a73e8; color: #fff; border-color: #1a73e8; }
-      .btn-primary:hover:not(:disabled) { background: #1558b0; }
-      .btn-success { background: #34a853; color: #fff; border-color: #34a853; }
-      .btn-success:hover:not(:disabled) { background: #26823f; }
-      .btn-warn { background: #fbbc04; color: #202124; border-color: #fbbc04; }
-      .btn-warn:hover:not(:disabled) { background: #e3a700; }
-      .btn-dashed {
-        background: #f8f9fa;
-        border: 1px dashed #bdc1c6;
-        padding: 6px;
-        width: 100%;
-        border-radius: 4px;
-        cursor: pointer;
-        font-size: 11.5px;
-        font-weight: 600;
-        margin-top: 4px;
-      }
-      button:disabled { opacity: 0.55; cursor: not-allowed; }
-
-      .map-row { display: flex; align-items: center; gap: 4px; margin-bottom: 6px; }
-      .map-row input { width: 22%; padding: 4px; font-size: 11.5px; }
-      .map-row span { font-size: 11px; color: #5f6368; }
-      .map-del {
-        background: #ea4335;
-        color: #fff;
-        border: none;
-        border-radius: 3px;
-        cursor: pointer;
-        font-weight: 700;
-        padding: 3px 6px;
-        font-size: 11px;
-      }
 
       .checkbox-label {
         font-weight: 400;
@@ -198,140 +258,81 @@
         gap: 6px;
         cursor: pointer;
         margin-top: 6px;
-        font-size: 12px;
+        font-size: 11.5px;
+        color: #3c4043;
       }
-      .checkbox-label input { width: auto; margin: 0; }
+      .checkbox-label input { width: auto; margin: 0; accent-color: #1a73e8; }
 
-      .preview-box, .status-box {
-        background: #f8f9fa;
-        border: 1px solid #dadce0;
-        border-radius: 4px;
-        padding: 8px;
-        font-size: 11.5px;
-        max-height: 200px;
-        overflow-y: auto;
-        margin-top: 8px;
-        word-break: break-word;
-      }
-      .status-box:empty { display: none; }
-      .prot-info { font-size: 11px; color: #5f6368; margin-top: 4px; line-height: 1.35; }
-      .col-checklist {
-        max-height: 145px;
-        overflow-y: auto;
-        border: 1px solid #dadce0;
-        border-radius: 4px;
-        padding: 6px 8px;
-        background: #fafafa;
-      }
-      .col-item {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        font-weight: 400;
-        font-size: 11.5px;
-        margin: 0 0 4px 0;
-        cursor: pointer;
-      }
-      .col-item:last-child { margin-bottom: 0; }
-      .col-item input { width: auto; margin: 0; }
-      .col-badge {
-        display: inline-block;
-        min-width: 22px;
-        text-align: center;
-        font-size: 10px;
-        font-weight: 700;
-        color: #1a73e8;
-        background: #e8f0fe;
-        border-radius: 3px;
-        padding: 1px 4px;
-      }
-      .table-preview-box {
-        background: #eef4ff;
-        border: 1px solid #c6dafc;
-        border-radius: 4px;
+      /* ==================== BUTTONS (RESTRAINED PALETTE) ==================== */
+      .btn-row { display: flex; gap: 6px; }
+      .btn-row + .btn-row { margin-top: 6px; }
+      .btn {
+        flex: 1;
         padding: 7px 8px;
-        font-size: 11px;
-        color: #174ea6;
-        margin-top: 6px;
-        line-height: 1.4;
-      }
-      .quota-badge { font-size: 11px; color: #5f6368; margin-top: 4px; }
-      details.optional-box {
-        border: 1px solid #e0e0e0;
-        border-radius: 4px;
-        padding: 6px 8px;
-        margin-bottom: 10px;
-        background: #fafafa;
-      }
-      details.optional-box summary {
+        border: 1px solid #dadce0;
+        border-radius: 6px;
+        background: #ffffff;
+        color: #3c4043;
+        font-weight: 600;
         font-size: 11.5px;
+        cursor: pointer;
+        transition: background 0.12s, border-color 0.12s;
+        white-space: nowrap;
+      }
+      .btn:hover:not(:disabled) { background: #f1f3f4; border-color: #c6cacf; }
+      .btn-full { width: 100%; }
+      .btn-primary {
+        background: #1a73e8;
+        color: #ffffff;
+        border-color: #1a73e8;
+      }
+      .btn-primary:hover:not(:disabled) { background: #1558b0; border-color: #1558b0; }
+      .btn-dashed {
+        background: #fafbfd;
+        border: 1px dashed #bdc1c6;
+        padding: 6px;
+        width: 100%;
+        border-radius: 5px;
+        cursor: pointer;
+        font-size: 11px;
         font-weight: 600;
         color: #3c4043;
-        cursor: pointer;
+        margin-top: 4px;
       }
-      details.optional-box[open] summary { margin-bottom: 8px; }
-      .mini-actions { display: flex; gap: 6px; margin-bottom: 5px; }
+      .btn-dashed:hover:not(:disabled) { background: #eef1f5; }
+      button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+      .mini-actions { display: flex; gap: 5px; margin-bottom: 5px; }
       .mini-btn {
         border: 1px solid #dadce0;
-        background: #fff;
-        border-radius: 3px;
+        background: #ffffff;
+        border-radius: 4px;
         padding: 3px 7px;
         font-size: 10.5px;
         font-weight: 600;
-        color: #3c4043;
+        color: #1a73e8;
         cursor: pointer;
       }
-      .mini-btn:hover { background: #f1f3f4; }
-      .progress-header {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 6px;
-        margin-bottom: 4px;
-      }
-      .progress-track {
-        width: 100%;
-        background: #e0e0e0;
-        height: 8px;
+      .mini-btn:hover:not(:disabled) { background: #e8f0fe; border-color: #c6dafc; }
+      .mini-btn.subtle { color: #3c4043; }
+      .mini-btn.subtle:hover:not(:disabled) { background: #f1f3f4; border-color: #dadce0; }
+
+      /* ==================== COMPONENT-SPECIFIC STYLES ==================== */
+      .map-row { display: flex; align-items: center; gap: 4px; margin-bottom: 5px; }
+      .map-row input { width: 22%; padding: 4px 5px; font-size: 11px; }
+      .map-row span { font-size: 11px; color: #5f6368; }
+      .map-del {
+        background: #ffffff;
+        color: #c5221f;
+        border: 1px solid #fad2cf;
         border-radius: 4px;
-        overflow: hidden;
-        margin-top: 4px;
-      }
-      .progress-fill { height: 100%; background: #1a73e8; transition: width 0.15s ease; }
-      .stop-btn {
-        border: none;
-        background: #d93025;
-        color: #fff;
-        border-radius: 3px;
-        padding: 2px 8px;
+        cursor: pointer;
+        font-weight: 700;
+        padding: 3px 6px;
         font-size: 10.5px;
-        font-weight: 600;
-        cursor: pointer;
       }
-      .stop-btn:hover { background: #b3261e; }
-      .retry-btn {
-        margin-top: 8px;
-        padding: 6px 10px;
-        width: 100%;
-        border: 1px solid #fbbc04;
-        border-radius: 4px;
-        background: #fef7e0;
-        color: #5f4b00;
-        font-weight: 600;
-        font-size: 11.5px;
-        cursor: pointer;
-      }
-      .retry-btn:hover:not(:disabled) { background: #fde293; }
-      .section-header-bar {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 6px;
-        margin: 14px 0 8px 0;
-        padding-bottom: 4px;
-        border-bottom: 1px solid #e0e0e0;
-      }
-      .section-header-bar h3 { margin: 0; padding: 0; border: none; }
+      .map-del:hover { background: #fce8e6; }
+
       .insert-bar {
         display: flex;
         align-items: center;
@@ -342,26 +343,28 @@
       .insert-bar label { margin: 0; flex-shrink: 0; }
       .insert-bar select {
         width: auto;
-        max-width: 175px;
-        padding: 3px 6px;
-        font-size: 11px;
-        color: #174ea6;
+        max-width: 165px;
+        padding: 2px 6px;
+        font-size: 10.5px;
+        color: #1a73e8;
         background: #eef4ff;
         border-color: #c6dafc;
       }
+
       .table-section-card {
-        border: 1px solid #dadce0;
+        border: 1px solid #e1e5eb;
         border-radius: 6px;
         background: #ffffff;
-        margin-bottom: 8px;
+        margin-bottom: 6px;
         overflow: hidden;
       }
+      .table-section-card:last-child { margin-bottom: 0; }
       .table-section-card > summary {
         display: flex;
         align-items: center;
         justify-content: space-between;
         gap: 6px;
-        padding: 7px 8px;
+        padding: 6px 8px;
         background: #f8f9fa;
         cursor: pointer;
         list-style: none;
@@ -371,22 +374,12 @@
       }
       .table-section-card > summary::-webkit-details-marker { display: none; }
       .table-section-card[open] > summary {
-        border-bottom: 1px solid #e0e0e0;
+        border-bottom: 1px solid #e1e5eb;
         background: #eef4ff;
         color: #174ea6;
       }
-      .sec-title-wrap {
-        display: flex;
-        align-items: center;
-        gap: 5px;
-        min-width: 0;
-        flex: 1;
-      }
-      .sec-title-text {
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
+      .sec-title-wrap { display: flex; align-items: center; gap: 5px; min-width: 0; flex: 1; }
+      .sec-title-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .sec-count-pill {
         font-size: 10px;
         font-weight: 600;
@@ -412,13 +405,43 @@
       .table-section-body { padding: 8px; }
       .empty-tables-hint {
         border: 1px dashed #dadce0;
-        border-radius: 5px;
-        padding: 8px 10px;
+        border-radius: 6px;
+        padding: 8px 9px;
         font-size: 11px;
         color: #5f6368;
-        background: #fafafa;
-        margin-bottom: 8px;
+        background: #fafbfd;
         line-height: 1.4;
+      }
+
+      .col-checklist {
+        max-height: 135px;
+        overflow-y: auto;
+        border: 1px solid #e1e5eb;
+        border-radius: 5px;
+        padding: 5px 7px;
+        background: #fafbfd;
+      }
+      .col-item {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-weight: 400;
+        font-size: 11px;
+        margin: 0 0 4px 0;
+        cursor: pointer;
+      }
+      .col-item:last-child { margin-bottom: 0; }
+      .col-item input { width: auto; margin: 0; accent-color: #1a73e8; }
+      .col-badge {
+        display: inline-block;
+        min-width: 20px;
+        text-align: center;
+        font-size: 9.5px;
+        font-weight: 700;
+        color: #1a73e8;
+        background: #e8f0fe;
+        border-radius: 3px;
+        padding: 1px 3px;
       }
       .col-used-tag {
         font-size: 9.5px;
@@ -429,590 +452,809 @@
         margin-left: auto;
         white-space: nowrap;
       }
-      hr { border: 0; border-top: 1px solid #e0e0e0; margin: 12px 0; }
+      .table-preview-box {
+        background: #eef4ff;
+        border: 1px solid #d2e3fc;
+        border-radius: 5px;
+        padding: 6px 8px;
+        font-size: 10.5px;
+        color: #174ea6;
+        margin-top: 6px;
+        line-height: 1.35;
+      }
+      .prot-info { font-size: 11px; color: #5f6368; margin-top: 5px; line-height: 1.35; }
+      .prot-info:empty { display: none; }
+
+      .footer-meta-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        margin-bottom: 6px;
+        font-size: 11px;
+        color: #5f6368;
+      }
+      .footer-meta-bar .checkbox-label { margin-top: 0; font-size: 11px; }
+
+      .preview-box {
+        background: #ffffff;
+        border: 1px solid #e1e5eb;
+        border-radius: 8px;
+        padding: 8px 10px;
+        font-size: 11px;
+        max-height: 165px;
+        overflow-y: auto;
+        margin-bottom: 10px;
+        word-break: break-word;
+        line-height: 1.45;
+      }
+      .status-box {
+        background: #f8f9fa;
+        border: 1px solid #e1e5eb;
+        border-radius: 6px;
+        padding: 7px 9px;
+        font-size: 11px;
+        max-height: 135px;
+        overflow-y: auto;
+        margin-bottom: 8px;
+        word-break: break-word;
+        line-height: 1.4;
+      }
+      .status-box:empty { display: none; }
+
+      .progress-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        margin-bottom: 3px;
+      }
+      .progress-track {
+        width: 100%;
+        background: #e0e0e0;
+        height: 6px;
+        border-radius: 3px;
+        overflow: hidden;
+        margin-top: 4px;
+      }
+      .progress-fill { height: 100%; background: #1a73e8; transition: width 0.15s ease; }
+      .stop-btn {
+        border: none;
+        background: #d93025;
+        color: #fff;
+        border-radius: 4px;
+        padding: 2px 8px;
+        font-size: 10.5px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .stop-btn:hover { background: #b3261e; }
+      .retry-btn {
+        margin-top: 7px;
+        padding: 5px 8px;
+        width: 100%;
+        border: 1px solid #dadce0;
+        border-radius: 5px;
+        background: #ffffff;
+        color: #1a73e8;
+        font-weight: 600;
+        font-size: 11px;
+        cursor: pointer;
+      }
+      .retry-btn:hover:not(:disabled) { background: #e8f0fe; border-color: #c6dafc; }
+      .template-inline-drawer {
+        margin-top: 6px;
+        padding-top: 6px;
+        border-top: 1px solid #eef1f5;
+      }
+      .template-inline-drawer summary {
+        font-size: 11px;
+        font-weight: 600;
+        color: #1a73e8;
+        cursor: pointer;
+        list-style: none;
+      }
+      .template-inline-drawer summary::-webkit-details-marker { display: none; }
+      .template-inline-drawer[open] summary { margin-bottom: 6px; }
     </style>
   </head>
   <body>
-    <div class="tabs-bar">
+    <!-- ==================== TOP NAVIGATION BAR ==================== -->
+    <div class="topbar">
       <button class="tab-btn active" data-tab="generator" onclick="switchTab('generator')">Generate</button>
       <button class="tab-btn" data-tab="feedback" onclick="switchTab('feedback')">Feedback</button>
       <button class="tab-btn" data-tab="copysheet" onclick="switchTab('copysheet')">Copy</button>
       <button class="tab-btn" data-tab="email" onclick="switchTab('email')">Email</button>
       <button class="tab-btn" data-tab="collect" onclick="switchTab('collect')">Collect</button>
-      <button class="refresh-btn" title="Refresh sheets &amp; columns" onclick="initAllTabs()">&#x21bb;</button>
+      <div class="top-actions">
+        <button class="icon-btn" id="settingsToggleBtn" title="Course Defaults" onclick="toggleSettingsPanel()">
+          &#x2699;<span id="settingsDot" class="icon-dot"></span>
+        </button>
+        <button class="icon-btn" title="Refresh sheets &amp; columns" onclick="initAllTabs()">&#x21bb;</button>
+      </div>
     </div>
 
-    <!-- ==================== SHARED COURSE DEFAULTS DRAWER ==================== -->
-    <details id="course-defaults-drawer" class="defaults-drawer">
-      <summary>
-        <span>&#x2699; Course Defaults</span>
-        <span id="cfg-summaryMeta" class="defaults-summary-meta">Not configured</span>
-      </summary>
-      <div class="defaults-body">
-        <div class="row-flex form-group">
-          <div style="flex: 2;">
-            <label for="cfg-rosterSheet">Roster Sheet:</label>
-            <select id="cfg-rosterSheet"><option value="">Loading...</option></select>
+    <!-- ==================== SETTINGS VIEW: COURSE DEFAULTS ==================== -->
+    <div id="tab-settings" class="panel">
+      <div class="panel-body">
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Course Defaults</div>
+            <button type="button" class="mini-btn subtle" onclick="closeSettingsPanel()">&#x2190; Back</button>
           </div>
-          <div style="flex: 1;">
-            <label for="cfg-headerRow">Header Row:</label>
-            <input type="number" id="cfg-headerRow" value="1" min="1">
+          <span class="sub-label" style="margin-bottom: 8px;">Configure your roster columns &amp; student template once—apply to all 5 tools in one click.</span>
+
+          <div class="row-flex form-group">
+            <div style="flex: 2;">
+              <label for="cfg-rosterSheet">Roster Sheet</label>
+              <select id="cfg-rosterSheet"><option value="">Loading...</option></select>
+            </div>
+            <div style="flex: 1;">
+              <label for="cfg-headerRow">Header Row</label>
+              <input type="number" id="cfg-headerRow" value="1" min="1">
+            </div>
+          </div>
+
+          <div class="form-inline">
+            <label for="cfg-nameCol">Name Col</label>
+            <select id="cfg-nameCol"><option value="">Loading...</option></select>
+          </div>
+          <div class="form-inline">
+            <label for="cfg-emailCol">Email Col</label>
+            <select id="cfg-emailCol"><option value="">Loading...</option></select>
+          </div>
+          <div class="form-inline">
+            <label for="cfg-workbookIdCol">Workbook ID Col</label>
+            <select id="cfg-workbookIdCol"><option value="">Loading...</option></select>
+          </div>
+
+          <div class="form-group" style="margin-top: 8px;">
+            <label for="cfg-templateId">Student Template Workbook (URL or ID)</label>
+            <input type="text" id="cfg-templateId" placeholder="Paste Student Template Sheet URL or ID">
+          </div>
+
+          <div class="form-group">
+            <label>Default Row Range</label>
+            <div class="row-flex">
+              <div><input type="number" id="cfg-startRow" placeholder="Start" value="2" min="1"></div>
+              <div><input type="number" id="cfg-endRow" placeholder="End (Opt)" min="1"></div>
+            </div>
           </div>
         </div>
-
-        <div class="form-inline">
-          <label for="cfg-nameCol">Name Col:</label>
-          <select id="cfg-nameCol"><option value="">Loading...</option></select>
-        </div>
-        <div class="form-inline">
-          <label for="cfg-emailCol">Email Col:</label>
-          <select id="cfg-emailCol"><option value="">Loading...</option></select>
-        </div>
-        <div class="form-inline">
-          <label for="cfg-workbookIdCol">Workbook ID Col:</label>
-          <select id="cfg-workbookIdCol"><option value="">Loading...</option></select>
-        </div>
-
-        <div class="form-group">
-          <label for="cfg-templateId">Student Template Workbook (URL or ID):</label>
-          <input type="text" id="cfg-templateId" placeholder="Paste Student Template Sheet URL or ID">
-        </div>
-
-        <div class="form-group">
-          <label>Default Row Range:</label>
-          <div class="row-flex">
-            <div><input type="number" id="cfg-startRow" placeholder="Start" value="2" min="1"></div>
-            <div><input type="number" id="cfg-endRow" placeholder="End (Opt)" min="1"></div>
-          </div>
-        </div>
-
-        <button class="btn btn-primary btn-full" id="cfg-applyBtn" onclick="cfgSaveAndApplyToAll()">Save &amp; Apply to All Tabs</button>
-        <div id="cfg-status" class="defaults-status"></div>
       </div>
-    </details>
+      <div class="panel-footer">
+        <div id="cfg-status" class="status-box"></div>
+        <button class="btn btn-primary btn-full" id="cfg-applyBtn" onclick="cfgSaveAndApplyToAll()">Save &amp; Apply to All Tabs</button>
+      </div>
+    </div>
 
     <!-- ==================== TAB 1: WORKBOOK GENERATOR ==================== -->
     <div id="tab-generator" class="panel active">
-      <h3>Main Setup</h3>
-
-      <div class="form-group">
-        <label for="gen-templateId">Template Workbook URL or ID:</label>
-        <input type="text" id="gen-templateId" placeholder="Paste Google Sheet URL or ID">
-      </div>
-
-      <div class="form-group">
-        <label for="gen-folderName">Target Folder (Name, URL, or ID):</label>
-        <input type="text" id="gen-folderName" value="Student Workbooks" placeholder="Folder name or Drive folder URL/ID">
-        <label class="checkbox-label">
-          <input type="checkbox" id="gen-createInParent" checked> Create inside this workbook's Drive folder
-        </label>
-      </div>
-
-      <div class="row-flex form-group">
-        <div style="flex: 2;">
-          <label for="gen-sheetName">Source Sheet:</label>
-          <select id="gen-sheetName"><option value="">Loading...</option></select>
+      <div class="panel-body">
+        <div class="seg-control">
+          <button type="button" class="seg-btn active" id="gen-seg-create" onclick="genSwitchMode('create')">Create Workbooks</button>
+          <button type="button" class="seg-btn" id="gen-seg-share" onclick="genSwitchMode('share')">Share Workbooks</button>
         </div>
-        <div style="flex: 1;">
-          <label for="gen-headerRow">Header Row:</label>
-          <input type="number" id="gen-headerRow" value="1" min="1">
+
+        <details class="collapse-card">
+          <summary>
+            <span class="sum-left"><span class="sum-chevron">&#x25B8;</span> Roster &amp; Columns</span>
+            <span id="gen-rosterMeta" class="sum-meta">Loading...</span>
+          </summary>
+          <div class="collapse-body">
+            <div class="row-flex form-group">
+              <div style="flex: 2;">
+                <label for="gen-sheetName">Source Sheet</label>
+                <select id="gen-sheetName"><option value="">Loading...</option></select>
+              </div>
+              <div style="flex: 1;">
+                <label for="gen-headerRow">Header Row</label>
+                <input type="number" id="gen-headerRow" value="1" min="1">
+              </div>
+            </div>
+            <div class="form-inline">
+              <label for="gen-nameCol">Name Col</label>
+              <select id="gen-nameCol"><option value="">Loading...</option></select>
+            </div>
+            <div class="form-inline">
+              <label for="gen-emailCol">Email Col</label>
+              <select id="gen-emailCol"><option value="">Loading...</option></select>
+            </div>
+            <div class="form-inline">
+              <label for="gen-idCol">Workbook ID Col</label>
+              <select id="gen-idCol"><option value="">Loading...</option></select>
+            </div>
+            <div class="form-group" style="margin-top: 8px;">
+              <label>Row Range</label>
+              <div class="row-flex">
+                <div><input type="number" id="gen-startRow" placeholder="Start" value="2" min="1"></div>
+                <div><input type="number" id="gen-endRow" placeholder="End (Opt)" value="50" min="1"></div>
+              </div>
+            </div>
+          </div>
+        </details>
+
+        <!-- Sub-view A: Create Workbooks -->
+        <div id="gen-view-create">
+          <div class="card">
+            <div class="card-title">Workbook Creation</div>
+            <div class="form-group">
+              <label for="gen-templateId">Template Workbook (URL or ID)</label>
+              <input type="text" id="gen-templateId" placeholder="Paste Google Sheet URL or ID">
+            </div>
+            <div class="form-group">
+              <label for="gen-folderName">Target Folder (Name, URL, or ID)</label>
+              <input type="text" id="gen-folderName" value="Student Workbooks" placeholder="Folder name or Drive URL/ID">
+            </div>
+            <div class="form-group">
+              <label for="gen-namingPattern">File Naming Pattern</label>
+              <span class="sub-label">Use column letters in brackets, e.g. <code>&lt;C&gt;-&lt;A&gt; Workbook</code></span>
+              <input type="text" id="gen-namingPattern" value="<C>-<A> Workbook">
+            </div>
+          </div>
+
+          <details class="collapse-card">
+            <summary>
+              <span class="sum-left"><span class="sum-chevron">&#x25B8;</span> Cell Mappings</span>
+              <span id="gen-mapMeta" class="sum-meta">3 rules</span>
+            </summary>
+            <div class="collapse-body">
+              <span class="sub-label">Target cell supports <code>A1</code> or <code>SheetName!A1</code></span>
+              <div id="gen-mappingContainer"></div>
+              <button type="button" class="btn-dashed" onclick="genAddMappingRow()">+ Add Field Mapping</button>
+            </div>
+          </details>
+
+          <details class="collapse-card">
+            <summary>
+              <span class="sum-left"><span class="sum-chevron">&#x25B8;</span> Creation Options</span>
+              <span class="sum-meta">Folder &amp; Links</span>
+            </summary>
+            <div class="collapse-body">
+              <label class="checkbox-label" style="margin-top: 0;">
+                <input type="checkbox" id="gen-createInParent" checked> Create inside this workbook's Drive folder
+              </label>
+              <label class="checkbox-label">
+                <input type="checkbox" id="gen-writeAsLink" checked> Make Workbook ID a clickable link
+              </label>
+            </div>
+          </details>
+        </div>
+
+        <!-- Sub-view B: Share Workbooks -->
+        <div id="gen-view-share" style="display: none;">
+          <div class="card">
+            <div class="card-title">Sharing Settings</div>
+            <div class="form-inline">
+              <label for="gen-shareRole">Permission</label>
+              <select id="gen-shareRole">
+                <option value="editor">Editor</option>
+                <option value="commenter">Commenter</option>
+                <option value="viewer">Viewer</option>
+              </select>
+            </div>
+            <div class="form-inline">
+              <label for="gen-dateCol">Date Shared Col</label>
+              <select id="gen-dateCol"><option value="">(None)</option></select>
+            </div>
+            <span class="sub-label" style="margin-top: 6px;">Rows that already have a Date Shared value are skipped automatically.</span>
+          </div>
         </div>
       </div>
 
-      <div class="form-group">
-        <label>Row Range:</label>
-        <div class="row-flex">
-          <div><input type="number" id="gen-startRow" placeholder="Start" value="2" min="1"></div>
-          <div><input type="number" id="gen-endRow" placeholder="End (Opt)" value="50" min="1"></div>
+      <div class="panel-footer">
+        <div id="gen-status" class="status-box"></div>
+        <div id="gen-footer-create" class="btn-row">
+          <button class="btn" onclick="genRunPreview('previewGenerate')">Preview</button>
+          <button class="btn btn-primary" style="flex: 2;" onclick="genRunBatchGenerate()">Generate Workbooks</button>
+        </div>
+        <div id="gen-footer-share" class="btn-row" style="display: none;">
+          <button class="btn" onclick="genRunPreview('previewShare')">Preview</button>
+          <button class="btn btn-primary" style="flex: 2;" onclick="genRunBatchShare()">Share Workbooks</button>
         </div>
       </div>
-
-      <h3>File Naming &amp; Columns</h3>
-      <div class="form-group">
-        <span class="sub-label">Use column letters in angle brackets, e.g. <code>&lt;C&gt;-&lt;A&gt; Workbook</code></span>
-        <input type="text" id="gen-namingPattern" value="<C>-<A> Workbook">
-      </div>
-
-      <div class="form-inline">
-        <label for="gen-nameCol">Name Column:</label>
-        <select id="gen-nameCol"><option value="">Loading...</option></select>
-      </div>
-      <div class="form-inline">
-        <label for="gen-emailCol">Email Column:</label>
-        <select id="gen-emailCol"><option value="">Loading...</option></select>
-      </div>
-      <div class="form-inline">
-        <label for="gen-idCol">Workbook ID Col:</label>
-        <select id="gen-idCol"><option value="">Loading...</option></select>
-      </div>
-      <div class="form-inline">
-        <label for="gen-dateCol">Date Shared Col:</label>
-        <select id="gen-dateCol"><option value="">(None)</option></select>
-      </div>
-      <div class="form-inline">
-        <label for="gen-shareRole">Share Permission:</label>
-        <select id="gen-shareRole">
-          <option value="editor">Editor</option>
-          <option value="commenter">Commenter</option>
-          <option value="viewer">Viewer</option>
-        </select>
-      </div>
-      <label class="checkbox-label" style="margin-bottom: 8px;">
-        <input type="checkbox" id="gen-writeAsLink" checked> Make Workbook ID a clickable link
-      </label>
-
-      <h3>Cell Mappings</h3>
-      <span class="sub-label">Target cell supports <code>A1</code> or <code>SheetName!A1</code></span>
-      <div id="gen-mappingContainer"></div>
-      <button class="btn-dashed" onclick="genAddMappingRow()">+ Add Field Mapping</button>
-
-      <div class="btn-row">
-        <button class="btn btn-warn" onclick="genRunPreview('previewGenerate')">Preview Generate</button>
-        <button class="btn btn-primary" onclick="genRunBatchGenerate()">Run Generate</button>
-      </div>
-
-      <div class="btn-row">
-        <button class="btn btn-warn" onclick="genRunPreview('previewShare')">Preview Share</button>
-        <button class="btn btn-success" onclick="genRunBatchShare()">Run Share</button>
-      </div>
-
-      <div id="gen-status" class="status-box"></div>
     </div>
 
     <!-- ==================== TAB 2: PUSH FEEDBACK ==================== -->
     <div id="tab-feedback" class="panel">
-      <h3>Source Roster &amp; Columns</h3>
-
-      <div class="row-flex form-group">
-        <div style="flex: 2;">
-          <label for="fb-studentSheetSelect">Roster Sheet:</label>
-          <select id="fb-studentSheetSelect"><option value="">Loading...</option></select>
-        </div>
-        <div style="flex: 1;">
-          <label for="fb-headerRow">Header Row:</label>
-          <input type="number" id="fb-headerRow" value="1" min="1">
-        </div>
-      </div>
-
-      <div class="form-inline">
-        <label for="fb-idColumn">Workbook ID Col:</label>
-        <select id="fb-idColumn"><option value="">Loading...</option></select>
-      </div>
-      <div class="form-inline">
-        <label for="fb-feedbackCol">Feedback Col:</label>
-        <select id="fb-feedbackCol"><option value="">Loading...</option></select>
-      </div>
-      <div class="form-inline">
-        <label for="fb-dateCol">Date Pushed Col:</label>
-        <select id="fb-dateCol"><option value="">(None)</option></select>
-      </div>
-
-      <hr>
-
-      <h3>Destination in Student Workbook</h3>
-      <details class="optional-box">
-        <summary>Load sheet list from Template Workbook (optional)</summary>
-        <div class="form-group" style="margin-bottom: 6px;">
-          <input type="text" id="fb-templateId" placeholder="Paste Template Workbook URL or ID">
-          <button class="btn btn-full" style="margin-top: 5px;" onclick="fbLoadTemplateSheets()">Load Template Sheets</button>
-        </div>
-        <div class="form-group" style="margin-bottom: 0;">
-          <select id="fb-templateSheetSelect" disabled>
-            <option value="">-- Load Template First --</option>
-          </select>
-        </div>
-      </details>
-
-      <div class="form-group">
-        <div class="row-flex" style="margin-bottom: 8px;">
-          <div style="flex: 2;">
-            <span class="sub-label">Target Sheet Name (or fallback)</span>
-            <input type="text" id="fb-targetSheetName" placeholder="e.g. Feedback">
+      <div class="panel-body">
+        <details class="collapse-card">
+          <summary>
+            <span class="sum-left"><span class="sum-chevron">&#x25B8;</span> Roster &amp; Columns</span>
+            <span id="fb-rosterMeta" class="sum-meta">Loading...</span>
+          </summary>
+          <div class="collapse-body">
+            <div class="row-flex form-group">
+              <div style="flex: 2;">
+                <label for="fb-studentSheetSelect">Roster Sheet</label>
+                <select id="fb-studentSheetSelect"><option value="">Loading...</option></select>
+              </div>
+              <div style="flex: 1;">
+                <label for="fb-headerRow">Header Row</label>
+                <input type="number" id="fb-headerRow" value="1" min="1">
+              </div>
+            </div>
+            <div class="form-inline">
+              <label for="fb-idColumn">Workbook ID Col</label>
+              <select id="fb-idColumn"><option value="">Loading...</option></select>
+            </div>
+            <div class="form-group" style="margin-top: 8px;">
+              <label>Row Range</label>
+              <div class="row-flex">
+                <div><input type="number" id="fb-startRow" placeholder="Start" value="2" min="1"></div>
+                <div><input type="number" id="fb-endRow" placeholder="End (Opt)" min="1"></div>
+              </div>
+            </div>
           </div>
-          <div style="flex: 1;">
-            <span class="sub-label">Sheet GID (Opt)</span>
-            <input type="number" id="fb-targetGid" placeholder="e.g. 181683">
+        </details>
+
+        <div class="card">
+          <div class="card-title">Feedback to Push</div>
+          <div class="form-inline">
+            <label for="fb-feedbackCol">Feedback Col</label>
+            <select id="fb-feedbackCol"><option value="">Loading...</option></select>
           </div>
+          <div class="form-inline">
+            <label for="fb-dateCol">Date Pushed Col</label>
+            <select id="fb-dateCol"><option value="">(None)</option></select>
+          </div>
+          <label class="checkbox-label">
+            <input type="checkbox" id="fb-skipAlreadyPushed" checked> Skip rows already marked with a date
+          </label>
         </div>
-        <div class="row-flex" style="margin-bottom: 8px;">
-          <div>
-            <span class="sub-label">Match Col</span>
-            <input type="text" id="fb-matchCol" value="A" placeholder="e.g. A">
+
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Destination Sheet</div>
+            <button type="button" class="mini-btn" onclick="fbLoadTemplateSheets()">Load from Template</button>
           </div>
-          <div>
-            <span class="sub-label">Write Col</span>
-            <input type="text" id="fb-targetColumn" placeholder="e.g. B">
+          <div class="row-flex form-group">
+            <div style="flex: 2;">
+              <span class="sub-label">Target Sheet Name</span>
+              <input type="text" id="fb-targetSheetName" placeholder="e.g. Feedback">
+            </div>
+            <div style="flex: 1;">
+              <span class="sub-label">GID (Opt)</span>
+              <input type="number" id="fb-targetGid" placeholder="e.g. 181683">
+            </div>
           </div>
-          <div style="flex: 1.4;">
-            <span class="sub-label">Override Cell (Opt)</span>
-            <input type="text" id="fb-targetCell" placeholder="e.g. B2">
+          <div id="fb-templatePickerWrap" class="form-group" style="display: none;">
+            <select id="fb-templateSheetSelect" disabled>
+              <option value="">-- Choose a target sheet --</option>
+            </select>
           </div>
+          <details class="template-inline-drawer">
+            <summary>Change Template Workbook URL&#x2026;</summary>
+            <input type="text" id="fb-templateId" placeholder="Paste Template Workbook URL or ID">
+          </details>
         </div>
-        <div>
-          <span class="sub-label">If Assignment Name Not Found in Match Col</span>
-          <select id="fb-missingRowBehavior">
-            <option value="append_with_label">Append new row (with assignment title)</option>
-            <option value="skip_error">Skip &amp; report error</option>
-          </select>
-        </div>
+
+        <details class="collapse-card">
+          <summary>
+            <span class="sum-left"><span class="sum-chevron">&#x25B8;</span> Cell Placement Options</span>
+            <span id="fb-placeMeta" class="sum-meta">Match A → Write B</span>
+          </summary>
+          <div class="collapse-body">
+            <div class="row-flex form-group">
+              <div>
+                <span class="sub-label">Match Col</span>
+                <input type="text" id="fb-matchCol" value="A" placeholder="e.g. A">
+              </div>
+              <div>
+                <span class="sub-label">Write Col</span>
+                <input type="text" id="fb-targetColumn" placeholder="e.g. B">
+              </div>
+              <div style="flex: 1.4;">
+                <span class="sub-label">Override Cell</span>
+                <input type="text" id="fb-targetCell" placeholder="e.g. B2">
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="fb-missingRowBehavior">If Assignment Not Found</label>
+              <select id="fb-missingRowBehavior">
+                <option value="append_with_label">Append new row (with assignment title)</option>
+                <option value="skip_error">Skip &amp; report error</option>
+              </select>
+            </div>
+          </div>
+        </details>
+
+        <div id="fb-previewArea" class="preview-box" style="display: none;"></div>
       </div>
 
-      <div class="form-group">
-        <label>Row Range to Process:</label>
-        <div class="row-flex">
-          <div><input type="number" id="fb-startRow" placeholder="Start" value="2" min="1"></div>
-          <div><input type="number" id="fb-endRow" placeholder="End (Opt)" min="1"></div>
+      <div class="panel-footer">
+        <div id="fb-status" class="status-box"></div>
+        <div class="btn-row">
+          <button class="btn" onclick="fbPreviewPush()">Preview</button>
+          <button class="btn btn-primary" id="fb-pushBtn" style="flex: 2;" onclick="fbRunProcess()">Push Feedback</button>
         </div>
-        <label class="checkbox-label">
-          <input type="checkbox" id="fb-skipAlreadyPushed" checked> Skip rows that already have a Date Col value
-        </label>
       </div>
-
-      <div class="form-group">
-        <button class="btn btn-full" onclick="fbPreviewPush()">Preview Students</button>
-        <div id="fb-previewArea" class="preview-box" style="display:none;"></div>
-      </div>
-
-      <button class="btn btn-primary btn-full" id="fb-pushBtn" onclick="fbRunProcess()">Push Feedback</button>
-      <div id="fb-status" class="status-box"></div>
     </div>
 
     <!-- ==================== TAB 3: COPY SHEET ==================== -->
     <div id="tab-copysheet" class="panel">
-      <h3>Copy Sheet to Student Workbooks</h3>
+      <div class="panel-body">
+        <details class="collapse-card">
+          <summary>
+            <span class="sum-left"><span class="sum-chevron">&#x25B8;</span> Roster &amp; Columns</span>
+            <span id="cs-rosterMeta" class="sum-meta">Loading...</span>
+          </summary>
+          <div class="collapse-body">
+            <div class="row-flex form-group">
+              <div style="flex: 2;">
+                <label for="cs-studentSheetSelect">Roster Sheet</label>
+                <select id="cs-studentSheetSelect"><option value="">Loading...</option></select>
+              </div>
+              <div style="flex: 1;">
+                <label for="cs-headerRow">Header Row</label>
+                <input type="number" id="cs-headerRow" value="1" min="1">
+              </div>
+            </div>
+            <div class="form-inline">
+              <label for="cs-nameColumn">Name Col</label>
+              <select id="cs-nameColumn"><option value="">Loading...</option></select>
+            </div>
+            <div class="form-inline">
+              <label for="cs-idColumn">Workbook ID Col</label>
+              <select id="cs-idColumn"><option value="">Loading...</option></select>
+            </div>
+            <div class="form-group" style="margin-top: 8px;">
+              <label>Row Range</label>
+              <div class="row-flex">
+                <div><input type="number" id="cs-startRow" placeholder="Start" value="2" min="1"></div>
+                <div><input type="number" id="cs-endRow" placeholder="End (Opt)" min="1"></div>
+              </div>
+            </div>
+          </div>
+        </details>
 
-      <div class="form-group">
-        <label for="cs-templateId">Template Workbook URL or ID:</label>
-        <input type="text" id="cs-templateId" placeholder="Paste Template Spreadsheet URL or ID...">
-        <div class="btn-row" style="margin-top: 6px;">
-          <button class="btn btn-primary" onclick="csFetchTemplateSheets()" style="flex: 2;">Load Template Sheets</button>
-          <button class="btn" onclick="csOpenTemplateWorkbook()" style="flex: 1;">Open &#x2197;</button>
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Template Sheet to Copy</div>
+            <div style="display: flex; gap: 4px;">
+              <button type="button" class="mini-btn" onclick="csFetchTemplateSheets()">Load Sheets</button>
+              <button type="button" class="mini-btn subtle" title="Open Template Workbook" onclick="csOpenTemplateWorkbook()">&#x2197;</button>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="cs-templateSheetSelect">Select Sheet</label>
+            <select id="cs-templateSheetSelect" disabled>
+              <option value="">-- Click "Load Sheets" first --</option>
+            </select>
+            <div id="cs-protectionDetails" class="prot-info"></div>
+          </div>
+
+          <label class="checkbox-label">
+            <input type="checkbox" id="cs-makeVisible"> Make sheet visible in student workbooks
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="cs-allowNewSheet"> Create as new sheet if missing in student workbook
+          </label>
+
+          <details class="template-inline-drawer">
+            <summary>Template Workbook URL&#x2026;</summary>
+            <input type="text" id="cs-templateId" placeholder="Paste Template Spreadsheet URL or ID">
+          </details>
+        </div>
+
+        <div id="cs-previewArea" class="preview-box" style="display: none;"></div>
+      </div>
+
+      <div class="panel-footer">
+        <div id="cs-status" class="status-box"></div>
+        <div class="btn-row">
+          <button class="btn" onclick="csPreviewStudents()">Preview</button>
+          <button class="btn btn-primary" id="cs-copyBtn" style="flex: 2;" onclick="csRunCopyProcess()" disabled>Copy Sheet</button>
         </div>
       </div>
-
-      <div class="form-group">
-        <label for="cs-templateSheetSelect">Select Sheet to Copy:</label>
-        <select id="cs-templateSheetSelect" disabled>
-          <option value="">-- Load Template First --</option>
-        </select>
-        <div id="cs-protectionDetails" class="prot-info"></div>
-
-        <label class="checkbox-label">
-          <input type="checkbox" id="cs-makeVisible"> Make sheet visible in student workbooks
-        </label>
-        <label class="checkbox-label">
-          <input type="checkbox" id="cs-allowNewSheet"> Allow copying to a new sheet if target ID is missing
-        </label>
-      </div>
-
-      <hr>
-
-      <div class="row-flex form-group">
-        <div style="flex: 2;">
-          <label for="cs-studentSheetSelect">Roster Sheet:</label>
-          <select id="cs-studentSheetSelect"><option value="">Loading...</option></select>
-        </div>
-        <div style="flex: 1;">
-          <label for="cs-headerRow">Header Row:</label>
-          <input type="number" id="cs-headerRow" value="1" min="1">
-        </div>
-      </div>
-
-      <div class="form-inline">
-        <label for="cs-nameColumn">Name Col:</label>
-        <select id="cs-nameColumn"><option value="">Loading...</option></select>
-      </div>
-      <div class="form-inline">
-        <label for="cs-idColumn">Workbook ID Col:</label>
-        <select id="cs-idColumn"><option value="">Loading...</option></select>
-      </div>
-
-      <div class="form-group">
-        <label>Row Range to Process:</label>
-        <div class="row-flex">
-          <div><input type="number" id="cs-startRow" placeholder="Start Row" value="2" min="1"></div>
-          <div><input type="number" id="cs-endRow" placeholder="End Row (Optional)" min="1"></div>
-        </div>
-      </div>
-
-      <div class="form-group">
-        <button class="btn btn-full" onclick="csPreviewStudents()">Preview Target Students</button>
-        <div id="cs-previewArea" class="preview-box" style="display:none;"></div>
-      </div>
-
-      <button class="btn btn-success btn-full" id="cs-copyBtn" onclick="csRunCopyProcess()" disabled>Copy Sheet to Students</button>
-      <div id="cs-status" class="status-box"></div>
     </div>
 
     <!-- ==================== TAB 4: EMAIL PROGRESS SUMMARY ==================== -->
     <div id="tab-email" class="panel">
-      <h3>Source Sheet &amp; Recipients</h3>
+      <div class="panel-body">
+        <details class="collapse-card">
+          <summary>
+            <span class="sum-left"><span class="sum-chevron">&#x25B8;</span> Roster &amp; Columns</span>
+            <span id="em-rosterMeta" class="sum-meta">Loading...</span>
+          </summary>
+          <div class="collapse-body">
+            <div class="row-flex form-group">
+              <div style="flex: 2;">
+                <label for="em-sheetName">Sheet</label>
+                <select id="em-sheetName"><option value="">Loading...</option></select>
+              </div>
+              <div style="flex: 1;">
+                <label for="em-headerRow">Header Row</label>
+                <input type="number" id="em-headerRow" value="1" min="1">
+              </div>
+            </div>
+            <div class="form-inline">
+              <label for="em-nameCol">Name Col</label>
+              <select id="em-nameCol"><option value="">Loading...</option></select>
+            </div>
+            <div class="form-inline">
+              <label for="em-emailCol">Email Col</label>
+              <select id="em-emailCol"><option value="">Loading...</option></select>
+            </div>
+            <div class="form-inline">
+              <label for="em-workbookCol">Workbook Link</label>
+              <select id="em-workbookCol"><option value="">(None)</option></select>
+            </div>
+            <div class="form-inline">
+              <label for="em-dateCol">Date Sent Col</label>
+              <select id="em-dateCol"><option value="">(None)</option></select>
+            </div>
+            <div class="form-group" style="margin-top: 8px;">
+              <label>Row Range</label>
+              <div class="row-flex">
+                <div><input type="number" id="em-startRow" placeholder="Start" value="2" min="1"></div>
+                <div><input type="number" id="em-endRow" placeholder="End (Opt)" min="1"></div>
+              </div>
+            </div>
+          </div>
+        </details>
 
-      <div class="row-flex form-group">
-        <div style="flex: 2;">
-          <label for="em-sheetName">Sheet:</label>
-          <select id="em-sheetName"><option value="">Loading...</option></select>
-        </div>
-        <div style="flex: 1;">
-          <label for="em-headerRow">Header Row:</label>
-          <input type="number" id="em-headerRow" value="1" min="1">
-        </div>
-      </div>
-
-      <div class="form-inline">
-        <label for="em-nameCol">Name Column:</label>
-        <select id="em-nameCol"><option value="">Loading...</option></select>
-      </div>
-      <div class="form-inline">
-        <label for="em-emailCol">Email Column:</label>
-        <select id="em-emailCol"><option value="">Loading...</option></select>
-      </div>
-      <div class="form-inline">
-        <label for="em-workbookCol">Workbook Link Col:</label>
-        <select id="em-workbookCol"><option value="">(None)</option></select>
-      </div>
-      <div class="form-inline">
-        <label for="em-dateCol">Date Sent Col:</label>
-        <select id="em-dateCol"><option value="">(None)</option></select>
-      </div>
-
-      <div class="form-group">
-        <label>Student Row Range:</label>
-        <div class="row-flex">
-          <div><input type="number" id="em-startRow" placeholder="Start" value="2" min="1"></div>
-          <div><input type="number" id="em-endRow" placeholder="End (Optional)" min="1"></div>
-        </div>
-        <label class="checkbox-label">
-          <input type="checkbox" id="em-skipAlreadySent" checked> Skip rows that already have a Date Sent
-        </label>
-        <label class="checkbox-label">
-          <input type="checkbox" id="em-usePreferredName" checked> Use preferred name from <code>(...)</code> or <code>/</code>
-        </label>
-      </div>
-
-      <h3>Email Message</h3>
-      <div class="form-group">
-        <label for="em-subject">Subject:</label>
-        <input type="text" id="em-subject" value="Course Progress Summary" placeholder="Subject (supports <FirstName>, {{Column}})">
-      </div>
-      <div class="form-group">
-        <div class="insert-bar">
-          <label for="em-introText">Message:</label>
-          <select id="em-insertColSelect" title="Insert a sheet column or placeholder at cursor">
-            <option value="">+ Insert column...</option>
-          </select>
-        </div>
-        <textarea id="em-introText" rows="4">Hi &lt;FirstName&gt;,
+        <div class="card">
+          <div class="card-title">Message</div>
+          <div class="form-group">
+            <label for="em-subject">Subject</label>
+            <input type="text" id="em-subject" value="Course Progress Summary" placeholder="Subject (supports <FirstName>, {{Column}})">
+          </div>
+          <div class="form-group">
+            <div class="insert-bar">
+              <label for="em-introText">Body</label>
+              <select id="em-insertColSelect" title="Insert a sheet column or placeholder at cursor">
+                <option value="">+ Insert column...</option>
+              </select>
+            </div>
+            <textarea id="em-introText" rows="4">Hi &lt;FirstName&gt;,
 
 Here is a summary of what I currently have recorded for your work in the course. Please review the table below and let me know if you have any questions.</textarea>
-        <label class="checkbox-label">
-          <input type="checkbox" id="em-calloutStyle" checked> Style standalone <code>{{Column}}</code> lines as shaded callout box
-        </label>
-        <label class="checkbox-label">
-          <input type="checkbox" id="em-skipIfPlaceholdersBlank" checked> Skip student if all inserted <code>{{Column}}</code> cells are blank
-        </label>
-      </div>
-      <div class="form-group">
-        <label for="em-closingText">Closing / Signature:</label>
-        <textarea id="em-closingText" rows="2">Best regards,</textarea>
-      </div>
-
-      <details class="optional-box">
-        <summary>Optional Sender Settings (Name, Reply-To, CC)</summary>
-        <div class="form-group">
-          <label for="em-senderName">Display Name:</label>
-          <input type="text" id="em-senderName" placeholder="e.g. Prof. Smith">
-        </div>
-        <div class="form-group">
-          <label for="em-replyTo">Reply-To:</label>
-          <input type="email" id="em-replyTo" placeholder="Optional reply-to email">
-        </div>
-        <div class="form-group" style="margin-bottom: 0;">
-          <label for="em-cc">CC (for real sends/drafts):</label>
-          <input type="text" id="em-cc" placeholder="Optional comma-separated emails">
-        </div>
-      </details>
-
-      <div class="section-header-bar">
-        <h3>Tables (Optional)</h3>
-        <button type="button" class="mini-btn" onclick="emAddTableSection()">+ Add Table</button>
-      </div>
-      <div id="em-sectionsContainer"></div>
-
-      <details class="optional-box">
-        <summary>Table Formatting &amp; Grouping</summary>
-        <div class="form-group">
-          <label for="em-tableLayout">Multi-Table Layout:</label>
-          <select id="em-tableLayout">
-            <option value="separate">Separate titled tables</option>
-            <option value="sectioned">One combined table with section dividers</option>
-          </select>
-        </div>
-        <div class="row-flex form-group">
-          <div>
-            <label for="em-separator">Separator:</label>
-            <input type="text" id="em-separator" value=" - " placeholder="e.g.  - ">
           </div>
-          <div>
-            <label for="em-defaultValueHeader">Default Value Col:</label>
-            <input type="text" id="em-defaultValueHeader" value="% Complete" placeholder="e.g. % Complete">
+          <div class="form-group">
+            <label for="em-closingText">Closing</label>
+            <textarea id="em-closingText" rows="2">Best regards,</textarea>
           </div>
         </div>
-        <span class="sub-label">Example: <code>HW1 - % Complete</code> &amp; <code>HW1 - Notes</code> group into one row for <strong>HW1</strong>.</span>
-        <label class="checkbox-label">
-          <input type="checkbox" id="em-skipBlankItems"> Skip items where all columns are blank
-        </label>
-        <label class="checkbox-label">
-          <input type="checkbox" id="em-enableStatusBadges" checked> Highlight status/percentage badges in table
-        </label>
-      </details>
 
-      <h3>Preview &amp; Delivery (Gmail)</h3>
-      <div class="form-group">
-        <label for="em-testEmail">Test Preview Recipient:</label>
-        <input type="email" id="em-testEmail" placeholder="your.email@school.edu">
-        <label class="checkbox-label">
-          <input type="checkbox" id="em-saveAsDraft"> Save as Gmail Drafts instead of sending immediately
-        </label>
-        <div id="em-quotaInfo" class="quota-badge"></div>
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Tables (Optional)</div>
+            <button type="button" class="mini-btn" onclick="emAddTableSection()">+ Add Table</button>
+          </div>
+          <div id="em-sectionsContainer"></div>
+        </div>
+
+        <details class="collapse-card">
+          <summary>
+            <span class="sum-left"><span class="sum-chevron">&#x25B8;</span> Delivery &amp; Formatting Options</span>
+            <span class="sum-meta">Badges, Callouts, CC</span>
+          </summary>
+          <div class="collapse-body">
+            <div class="form-group">
+              <label for="em-testEmail">Test Preview Recipient</label>
+              <input type="email" id="em-testEmail" placeholder="your.email@school.edu">
+            </div>
+
+            <div class="form-group">
+              <label for="em-tableLayout">Multi-Table Layout</label>
+              <select id="em-tableLayout">
+                <option value="separate">Separate titled tables</option>
+                <option value="sectioned">One combined table with section dividers</option>
+              </select>
+            </div>
+
+            <div class="row-flex form-group">
+              <div>
+                <label for="em-separator">Header Separator</label>
+                <input type="text" id="em-separator" value=" - " placeholder="e.g.  - ">
+              </div>
+              <div>
+                <label for="em-defaultValueHeader">Default Value Col</label>
+                <input type="text" id="em-defaultValueHeader" value="% Complete" placeholder="e.g. % Complete">
+              </div>
+            </div>
+
+            <label class="checkbox-label">
+              <input type="checkbox" id="em-skipAlreadySent" checked> Skip rows already marked Date Sent
+            </label>
+            <label class="checkbox-label">
+              <input type="checkbox" id="em-usePreferredName" checked> Use preferred name from <code>(...)</code> or <code>/</code>
+            </label>
+            <label class="checkbox-label">
+              <input type="checkbox" id="em-calloutStyle" checked> Style standalone <code>{{Column}}</code> lines as callout box
+            </label>
+            <label class="checkbox-label">
+              <input type="checkbox" id="em-skipIfPlaceholdersBlank" checked> Skip student if all inserted <code>{{Column}}</code> cells are blank
+            </label>
+            <label class="checkbox-label">
+              <input type="checkbox" id="em-skipBlankItems"> Skip table items where all columns are blank
+            </label>
+            <label class="checkbox-label" style="margin-bottom: 10px;">
+              <input type="checkbox" id="em-enableStatusBadges" checked> Highlight status/percentage badges in table
+            </label>
+
+            <div class="form-group">
+              <label for="em-senderName">Sender Display Name (Opt)</label>
+              <input type="text" id="em-senderName" placeholder="e.g. Prof. Smith">
+            </div>
+            <div class="form-group">
+              <label for="em-replyTo">Reply-To (Opt)</label>
+              <input type="email" id="em-replyTo" placeholder="Optional reply-to email">
+            </div>
+            <div class="form-group">
+              <label for="em-cc">CC (for real sends/drafts)</label>
+              <input type="text" id="em-cc" placeholder="Optional comma-separated emails">
+            </div>
+          </div>
+        </details>
+
+        <div id="em-previewArea" class="preview-box" style="display: none;"></div>
       </div>
 
-      <div class="btn-row">
-        <button class="btn" onclick="emPreviewRecipients()">Recipients</button>
-        <button class="btn" id="em-modalBtn" onclick="emOpenPreviewModal()">Preview Email</button>
-        <button class="btn btn-warn" id="em-testBtn" onclick="emSendTestEmail()">Send Test</button>
+      <div class="panel-footer">
+        <div id="em-status" class="status-box"></div>
+        <div class="footer-meta-bar">
+          <label class="checkbox-label">
+            <input type="checkbox" id="em-saveAsDraft"> Save as Gmail Drafts
+          </label>
+          <span id="em-quotaInfo"></span>
+        </div>
+        <div class="btn-row">
+          <button class="btn" onclick="emPreviewRecipients()">Recipients</button>
+          <button class="btn" id="em-modalBtn" onclick="emOpenPreviewModal()">Preview</button>
+          <button class="btn" id="em-testBtn" onclick="emSendTestEmail()">Test</button>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-primary btn-full" id="em-sendBtn" onclick="emSendAllEmails()">Send Emails to Students</button>
+        </div>
       </div>
-      <div id="em-previewArea" class="preview-box" style="display:none;"></div>
-
-      <button class="btn btn-primary btn-full" id="em-sendBtn" onclick="emSendAllEmails()" style="margin-top: 8px;">Send Emails to Students</button>
-      <div id="em-status" class="status-box"></div>
     </div>
 
     <!-- ==================== TAB 5: COLLECT FROM STUDENT WORKBOOKS ==================== -->
     <div id="tab-collect" class="panel">
-      <h3>Master Workbook Destination</h3>
-
-      <div class="row-flex form-group">
-        <div style="flex: 2;">
-          <label for="col-studentSheetSelect">Roster Sheet:</label>
-          <select id="col-studentSheetSelect"><option value="">Loading...</option></select>
-        </div>
-        <div style="flex: 1;">
-          <label for="col-headerRow">Header Row:</label>
-          <input type="number" id="col-headerRow" value="1" min="1">
-        </div>
-      </div>
-
-      <div class="form-inline">
-        <label for="col-nameCol">Name Col:</label>
-        <select id="col-nameCol"><option value="">Loading...</option></select>
-      </div>
-      <div class="form-inline">
-        <label for="col-idCol">Workbook ID Col:</label>
-        <select id="col-idCol"><option value="">Loading...</option></select>
-      </div>
-      <div class="form-inline" id="col-destColRow">
-        <label for="col-destCol">Destination Col:</label>
-        <select id="col-destCol"><option value="">(None)</option></select>
-      </div>
-      <div class="form-inline">
-        <label for="col-lastModCol">Last Modified Col:</label>
-        <select id="col-lastModCol"><option value="">(None)</option></select>
-      </div>
-      <div class="form-inline">
-        <label for="col-dateCol">Date Collected Col:</label>
-        <select id="col-dateCol"><option value="">(None)</option></select>
-      </div>
-
-      <hr>
-
-      <h3>Source in Student Workbook</h3>
-      <div class="form-group">
-        <label for="col-extractMode">What to Collect:</label>
-        <select id="col-extractMode">
-          <option value="cell">Fixed cell (e.g. reflection box B5)</option>
-          <option value="match_row">Match row by assignment name</option>
-          <option value="last_modified">Drive Last Modified date only (fast)</option>
-        </select>
-      </div>
-
-      <div id="col-sourceSheetSection">
-        <details class="optional-box">
-          <summary>Load sheet list from Template Workbook (optional)</summary>
-          <div class="form-group" style="margin-bottom: 6px;">
-            <input type="text" id="col-templateId" placeholder="Paste Template Workbook URL or ID">
-            <button class="btn btn-full" style="margin-top: 5px;" onclick="colLoadTemplateSheets()">Load Template Sheets</button>
-          </div>
-          <div class="form-group" style="margin-bottom: 0;">
-            <select id="col-templateSheetSelect" disabled>
-              <option value="">-- Load Template First --</option>
-            </select>
+      <div class="panel-body">
+        <details class="collapse-card">
+          <summary>
+            <span class="sum-left"><span class="sum-chevron">&#x25B8;</span> Roster &amp; Columns</span>
+            <span id="col-rosterMeta" class="sum-meta">Loading...</span>
+          </summary>
+          <div class="collapse-body">
+            <div class="row-flex form-group">
+              <div style="flex: 2;">
+                <label for="col-studentSheetSelect">Roster Sheet</label>
+                <select id="col-studentSheetSelect"><option value="">Loading...</option></select>
+              </div>
+              <div style="flex: 1;">
+                <label for="col-headerRow">Header Row</label>
+                <input type="number" id="col-headerRow" value="1" min="1">
+              </div>
+            </div>
+            <div class="form-inline">
+              <label for="col-nameCol">Name Col</label>
+              <select id="col-nameCol"><option value="">Loading...</option></select>
+            </div>
+            <div class="form-inline">
+              <label for="col-idCol">Workbook ID Col</label>
+              <select id="col-idCol"><option value="">Loading...</option></select>
+            </div>
+            <div class="form-group" style="margin-top: 8px;">
+              <label>Row Range</label>
+              <div class="row-flex">
+                <div><input type="number" id="col-startRow" placeholder="Start" value="2" min="1"></div>
+                <div><input type="number" id="col-endRow" placeholder="End (Opt)" min="1"></div>
+              </div>
+            </div>
           </div>
         </details>
 
-        <div class="row-flex form-group">
-          <div style="flex: 2;">
-            <span class="sub-label">Source Sheet Name</span>
-            <input type="text" id="col-sourceSheetName" placeholder="e.g. Self-Assessment">
+        <div class="card">
+          <div class="card-title">What to Collect</div>
+          <div class="form-group">
+            <select id="col-extractMode">
+              <option value="cell">Fixed cell (e.g. reflection box B5)</option>
+              <option value="match_row">Match row by assignment name</option>
+              <option value="last_modified">Drive Last Modified date only (fast)</option>
+            </select>
           </div>
-          <div style="flex: 1;">
-            <span class="sub-label">Sheet GID (Opt)</span>
-            <input type="number" id="col-sourceGid" placeholder="e.g. 12345">
+          <div class="form-inline" id="col-destColRow">
+            <label for="col-destCol">Destination Col</label>
+            <select id="col-destCol"><option value="">(None)</option></select>
+          </div>
+          <div class="form-inline">
+            <label for="col-lastModCol">Last Modified Col</label>
+            <select id="col-lastModCol"><option value="">(None)</option></select>
+          </div>
+          <div class="form-inline">
+            <label for="col-dateCol">Date Collected</label>
+            <select id="col-dateCol"><option value="">(None)</option></select>
           </div>
         </div>
 
-        <div id="col-cellModeFields" class="form-group">
-          <label for="col-sourceCell">Source Cell (A1 notation):</label>
-          <input type="text" id="col-sourceCell" placeholder="e.g. B5">
-        </div>
+        <div id="col-sourceSheetSection" class="card">
+          <div class="card-header">
+            <div class="card-title">Source in Student Workbook</div>
+            <button type="button" class="mini-btn" onclick="colLoadTemplateSheets()">Load from Template</button>
+          </div>
+          <div class="row-flex form-group">
+            <div style="flex: 2;">
+              <span class="sub-label">Source Sheet Name</span>
+              <input type="text" id="col-sourceSheetName" placeholder="e.g. Self-Assessment">
+            </div>
+            <div style="flex: 1;">
+              <span class="sub-label">GID (Opt)</span>
+              <input type="number" id="col-sourceGid" placeholder="e.g. 12345">
+            </div>
+          </div>
+          <div id="col-templatePickerWrap" class="form-group" style="display: none;">
+            <select id="col-templateSheetSelect" disabled>
+              <option value="">-- Choose a source sheet --</option>
+            </select>
+          </div>
 
-        <div id="col-matchRowFields" class="form-group" style="display:none;">
-          <div class="row-flex" style="margin-bottom: 6px;">
-            <div>
-              <span class="sub-label">Match Col</span>
-              <input type="text" id="col-sourceMatchCol" value="A" placeholder="e.g. A">
+          <div id="col-cellModeFields" class="form-group">
+            <label for="col-sourceCell">Source Cell (A1 notation)</label>
+            <input type="text" id="col-sourceCell" placeholder="e.g. B5">
+          </div>
+
+          <div id="col-matchRowFields" class="form-group" style="display: none;">
+            <div class="row-flex" style="margin-bottom: 6px;">
+              <div>
+                <span class="sub-label">Match Col</span>
+                <input type="text" id="col-sourceMatchCol" value="A" placeholder="e.g. A">
+              </div>
+              <div>
+                <span class="sub-label">Value Col to Pull</span>
+                <input type="text" id="col-sourceValueCol" value="B" placeholder="e.g. C">
+              </div>
             </div>
             <div>
-              <span class="sub-label">Value Col to Pull</span>
-              <input type="text" id="col-sourceValueCol" value="B" placeholder="e.g. C">
+              <span class="sub-label">Match Label (blank = Destination header)</span>
+              <input type="text" id="col-matchLabel" placeholder="Optional override label">
             </div>
           </div>
-          <div>
-            <span class="sub-label">Match Label (blank = use Destination Col header)</span>
-            <input type="text" id="col-matchLabel" placeholder="Optional override label">
+
+          <details class="template-inline-drawer">
+            <summary>Change Template Workbook URL&#x2026;</summary>
+            <input type="text" id="col-templateId" placeholder="Paste Template Workbook URL or ID">
+          </details>
+        </div>
+
+        <details class="collapse-card">
+          <summary>
+            <span class="sum-left"><span class="sum-chevron">&#x25B8;</span> Collect Options</span>
+            <span class="sum-meta">Overwrite &amp; Speed</span>
+          </summary>
+          <div class="collapse-body">
+            <label class="checkbox-label" style="margin-top: 0;">
+              <input type="checkbox" id="col-onlyOverwriteNonEmpty" checked> Only overwrite if student cell is non-empty
+            </label>
+            <label class="checkbox-label">
+              <input type="checkbox" id="col-skipExistingDest"> Skip rows that already have a Destination value
+            </label>
+            <label class="checkbox-label">
+              <input type="checkbox" id="col-onlyIfModified"> Skip opening workbook if unchanged since Date Collected
+            </label>
           </div>
+        </details>
+
+        <div id="col-previewArea" class="preview-box" style="display: none;"></div>
+      </div>
+
+      <div class="panel-footer">
+        <div id="col-status" class="status-box"></div>
+        <div class="btn-row">
+          <button class="btn" onclick="colPreviewTargets()">Preview</button>
+          <button class="btn btn-primary" id="col-runBtn" style="flex: 2;" onclick="colRunCollect()">Collect from Students</button>
         </div>
       </div>
-
-      <div class="form-group">
-        <label>Row Range to Process:</label>
-        <div class="row-flex">
-          <div><input type="number" id="col-startRow" placeholder="Start" value="2" min="1"></div>
-          <div><input type="number" id="col-endRow" placeholder="End (Opt)" min="1"></div>
-        </div>
-        <label class="checkbox-label">
-          <input type="checkbox" id="col-onlyOverwriteNonEmpty" checked> Only overwrite if student cell is non-empty
-        </label>
-        <label class="checkbox-label">
-          <input type="checkbox" id="col-skipExistingDest"> Skip rows that already have a Destination value
-        </label>
-        <label class="checkbox-label">
-          <input type="checkbox" id="col-onlyIfModified"> Skip opening workbook if unchanged since Date Collected
-        </label>
-      </div>
-
-      <div class="form-group">
-        <button class="btn btn-full" onclick="colPreviewTargets()">Preview Target Students</button>
-        <div id="col-previewArea" class="preview-box" style="display:none;"></div>
-      </div>
-
-      <button class="btn btn-primary btn-full" id="col-runBtn" onclick="colRunCollect()">Collect from Student Workbooks</button>
-      <div id="col-status" class="status-box"></div>
     </div>
 
     <script>
-      // ==================== SHARED UTILITIES ====================
+      // ==================== SHARED STATE & NAVIGATION ====================
       let sharedCourseDefaults = {};
+      let lastActiveTab = 'generator';
       const sheetHeadersCache = {};
 
       function callBackend(action, payload) {
@@ -1051,10 +1293,6 @@ Here is a summary of what I currently have recorded for your work in the course.
         }
       }
 
-      /**
-       * Populates a column dropdown with loaded sheet headers ("A: Name"),
-       * preserving any previously saved column letter even if its header cell is blank.
-       */
       function populateColSelect(selectEl, columns, { includeNone = false, selectedValue = '' } = {}) {
         const normalizedVal = String(selectedValue || '').trim().toUpperCase();
         selectEl.innerHTML = '';
@@ -1106,12 +1344,81 @@ Here is a summary of what I currently have recorded for your work in the course.
       }
 
       function switchTab(tabId) {
+        lastActiveTab = tabId;
+        document.getElementById('settingsToggleBtn').classList.remove('active');
         document.querySelectorAll('.tab-btn').forEach(btn => {
           btn.classList.toggle('active', btn.dataset.tab === tabId);
         });
         document.querySelectorAll('.panel').forEach(panel => {
           panel.classList.toggle('active', panel.id === 'tab-' + tabId);
         });
+      }
+
+      function toggleSettingsPanel() {
+        const isOpen = document.getElementById('tab-settings').classList.contains('active');
+        if (isOpen) {
+          closeSettingsPanel();
+          return;
+        }
+        document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+        document.querySelectorAll('.panel').forEach(panel => panel.classList.remove('active'));
+        document.getElementById('tab-settings').classList.add('active');
+        document.getElementById('settingsToggleBtn').classList.add('active');
+      }
+
+      function closeSettingsPanel() {
+        switchTab(lastActiveTab || 'generator');
+      }
+
+      function formatRangeMeta(sheetName, startRow, endRow, extra) {
+        const parts = [];
+        if (sheetName) parts.push(sheetName);
+        if (startRow) parts.push(`R${startRow}–${endRow || 'end'}`);
+        if (extra) parts.push(extra);
+        return parts.join(' · ') || 'Configure';
+      }
+
+      function updateAllSummaryBadges() {
+        document.getElementById('gen-rosterMeta').textContent = formatRangeMeta(
+          document.getElementById('gen-sheetName').value,
+          document.getElementById('gen-startRow').value,
+          document.getElementById('gen-endRow').value,
+          document.getElementById('gen-idCol').value ? `ID:${document.getElementById('gen-idCol').value}` : ''
+        );
+        const mapCount = document.querySelectorAll('#gen-mappingContainer .map-row').length;
+        document.getElementById('gen-mapMeta').textContent = `${mapCount} rule${mapCount === 1 ? '' : 's'}`;
+
+        document.getElementById('fb-rosterMeta').textContent = formatRangeMeta(
+          document.getElementById('fb-studentSheetSelect').value,
+          document.getElementById('fb-startRow').value,
+          document.getElementById('fb-endRow').value,
+          document.getElementById('fb-idColumn').value ? `ID:${document.getElementById('fb-idColumn').value}` : ''
+        );
+        const fbOverride = document.getElementById('fb-targetCell').value.trim();
+        document.getElementById('fb-placeMeta').textContent = fbOverride
+          ? `Cell ${fbOverride}`
+          : `Match ${document.getElementById('fb-matchCol').value || 'A'} → ${document.getElementById('fb-targetColumn').value || 'B'}`;
+
+        document.getElementById('cs-rosterMeta').textContent = formatRangeMeta(
+          document.getElementById('cs-studentSheetSelect').value,
+          document.getElementById('cs-startRow').value,
+          document.getElementById('cs-endRow').value,
+          document.getElementById('cs-idColumn').value ? `ID:${document.getElementById('cs-idColumn').value}` : ''
+        );
+
+        document.getElementById('em-rosterMeta').textContent = formatRangeMeta(
+          document.getElementById('em-sheetName').value,
+          document.getElementById('em-startRow').value,
+          document.getElementById('em-endRow').value,
+          document.getElementById('em-dateCol').value ? `Date:${document.getElementById('em-dateCol').value}` : ''
+        );
+
+        document.getElementById('col-rosterMeta').textContent = formatRangeMeta(
+          document.getElementById('col-studentSheetSelect').value,
+          document.getElementById('col-startRow').value,
+          document.getElementById('col-endRow').value,
+          document.getElementById('col-idCol').value ? `ID:${document.getElementById('col-idCol').value}` : ''
+        );
       }
 
       /**
@@ -1167,7 +1474,7 @@ Here is a summary of what I currently have recorded for your work in the course.
               <strong style="color:#1a73e8;">${escapeHtml(actionLabel)} ${idx + 1} of ${items.length}</strong>
               <button type="button" class="stop-btn js-stop-btn">${cancelled ? 'Stopping...' : 'Stop'}</button>
             </div>
-            <div style="font-size:11px; color:#5f6368;">${escapeHtml(itemLabel)}</div>
+            <div style="font-size:10.5px; color:#5f6368;">${escapeHtml(itemLabel)}</div>
             <div class="progress-track"><div class="progress-fill" style="width:${pct}%;"></div></div>`;
           const stopBtn = statusDiv.querySelector('.js-stop-btn');
           if (stopBtn) {
@@ -1255,17 +1562,10 @@ Here is a summary of what I currently have recorded for your work in the course.
         };
       }
 
-      function cfgUpdateSummaryMeta(defaults) {
-        const meta = document.getElementById('cfg-summaryMeta');
-        if (!defaults || (!defaults.rosterSheet && !defaults.templateId)) {
-          meta.textContent = 'Click to configure';
-          return;
-        }
-        const parts = [];
-        if (defaults.rosterSheet) parts.push(defaults.rosterSheet);
-        if (defaults.workbookIdCol) parts.push(`WB:${defaults.workbookIdCol}`);
-        if (defaults.templateId) parts.push('Template ✓');
-        meta.textContent = parts.join(' · ') || 'Configured';
+      function cfgUpdateDotIndicator(defaults) {
+        const dot = document.getElementById('settingsDot');
+        const configured = Boolean(defaults && (defaults.rosterSheet || defaults.templateId));
+        dot.style.display = configured ? 'none' : 'block';
       }
 
       async function cfgLoadColumns(savedOverride, { resetForNewSheet = false } = {}) {
@@ -1310,7 +1610,7 @@ Here is a summary of what I currently have recorded for your work in the course.
           if (saved.endRow !== undefined) document.getElementById('cfg-endRow').value = saved.endRow;
 
           await cfgLoadColumns(saved);
-          cfgUpdateSummaryMeta(saved);
+          cfgUpdateDotIndicator(saved);
         } catch (err) {}
       }
 
@@ -1319,28 +1619,23 @@ Here is a summary of what I currently have recorded for your work in the course.
         const status = document.getElementById('cfg-status');
         const btn = document.getElementById('cfg-applyBtn');
         btn.disabled = true;
-        status.style.color = '#1a73e8';
-        status.textContent = 'Saving and syncing across all 4 tabs...';
+        status.innerHTML = '<span style="color:#1a73e8;">Saving and applying across all 5 tabs...</span>';
 
         try {
           await callBackend('saveCourseDefaults', defaults);
           sharedCourseDefaults = Object.assign({}, sharedCourseDefaults, defaults);
-          cfgUpdateSummaryMeta(defaults);
+          cfgUpdateDotIndicator(defaults);
 
-          // 1. Apply to Generate tab
+          // 1. Generate
           if (defaults.templateId) document.getElementById('gen-templateId').value = defaults.templateId;
           if (defaults.rosterSheet) document.getElementById('gen-sheetName').value = defaults.rosterSheet;
           if (defaults.headerRow) document.getElementById('gen-headerRow').value = defaults.headerRow;
           if (defaults.startRow) document.getElementById('gen-startRow').value = defaults.startRow;
           if (defaults.endRow !== undefined) document.getElementById('gen-endRow').value = defaults.endRow;
-          await genLoadColumns({
-            nameCol: defaults.nameCol,
-            emailCol: defaults.emailCol,
-            idCol: defaults.workbookIdCol
-          });
+          await genLoadColumns({ nameCol: defaults.nameCol, emailCol: defaults.emailCol, idCol: defaults.workbookIdCol });
           genSaveSettings();
 
-          // 2. Apply to Feedback tab
+          // 2. Feedback
           if (defaults.rosterSheet) document.getElementById('fb-studentSheetSelect').value = defaults.rosterSheet;
           if (defaults.headerRow) document.getElementById('fb-headerRow').value = defaults.headerRow;
           if (defaults.templateId) document.getElementById('fb-templateId').value = defaults.templateId;
@@ -1349,53 +1644,52 @@ Here is a summary of what I currently have recorded for your work in the course.
           await fbLoadColumns({ studentIdCol: defaults.workbookIdCol });
           fbSaveSettings();
 
-          // 3. Apply to Copy Sheet tab
+          // 3. Copy Sheet
           if (defaults.templateId) document.getElementById('cs-templateId').value = defaults.templateId;
           if (defaults.rosterSheet) document.getElementById('cs-studentSheetSelect').value = defaults.rosterSheet;
           if (defaults.headerRow) document.getElementById('cs-headerRow').value = defaults.headerRow;
           if (defaults.startRow) document.getElementById('cs-startRow').value = defaults.startRow;
           if (defaults.endRow !== undefined) document.getElementById('cs-endRow').value = defaults.endRow;
-          await csLoadColumns({
-            studentNameCol: defaults.nameCol,
-            studentIdCol: defaults.workbookIdCol
-          });
+          await csLoadColumns({ studentNameCol: defaults.nameCol, studentIdCol: defaults.workbookIdCol });
           csSaveSettings();
 
-          // 4. Apply to Email tab
+          // 4. Email
           if (defaults.rosterSheet) document.getElementById('em-sheetName').value = defaults.rosterSheet;
           if (defaults.headerRow) document.getElementById('em-headerRow').value = defaults.headerRow;
           if (defaults.startRow) document.getElementById('em-startRow').value = defaults.startRow;
           if (defaults.endRow !== undefined) document.getElementById('em-endRow').value = defaults.endRow;
-          await emLoadColumns({
-            nameCol: defaults.nameCol,
-            emailCol: defaults.emailCol,
-            workbookCol: defaults.workbookIdCol
-          });
+          await emLoadColumns({ nameCol: defaults.nameCol, emailCol: defaults.emailCol, workbookCol: defaults.workbookIdCol });
           emSaveSettings();
 
-          // 5. Apply to Collect tab
+          // 5. Collect
           if (defaults.rosterSheet) document.getElementById('col-studentSheetSelect').value = defaults.rosterSheet;
           if (defaults.headerRow) document.getElementById('col-headerRow').value = defaults.headerRow;
           if (defaults.templateId) document.getElementById('col-templateId').value = defaults.templateId;
           if (defaults.startRow) document.getElementById('col-startRow').value = defaults.startRow;
           if (defaults.endRow !== undefined) document.getElementById('col-endRow').value = defaults.endRow;
-          await colLoadColumns({
-            studentNameCol: defaults.nameCol,
-            studentIdCol: defaults.workbookIdCol
-          });
+          await colLoadColumns({ studentNameCol: defaults.nameCol, studentIdCol: defaults.workbookIdCol });
           colSaveSettings();
 
-          status.style.color = '#137333';
-          status.textContent = 'Saved and applied to all 5 tabs!';
+          updateAllSummaryBadges();
+          status.innerHTML = '<span style="color:#137333;"><strong>Saved!</strong> Applied defaults to all 5 tabs.</span>';
         } catch (err) {
-          status.style.color = '#d93025';
-          status.textContent = 'Error: ' + err.message;
+          status.innerHTML = '<span style="color:#d93025;">Error: ' + escapeHtml(err.message) + '</span>';
         } finally {
           btn.disabled = false;
         }
       }
 
       // ==================== TAB 1: GENERATOR ====================
+      function genSwitchMode(mode) {
+        const isCreate = mode !== 'share';
+        document.getElementById('gen-seg-create').classList.toggle('active', isCreate);
+        document.getElementById('gen-seg-share').classList.toggle('active', !isCreate);
+        document.getElementById('gen-view-create').style.display = isCreate ? 'block' : 'none';
+        document.getElementById('gen-view-share').style.display = isCreate ? 'none' : 'block';
+        document.getElementById('gen-footer-create').style.display = isCreate ? 'flex' : 'none';
+        document.getElementById('gen-footer-share').style.display = isCreate ? 'none' : 'flex';
+      }
+
       async function genLoadColumns(savedOverride, { resetForNewSheet = false } = {}) {
         const sheetName = document.getElementById('gen-sheetName').value;
         const headerRow = document.getElementById('gen-headerRow').value || 1;
@@ -1429,6 +1723,7 @@ Here is a summary of what I currently have recorded for your work in the course.
               ? curDate
               : (curDate || guessColumnLetter(cols, /date.*shared|shared/i))
           });
+          updateAllSummaryBadges();
         } catch (err) {}
       }
 
@@ -1448,16 +1743,11 @@ Here is a summary of what I currently have recorded for your work in the course.
           const effectiveTemplate = (saved && saved.templateId) || sharedCourseDefaults.templateId || '';
           if (effectiveTemplate) document.getElementById('gen-templateId').value = effectiveTemplate;
 
-          const effectiveHeaderRow = (saved && saved.headerRow) || sharedCourseDefaults.headerRow || '1';
-          document.getElementById('gen-headerRow').value = effectiveHeaderRow;
-
-          const effectiveStartRow = (saved && saved.startRow) || sharedCourseDefaults.startRow || '2';
-          document.getElementById('gen-startRow').value = effectiveStartRow;
-
-          const effectiveEndRow = saved && saved.endRow !== undefined
+          document.getElementById('gen-headerRow').value = (saved && saved.headerRow) || sharedCourseDefaults.headerRow || '1';
+          document.getElementById('gen-startRow').value = (saved && saved.startRow) || sharedCourseDefaults.startRow || '2';
+          document.getElementById('gen-endRow').value = saved && saved.endRow !== undefined
             ? saved.endRow
             : (sharedCourseDefaults.endRow !== undefined ? sharedCourseDefaults.endRow : '50');
-          document.getElementById('gen-endRow').value = effectiveEndRow;
 
           if (saved) {
             if (saved.folderName) document.getElementById('gen-folderName').value = saved.folderName;
@@ -1479,6 +1769,7 @@ Here is a summary of what I currently have recorded for your work in the course.
           }
 
           await genLoadColumns(saved || {});
+          updateAllSummaryBadges();
         } catch (err) {
           document.getElementById('gen-status').innerHTML =
             '<span style="color:#d93025;">Failed to load settings: ' + escapeHtml(err.message) + '</span>';
@@ -1511,15 +1802,18 @@ Here is a summary of what I currently have recorded for your work in the course.
         });
 
         const delBtn = document.createElement('button');
+        delBtn.type = 'button';
         delBtn.className = 'map-del';
-        delBtn.textContent = 'X';
+        delBtn.textContent = '✕';
         delBtn.onclick = () => {
           div.remove();
+          updateAllSummaryBadges();
           genSaveSettings();
         };
         div.appendChild(delBtn);
 
         container.appendChild(div);
+        updateAllSummaryBadges();
       }
 
       function genAddDefaultMappings() {
@@ -1559,6 +1853,7 @@ Here is a summary of what I currently have recorded for your work in the course.
       }
 
       function genSaveSettings() {
+        updateAllSummaryBadges();
         callBackend('saveSettings', genCollectSettings()).catch(() => {});
       }
 
@@ -1599,10 +1894,7 @@ Here is a summary of what I currently have recorded for your work in the course.
               return;
             }
 
-            const confirmed = confirm(
-              `Generate ${scan.total} new student workbook(s) in folder "${prep.folderName}"?`
-            );
-            if (!confirmed) {
+            if (!confirm(`Generate ${scan.total} new student workbook(s) in folder "${prep.folderName}"?`)) {
               statusDiv.textContent = 'Generation cancelled.';
               return;
             }
@@ -1640,10 +1932,7 @@ Here is a summary of what I currently have recorded for your work in the course.
               return;
             }
 
-            const confirmed = confirm(
-              `Share ${scan.total} workbook(s) with students as "${settings.shareRole}"?`
-            );
-            if (!confirmed) {
+            if (!confirm(`Share ${scan.total} workbook(s) with students as "${settings.shareRole}"?`)) {
               statusDiv.textContent = 'Sharing cancelled.';
               return;
             }
@@ -1695,6 +1984,7 @@ Here is a summary of what I currently have recorded for your work in the course.
               ? curDate
               : (curDate || guessColumnLetter(cols, /date.*push|date.*sent|pushed/i))
           });
+          updateAllSummaryBadges();
         } catch (err) {}
       }
 
@@ -1719,16 +2009,23 @@ Here is a summary of what I currently have recorded for your work in the course.
       }
 
       function fbSaveSettings() {
+        updateAllSummaryBadges();
         callBackend('saveFeedbackSettings', fbCollectOptions()).catch(() => {});
       }
 
       async function fbLoadTemplateSheets() {
-        const templateId = document.getElementById('fb-templateId').value.trim();
-        if (!templateId) return alert('Please paste a Template Workbook URL or ID first.');
-
+        const templateId =
+          document.getElementById('fb-templateId').value.trim() || sharedCourseDefaults.templateId || '';
+        if (!templateId) {
+          return alert('Set a Template Workbook URL in ⚙ Course Defaults or under "Change Template Workbook URL…".');
+        }
+        document.getElementById('fb-templateId').value = templateId;
         fbSaveSettings();
+
+        const wrap = document.getElementById('fb-templatePickerWrap');
         const select = document.getElementById('fb-templateSheetSelect');
-        select.innerHTML = '<option>Loading...</option>';
+        wrap.style.display = 'block';
+        select.innerHTML = '<option>Loading template sheets...</option>';
         select.disabled = true;
 
         try {
@@ -1792,6 +2089,7 @@ Here is a summary of what I currently have recorded for your work in the course.
         const pDiv = document.getElementById('fb-previewArea');
         pDiv.style.display = 'block';
         pDiv.textContent = 'Scanning...';
+        pDiv.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 
         try {
           const res = await callBackend('previewFeedbackPush', options);
@@ -1828,8 +2126,7 @@ Here is a summary of what I currently have recorded for your work in the course.
               return;
             }
 
-            const confirmed = confirm(`Push feedback to ${res.total} student workbook(s)?`);
-            if (!confirmed) {
+            if (!confirm(`Push feedback to ${res.total} student workbook(s)?`)) {
               statusDiv.textContent = 'Push cancelled.';
               return;
             }
@@ -1872,6 +2169,7 @@ Here is a summary of what I currently have recorded for your work in the course.
             includeNone: false,
             selectedValue: curId || sharedCourseDefaults.workbookIdCol || guessColumnLetter(cols, /workbook|wkbk|tracker|file.*id/i, 1)
           });
+          updateAllSummaryBadges();
         } catch (err) {}
       }
 
@@ -1890,6 +2188,7 @@ Here is a summary of what I currently have recorded for your work in the course.
       }
 
       function csSaveSettings() {
+        updateAllSummaryBadges();
         callBackend('saveCopySheetSettings', csCollectSettings()).catch(() => {});
       }
 
@@ -1904,14 +2203,9 @@ Here is a summary of what I currently have recorded for your work in the course.
           const effectiveTemplate = saved.templateId || sharedCourseDefaults.templateId || '';
           if (effectiveTemplate) document.getElementById('cs-templateId').value = effectiveTemplate;
 
-          const effectiveHeaderRow = saved.headerRow || sharedCourseDefaults.headerRow || '1';
-          document.getElementById('cs-headerRow').value = effectiveHeaderRow;
-
-          const effectiveStartRow = saved.startRow || sharedCourseDefaults.startRow || '2';
-          document.getElementById('cs-startRow').value = effectiveStartRow;
-
-          const effectiveEndRow = saved.endRow !== undefined ? saved.endRow : (sharedCourseDefaults.endRow || '');
-          document.getElementById('cs-endRow').value = effectiveEndRow;
+          document.getElementById('cs-headerRow').value = saved.headerRow || sharedCourseDefaults.headerRow || '1';
+          document.getElementById('cs-startRow').value = saved.startRow || sharedCourseDefaults.startRow || '2';
+          document.getElementById('cs-endRow').value = saved.endRow !== undefined ? saved.endRow : (sharedCourseDefaults.endRow || '');
 
           if (saved.makeVisible !== undefined) document.getElementById('cs-makeVisible').checked = saved.makeVisible;
           if (saved.allowNewSheet !== undefined) document.getElementById('cs-allowNewSheet').checked = saved.allowNewSheet;
@@ -1923,8 +2217,8 @@ Here is a summary of what I currently have recorded for your work in the course.
       }
 
       function csOpenTemplateWorkbook() {
-        const raw = document.getElementById('cs-templateId').value.trim();
-        if (!raw) return alert('Please enter a Template Workbook URL or ID first.');
+        const raw = document.getElementById('cs-templateId').value.trim() || sharedCourseDefaults.templateId || '';
+        if (!raw) return alert('Set a Template Workbook URL in ⚙ Course Defaults or under "Template Workbook URL…".');
         const id = extractSheetIdClient(raw);
         let url = `https://docs.google.com/spreadsheets/d/${id}/edit`;
         const sheetSelect = document.getElementById('cs-templateSheetSelect');
@@ -1933,8 +2227,9 @@ Here is a summary of what I currently have recorded for your work in the course.
       }
 
       async function csFetchTemplateSheets() {
-        const id = document.getElementById('cs-templateId').value.trim();
-        if (!id) return alert('Please supply a Template Workbook URL or ID.');
+        const id = document.getElementById('cs-templateId').value.trim() || sharedCourseDefaults.templateId || '';
+        if (!id) return alert('Set a Template Workbook URL in ⚙ Course Defaults or under "Template Workbook URL…".');
+        document.getElementById('cs-templateId').value = id;
 
         csSaveSettings();
         const statusDiv = document.getElementById('cs-status');
@@ -1985,6 +2280,7 @@ Here is a summary of what I currently have recorded for your work in the course.
         const previewDiv = document.getElementById('cs-previewArea');
         previewDiv.style.display = 'block';
         previewDiv.textContent = 'Loading student preview...';
+        previewDiv.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 
         try {
           const res = await callBackend('previewStudentsToAffect', options);
@@ -2027,10 +2323,7 @@ Here is a summary of what I currently have recorded for your work in the course.
               return;
             }
 
-            const confirmed = confirm(
-              `Copy "${selectedSheetLabel}" to ${preview.total} student workbook(s)?`
-            );
-            if (!confirmed) {
+            if (!confirm(`Copy "${selectedSheetLabel}" to ${preview.total} student workbook(s)?`)) {
               statusDiv.textContent = 'Copy cancelled.';
               return;
             }
@@ -2053,7 +2346,7 @@ Here is a summary of what I currently have recorded for your work in the course.
 
       // ==================== TAB 4: EMAIL PROGRESS SUMMARY ====================
       let emLoadedColumns = [];
-      let emTableSections = []; // [{ title, itemHeaderLabel, selectedCols, open }]
+      let emTableSections = [];
 
       function emCollectOptions() {
         const cleanSections = emTableSections.map(s => ({
@@ -2093,20 +2386,21 @@ Here is a summary of what I currently have recorded for your work in the course.
       }
 
       function emSaveSettings() {
+        updateAllSummaryBadges();
         callBackend('saveEmailSettings', emCollectOptions()).catch(() => {});
       }
 
       function emSyncDraftButtonLabel() {
         const isDraft = document.getElementById('em-saveAsDraft').checked;
         document.getElementById('em-sendBtn').textContent = isDraft
-          ? 'Create Gmail Drafts for Students'
+          ? 'Create Gmail Drafts'
           : 'Send Emails to Students';
       }
 
       function emUpdateQuotaDisplay(quota) {
         const el = document.getElementById('em-quotaInfo');
         if (quota !== null && quota !== undefined) {
-          el.textContent = `Remaining Gmail daily quota: ${Number(quota).toLocaleString()}`;
+          el.textContent = `Quota: ${Number(quota).toLocaleString()} left`;
         }
       }
 
@@ -2200,7 +2494,6 @@ Here is a summary of what I currently have recorded for your work in the course.
       }
 
       function emAddTableSection() {
-        // Collapse other cards so only the newly added section is expanded
         emTableSections.forEach(s => (s.open = false));
         const nextNum = emTableSections.length + 1;
         emTableSections.push({
@@ -2268,11 +2561,10 @@ Here is a summary of what I currently have recorded for your work in the course.
 
         if (emTableSections.length === 0) {
           container.innerHTML =
-            '<div class="empty-tables-hint">No tables attached &mdash; email will send your message and any inserted <code>{{Column}}</code> values only. Click <strong>+ Add Table</strong> to include one or more tables.</div>';
+            '<div class="empty-tables-hint">No tables attached &mdash; sends your message &amp; any inserted <code>{{Column}}</code> cells only.</div>';
           return;
         }
 
-        // Map columns used in other sections so we can show subtle hints
         const colOwnerMap = {};
         emTableSections.forEach((sec, idx) => {
           const name = sec.title || `Table ${idx + 1}`;
@@ -2290,7 +2582,6 @@ Here is a summary of what I currently have recorded for your work in the course.
             sec.open = details.open;
           });
 
-          // Summary header bar
           const summary = document.createElement('summary');
           const titleWrap = document.createElement('span');
           titleWrap.className = 'sec-title-wrap';
@@ -2324,26 +2615,24 @@ Here is a summary of what I currently have recorded for your work in the course.
             return btn;
           };
 
-          actions.appendChild(mkIconBtn('↑', 'Move section up', idx === 0, '', () => emMoveSection(idx, -1)));
+          actions.appendChild(mkIconBtn('↑', 'Move up', idx === 0, '', () => emMoveSection(idx, -1)));
           actions.appendChild(
-            mkIconBtn('↓', 'Move section down', idx === emTableSections.length - 1, '', () => emMoveSection(idx, 1))
+            mkIconBtn('↓', 'Move down', idx === emTableSections.length - 1, '', () => emMoveSection(idx, 1))
           );
-          actions.appendChild(mkIconBtn('✕', 'Remove table section', false, 'danger', () => emRemoveSection(idx)));
+          actions.appendChild(mkIconBtn('✕', 'Remove table', false, 'danger', () => emRemoveSection(idx)));
 
           summary.appendChild(titleWrap);
           summary.appendChild(actions);
           details.appendChild(summary);
 
-          // Body
           const body = document.createElement('div');
           body.className = 'table-section-body';
 
-          // Title + Item Header inputs
           const rowFields = document.createElement('div');
           rowFields.className = 'row-flex form-group';
 
           const titleCol = document.createElement('div');
-          titleCol.innerHTML = '<label>Section Title:</label>';
+          titleCol.innerHTML = '<label>Section Title</label>';
           const titleInput = document.createElement('input');
           titleInput.type = 'text';
           titleInput.placeholder = 'e.g. Homework';
@@ -2356,7 +2645,7 @@ Here is a summary of what I currently have recorded for your work in the course.
           titleCol.appendChild(titleInput);
 
           const itemCol = document.createElement('div');
-          itemCol.innerHTML = '<label>Item Header:</label>';
+          itemCol.innerHTML = '<label>Item Header</label>';
           const itemInput = document.createElement('input');
           itemInput.type = 'text';
           itemInput.placeholder = 'e.g. HW';
@@ -2372,24 +2661,22 @@ Here is a summary of what I currently have recorded for your work in the course.
           rowFields.appendChild(itemCol);
           body.appendChild(rowFields);
 
-          // Mini actions
           const mini = document.createElement('div');
           mini.className = 'mini-actions';
           const selBtn = document.createElement('button');
           selBtn.type = 'button';
-          selBtn.className = 'mini-btn';
+          selBtn.className = 'mini-btn subtle';
           selBtn.textContent = 'Select Unassigned';
           selBtn.onclick = () => emSelectUnassignedCols(idx);
           const clrBtn = document.createElement('button');
           clrBtn.type = 'button';
-          clrBtn.className = 'mini-btn';
+          clrBtn.className = 'mini-btn subtle';
           clrBtn.textContent = 'Clear';
           clrBtn.onclick = () => emClearSectionCols(idx);
           mini.appendChild(selBtn);
           mini.appendChild(clrBtn);
           body.appendChild(mini);
 
-          // Column checklist
           const checklist = document.createElement('div');
           checklist.className = 'col-checklist';
           const selectedSet = new Set(sec.selectedCols || []);
@@ -2499,16 +2786,15 @@ Here is a summary of what I currently have recorded for your work in the course.
               title: s.title || '',
               itemHeaderLabel: s.itemHeaderLabel || 'Item',
               selectedCols: (s.selectedCols || []).filter(l => validLetters.has(l)),
-              open: saved.tableSections.length === 1 && idx === 0
+              open: false
             }));
           } else if (Array.isArray(saved.selectedCols) && saved.selectedCols.length > 0) {
-            // Seamless migration from legacy single-table settings
             emTableSections = [
               {
                 title: '',
                 itemHeaderLabel: saved.itemHeaderLabel || 'HW',
                 selectedCols: saved.selectedCols.filter(l => validLetters.has(l)),
-                open: true
+                open: false
               }
             ];
           } else {
@@ -2518,6 +2804,7 @@ Here is a summary of what I currently have recorded for your work in the course.
           }
 
           emRenderSections();
+          updateAllSummaryBadges();
         } catch (err) {
           document.getElementById('em-sectionsContainer').innerHTML =
             '<span style="color:#d93025;">Error loading columns: ' + escapeHtml(err.message) + '</span>';
@@ -2571,7 +2858,7 @@ Here is a summary of what I currently have recorded for your work in the course.
 
       function emValidateBeforeAction(options) {
         if (!options.emailCol) {
-          alert('Please select an Email column.');
+          alert('Please select an Email column (under Roster & Columns).');
           return false;
         }
         const hasTableCols = (options.tableSections || []).some(s => s.selectedCols && s.selectedCols.length > 0);
@@ -2590,16 +2877,17 @@ Here is a summary of what I currently have recorded for your work in the course.
         const pDiv = document.getElementById('em-previewArea');
         pDiv.style.display = 'block';
         pDiv.textContent = 'Scanning sheet...';
+        pDiv.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 
         try {
           const res = await callBackend('previewProgressEmails', options);
           emUpdateQuotaDisplay(res.remainingQuota);
 
           const skippedParts = [];
-          if (res.skippedSent > 0) skippedParts.push(`${res.skippedSent} already sent`);
+          if (res.skippedSent > 0) skippedParts.push(`${res.skippedSent} sent`);
           if (res.skippedDrafts > 0) skippedParts.push(`${res.skippedDrafts} drafted`);
-          if (res.skippedBlankContent > 0) skippedParts.push(`${res.skippedBlankContent} blank cell content`);
-          if (res.skippedInvalid > 0) skippedParts.push(`${res.skippedInvalid} missing/invalid email`);
+          if (res.skippedBlankContent > 0) skippedParts.push(`${res.skippedBlankContent} blank cell`);
+          if (res.skippedInvalid > 0) skippedParts.push(`${res.skippedInvalid} invalid email`);
           const skippedNote = skippedParts.length ? ` (Skipped: ${skippedParts.join(', ')})` : '';
 
           if (!res || res.total === 0) {
@@ -2611,8 +2899,8 @@ Here is a summary of what I currently have recorded for your work in the course.
             `<strong>${res.total} Recipient(s) Ready:</strong>${escapeHtml(skippedNote)}<br>` +
             res.recipients
               .map(r => {
-                const prefBadge = r.preferredUsed ? ' <span style="color:#137333;">[preferred]</span>' : '';
-                const wbBadge = r.workbookUrl ? ' <span style="color:#1a73e8;">[wb link]</span>' : '';
+                const prefBadge = r.preferredUsed ? ' <span style="color:#137333;">[pref]</span>' : '';
+                const wbBadge = r.workbookUrl ? ' <span style="color:#1a73e8;">[wb]</span>' : '';
                 return `• Row ${r.row}: <strong>${escapeHtml(r.name)}</strong> (Hi ${escapeHtml(r.firstName)}) &lt;${escapeHtml(r.email)}&gt;${prefBadge}${wbBadge}`;
               })
               .join('<br>');
@@ -2644,7 +2932,9 @@ Here is a summary of what I currently have recorded for your work in the course.
       async function emSendTestEmail() {
         const options = emCollectOptions();
         if (!emValidateBeforeAction(options)) return;
-        if (!options.testEmail) return alert('Please enter a Test Preview Recipient email address.');
+        if (!options.testEmail) {
+          return alert('Enter a Test Preview Recipient email under "Delivery & Formatting Options".');
+        }
 
         emSaveSettings();
         const statusDiv = document.getElementById('em-status');
@@ -2658,11 +2948,10 @@ Here is a summary of what I currently have recorded for your work in the course.
           const detail =
             res.sectionCount > 0
               ? `${res.sectionCount} table(s), ${res.itemCount} row(s)`
-              : 'message-only (no table)';
+              : 'message-only';
           statusDiv.innerHTML =
-            `<span style="color:#137333;"><strong>Test email sent!</strong></span><br>` +
-            `Sent to: <strong>${escapeHtml(res.testEmail)}</strong><br>` +
-            `Random sample (Row ${res.studentRow}): <strong>${escapeHtml(res.studentToHeader || res.studentName)}</strong> (${detail})`;
+            `<span style="color:#137333;"><strong>Test sent</strong> to ${escapeHtml(res.testEmail)}</span><br>` +
+            `Sample (Row ${res.studentRow}): <strong>${escapeHtml(res.studentToHeader || res.studentName)}</strong> (${detail})`;
         } catch (err) {
           statusDiv.innerHTML = '<span style="color:#d93025;">Error: ' + escapeHtml(err.message) + '</span>';
         } finally {
@@ -2691,13 +2980,13 @@ Here is a summary of what I currently have recorded for your work in the course.
 
             if (!options.saveAsDraft && scan.remainingQuota !== null && scan.total > scan.remainingQuota) {
               statusDiv.innerHTML =
-                `<span style="color:#d93025;">Not enough Gmail quota remaining (${scan.remainingQuota} left, ${scan.total} needed).</span>`;
+                `<span style="color:#d93025;">Not enough Gmail quota (${scan.remainingQuota} left, ${scan.total} needed).</span>`;
               return;
             }
 
             const promptMsg = options.saveAsDraft
-              ? `Create ${scan.total} Gmail Draft(s) for students?\n\nSubject: ${options.subject}\n\nNo emails will be sent until you review and send them from Gmail Drafts.`
-              : `Send emails to ${scan.total} student(s) via Gmail?\n\nSubject: ${options.subject}\n\nEach email will appear in your Gmail Sent folder.`;
+              ? `Create ${scan.total} Gmail Draft(s) for students?\n\nSubject: ${options.subject}`
+              : `Send emails to ${scan.total} student(s) via Gmail?\n\nSubject: ${options.subject}`;
 
             if (!confirm(promptMsg)) {
               statusDiv.textContent = options.saveAsDraft ? 'Draft creation cancelled.' : 'Sending cancelled.';
@@ -2727,6 +3016,7 @@ Here is a summary of what I currently have recorded for your work in the course.
       // ==================== TAB 5: COLLECT FROM STUDENT WORKBOOKS ====================
       function colSyncModeVisibility() {
         const mode = document.getElementById('col-extractMode').value;
+        document.getElementById('col-destColRow').style.display = mode === 'last_modified' ? 'none' : 'flex';
         document.getElementById('col-sourceSheetSection').style.display = mode === 'last_modified' ? 'none' : 'block';
         document.getElementById('col-cellModeFields').style.display = mode === 'cell' ? 'block' : 'none';
         document.getElementById('col-matchRowFields').style.display = mode === 'match_row' ? 'block' : 'none';
@@ -2778,6 +3068,7 @@ Here is a summary of what I currently have recorded for your work in the course.
               ? curDate
               : (curDate || guessColumnLetter(cols, /date.*collect|collected|synced/i))
           });
+          updateAllSummaryBadges();
         } catch (err) {}
       }
 
@@ -2807,16 +3098,23 @@ Here is a summary of what I currently have recorded for your work in the course.
       }
 
       function colSaveSettings() {
+        updateAllSummaryBadges();
         callBackend('saveCollectSettings', colCollectOptions()).catch(() => {});
       }
 
       async function colLoadTemplateSheets() {
-        const templateId = document.getElementById('col-templateId').value.trim();
-        if (!templateId) return alert('Please paste a Template Workbook URL or ID first.');
-
+        const templateId =
+          document.getElementById('col-templateId').value.trim() || sharedCourseDefaults.templateId || '';
+        if (!templateId) {
+          return alert('Set a Template Workbook URL in ⚙ Course Defaults or under "Change Template Workbook URL…".');
+        }
+        document.getElementById('col-templateId').value = templateId;
         colSaveSettings();
+
+        const wrap = document.getElementById('col-templatePickerWrap');
         const select = document.getElementById('col-templateSheetSelect');
-        select.innerHTML = '<option>Loading...</option>';
+        wrap.style.display = 'block';
+        select.innerHTML = '<option>Loading template sheets...</option>';
         select.disabled = true;
 
         try {
@@ -2888,6 +3186,7 @@ Here is a summary of what I currently have recorded for your work in the course.
         const pDiv = document.getElementById('col-previewArea');
         pDiv.style.display = 'block';
         pDiv.textContent = 'Scanning...';
+        pDiv.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 
         try {
           const res = await callBackend('previewCollectTargets', options);
@@ -2961,17 +3260,16 @@ Here is a summary of what I currently have recorded for your work in the course.
 
       // ==================== BOOTSTRAP ====================
       async function initAllTabs() {
-        // Clear cached headers on manual refresh
         Object.keys(sheetHeadersCache).forEach(k => delete sheetHeadersCache[k]);
-        // Load Course Defaults first so tabs can inherit defaults when unconfigured
         await cfgInit();
         await Promise.all([genInit(), fbInit(), csInit(), emInit(), colInit()]);
+        updateAllSummaryBadges();
       }
 
       window.addEventListener('DOMContentLoaded', () => {
         initAllTabs();
 
-        // Course Defaults sheet/header reload
+        // Course Defaults
         document.getElementById('cfg-rosterSheet').addEventListener('change', () => {
           cfgLoadColumns(null, { resetForNewSheet: true });
         });
@@ -2979,7 +3277,7 @@ Here is a summary of what I currently have recorded for your work in the course.
           cfgLoadColumns(null, { resetForNewSheet: true });
         });
 
-        // Generator tab: reload columns on sheet/header change + delegated auto-save
+        // Generator
         document.getElementById('gen-sheetName').addEventListener('change', async () => {
           await genLoadColumns(null, { resetForNewSheet: true });
           genSaveSettings();
@@ -2994,7 +3292,7 @@ Here is a summary of what I currently have recorded for your work in the course.
           }
         });
 
-        // Feedback tab: reload columns on sheet/header change + auto-save
+        // Feedback
         document.getElementById('fb-studentSheetSelect').addEventListener('change', async () => {
           await fbLoadColumns(null, { resetForNewSheet: true });
           fbSaveSettings();
@@ -3018,7 +3316,7 @@ Here is a summary of what I currently have recorded for your work in the course.
           } catch (err) {}
         });
 
-        // Copy Sheet tab: reload columns on sheet/header change + auto-save
+        // Copy Sheet
         document.getElementById('cs-studentSheetSelect').addEventListener('change', async () => {
           await csLoadColumns(null, { resetForNewSheet: true });
           csSaveSettings();
@@ -3034,7 +3332,7 @@ Here is a summary of what I currently have recorded for your work in the course.
         });
         document.getElementById('cs-templateSheetSelect').addEventListener('change', csUpdateProtectionSummary);
 
-        // Email tab: reload columns on sheet/header change + insert picker + live previews + auto-save
+        // Email
         document.getElementById('em-sheetName').addEventListener('change', async () => {
           await emLoadColumns(null, { resetForNewSheet: true });
           emSaveSettings();
@@ -3067,7 +3365,7 @@ Here is a summary of what I currently have recorded for your work in the course.
           }
         });
 
-        // Collect tab: reload columns on sheet/header change + mode toggle + auto-save
+        // Collect
         document.getElementById('col-studentSheetSelect').addEventListener('change', async () => {
           await colLoadColumns(null, { resetForNewSheet: true });
           colSaveSettings();

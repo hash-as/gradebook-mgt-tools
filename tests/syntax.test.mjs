@@ -60,6 +60,43 @@ test('every action in Router ACTION_REGISTRY maps to a real function in src/', (
   }
 });
 
+test('ToolsSidebar.html DOM IDs are unique and every getElementById and callBackend reference is valid', () => {
+  const html = fs.readFileSync(path.join(SRC_DIR, 'ToolsSidebar.html'), 'utf8');
+  const scriptStart = html.indexOf('<script>');
+  assert.ok(scriptStart > 0);
+  const markup = html.slice(0, scriptStart);
+  const script = html.slice(scriptStart);
+
+  // Check unique HTML IDs
+  const declaredIds = new Set();
+  const duplicateIds = [];
+  for (const m of markup.matchAll(/\bid="([^"]+)"/g)) {
+    const id = m[1];
+    if (declaredIds.has(id)) duplicateIds.push(id);
+    declaredIds.add(id);
+  }
+  assert.deepEqual(duplicateIds, [], `Duplicate HTML IDs found: ${duplicateIds.join(', ')}`);
+
+  // Check every literal getElementById('...') exists in markup
+  const missingIds = [];
+  for (const m of script.matchAll(/getElementById\(\s*['"]([^'"]+)['"]\s*\)/g)) {
+    if (!declaredIds.has(m[1])) missingIds.push(m[1]);
+  }
+  assert.deepEqual(missingIds, [], `Missing HTML IDs referenced by script: ${missingIds.join(', ')}`);
+
+  // Check every literal callBackend('...') exists in Router ACTION_REGISTRY
+  const ctx = vm.createContext({});
+  for (const file of fs.readdirSync(SRC_DIR).filter(f => f.endsWith('.js'))) {
+    vm.runInContext(fs.readFileSync(path.join(SRC_DIR, file), 'utf8'), ctx, { filename: file });
+  }
+  const registry = vm.runInContext('ACTION_REGISTRY', ctx);
+  const unknownActions = [];
+  for (const m of script.matchAll(/callBackend\(\s*['"]([^'"]+)['"]/g)) {
+    if (!registry[m[1]]) unknownActions.push(m[1]);
+  }
+  assert.deepEqual(unknownActions, [], `Unknown backend actions called by ToolsSidebar: ${unknownActions.join(', ')}`);
+});
+
 test('appsscript.json and templates are valid JSON', () => {
   JSON.parse(fs.readFileSync(path.join(SRC_DIR, 'appsscript.json'), 'utf8'));
   JSON.parse(fs.readFileSync(path.join(REPO_ROOT, '.clasp.json.example'), 'utf8'));
