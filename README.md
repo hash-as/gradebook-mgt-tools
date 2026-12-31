@@ -14,7 +14,9 @@ Google Apps Script tools for managing course workbooks in Google Sheets (designe
   - Preferred-name extraction from `(...)` or `/` (pronoun-safe) and formatted RFC 5322 Gmail `To` display names
   - Optional status/percentage highlight badges and direct *"Open Your Course Workbook"* button inside each email
   - Interactive in-Sheets HTML Email Preview modal with **"Send Test for This Student"**, random-student test copy, Draft vs. Sent tracking, and live quota refresh
-- **Collect from Student Workbooks (Reverse Sync)** — Pull student reflections, self-assessments, or revision requests from a fixed cell (e.g. `B5`) or matching assignment row in each student's workbook back into your master course workbook, plus optional Drive **Last Modified** timestamps and fast unchanged-workbook skipping.
+- **Collect (Student Workbooks & Calendar Bookings)** — Two modes in one tab:
+  - **Workbooks**: Pull student reflections, self-assessments, or revision requests from a fixed cell (e.g. `B5`) or matching assignment row in each student's workbook back into your course workbook, plus Drive **Last Modified** timestamps and unchanged-workbook skipping.
+  - **Calendar Bookings**: Scan your primary Google Calendar for Bookable Schedule appointments matching a title prefix/keyword (e.g. `EoS Check In`) in a date range, write each student's latest slot (with `(+N)` + cell note listing all slots for multiple bookings, and clearing canceled/unbooked rows), and jump straight to the **Email** tab pre-filtered to unbooked students in 1 click.
 - **Extensible Unified Sidebar** — All tools live in one tabbed **Workbook Tools** sidebar backed by a single `runAction()` dispatcher, so adding new features only requires pushing the library.
 
 ---
@@ -23,7 +25,7 @@ Google Apps Script tools for managing course workbooks in Google Sheets (designe
 
 This repository uses a **Standalone Apps Script Library + Set-and-Forget Thin Wrapper** pattern:
 
-- **`src/`** — Core standalone Apps Script library (`Utils.js`, `CourseConfigManager.js`, `PresetManager.js`, `Router.js`, `*Manager.js`, `ToolsSidebar.html`, `EmailPreviewModal.html`), developed locally and pushed directly via [`clasp`](https://github.com/google/clasp).
+- **`src/`** — Core standalone Apps Script library (`Utils.js`, `CourseConfigManager.js`, `PresetManager.js`, `CalendarManager.js`, `Router.js`, `*Manager.js`, `ToolsSidebar.html`, `EmailPreviewModal.html`), developed locally and pushed directly via [`clasp`](https://github.com/google/clasp).
 - **`wrapper/`** — A permanent ~15-line bound script (`Code.js`) and manifest template attached once to each course workbook. It creates the **Workbook Tools → Open Tools Panel** menu and delegates all actions through `WorkbookLib.runAction()`.
 - **`scripts/attach.mjs`** — One-command CLI to attach the wrapper to any existing spreadsheet, update an existing bound script, batch-update multiple workbooks from a local manifest, or generate a brand-new pre-wired template sheet.
 - **`tests/`** — Automated Node (`node:test`) unit & syntax tests (also run automatically via GitHub Actions CI).
@@ -33,7 +35,7 @@ This repository uses a **Standalone Apps Script Library + Set-and-Forget Thin Wr
 ## Adding to a Course Workbook Spreadsheet
 
 ### Option A: One-Click Template Copy (Easiest for New Semesters)
-Start a new course workbook pre-wired with **Workbook Tools** (pinned to Library v21):
+Start a new course workbook pre-wired with **Workbook Tools** (pinned to Library v22):
 
 - **Make a copy:** https://docs.google.com/spreadsheets/d/1xqCC0nzxvQ7SKAVyfAV7H_vDeJsnpzDYNPuQup0LQYA/copy
 
@@ -42,7 +44,7 @@ Start a new course workbook pre-wired with **Workbook Tools** (pinned to Library
 To generate your own pre-wired template spreadsheet from this repo:
 
 ```bash
-npm run create-sheet -- --title "Workbook Template" --version 21
+npm run create-sheet -- --title "Workbook Template" --version 22
 ```
 
 ### Option B: One-Command Attach (or Batch Upgrade Multiple Workbooks)

@@ -291,7 +291,7 @@
         line-height: 1.35;
       }
 
-      input[type="text"], input[type="number"], input[type="email"], select, textarea {
+      input[type="text"], input[type="number"], input[type="email"], input[type="date"], select, textarea {
         width: 100%;
         padding: 6px 8px;
         border: 1px solid #dadce0;
@@ -1432,6 +1432,11 @@ Here is a summary of what I currently have recorded for your work in the course.
           </div>
         </div>
 
+        <div class="seg-control">
+          <button type="button" class="seg-btn active" id="col-seg-workbooks" onclick="colSwitchSubMode('workbooks')">Workbooks</button>
+          <button type="button" class="seg-btn" id="col-seg-calendar" onclick="colSwitchSubMode('calendar')">Calendar Bookings</button>
+        </div>
+
         <details class="collapse-card">
           <summary>
             <span class="sum-left"><span class="sum-chevron">&#x25B8;</span> Sheet &amp; Columns</span>
@@ -1452,9 +1457,13 @@ Here is a summary of what I currently have recorded for your work in the course.
               <label for="col-nameCol">Name Col</label>
               <select id="col-nameCol"><option value="">Loading...</option></select>
             </div>
-            <div class="form-inline">
+            <div class="form-inline" id="col-idColRow">
               <label for="col-idCol">Workbook (ID/URL)</label>
               <select id="col-idCol"><option value="">Loading...</option></select>
+            </div>
+            <div class="form-inline" id="col-emailColRow" style="display: none;">
+              <label for="col-emailCol">Email Col</label>
+              <select id="col-emailCol"><option value="">Loading...</option></select>
             </div>
             <div class="form-group" style="margin-top: 8px;">
               <label>Row Range</label>
@@ -1466,6 +1475,8 @@ Here is a summary of what I currently have recorded for your work in the course.
           </div>
         </details>
 
+        <!-- Sub-view A: Collect from Student Workbooks -->
+        <div id="col-view-workbooks">
         <div class="card">
           <div class="card-title">What to Collect</div>
           <div class="form-group">
@@ -1557,13 +1568,63 @@ Here is a summary of what I currently have recorded for your work in the course.
         </details>
 
         <div id="col-previewArea" class="preview-box" style="display: none;"></div>
+        </div>
+
+        <!-- Sub-view B: Sync Calendar Bookings -->
+        <div id="col-view-calendar" style="display: none;">
+          <div class="card">
+            <div class="card-title">Bookable Calendar Match</div>
+            <div class="form-group">
+              <label for="cal-titleFilter">Event Title <span class="help-tip" tabindex="0" data-tip="Matches events on your primary Google Calendar (e.g. 'EoS Check In'). Non-declined guest emails are matched against your sheet's Email Col.">?</span></label>
+              <div class="row-flex">
+                <div style="flex: 1.7;">
+                  <input type="text" id="cal-titleFilter" placeholder="e.g. EoS Check In">
+                </div>
+                <div style="flex: 1;">
+                  <select id="cal-titleMatchMode">
+                    <option value="starts_with">Starts with</option>
+                    <option value="contains">Contains</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+            <div class="form-group">
+              <label>Date Range</label>
+              <div class="row-flex">
+                <div>
+                  <span class="sub-label">From</span>
+                  <input type="date" id="cal-startDate">
+                </div>
+                <div>
+                  <span class="sub-label">To</span>
+                  <input type="date" id="cal-endDate">
+                </div>
+              </div>
+            </div>
+            <div class="form-inline" style="margin-top: 8px;">
+              <label for="cal-destCol">Booking Col <span class="help-tip" tabindex="0" data-tip="Writes the latest appointment date/time here (and adds a cell note if a student booked multiple times). Canceled or unbooked rows are left blank so you can filter them in Email.">?</span></label>
+              <select id="cal-destCol"><option value="">(Choose column)</option></select>
+            </div>
+          </div>
+
+          <div id="cal-previewArea" class="preview-box" style="display: none;"></div>
+        </div>
       </div>
 
       <div class="panel-footer">
         <div id="col-status" class="status-box"></div>
-        <div class="btn-row">
+        <div id="col-footer-workbooks" class="btn-row">
           <button class="btn" onclick="colPreviewTargets()">Preview</button>
           <button class="btn btn-primary" id="col-runBtn" style="flex: 2;" onclick="colRunCollect()">Collect from Students</button>
+        </div>
+        <div id="col-footer-calendar" style="display: none;">
+          <div class="btn-row">
+            <button class="btn" onclick="calPreviewBookings()">Preview</button>
+            <button class="btn btn-primary" id="cal-syncBtn" style="flex: 2;" onclick="calRunSync()">Sync Bookings</button>
+          </div>
+          <div id="cal-emailHandoffWrap" class="btn-row" style="display: none;">
+            <button type="button" class="btn btn-full" id="cal-emailUnbookedBtn" onclick="calJumpToEmailUnbooked()">Email Unbooked Students &rarr;</button>
+          </div>
         </div>
       </div>
     </div>
@@ -1740,7 +1801,9 @@ Here is a summary of what I currently have recorded for your work in the course.
           document.getElementById('col-studentSheetSelect').value,
           document.getElementById('col-startRow').value,
           document.getElementById('col-endRow').value,
-          document.getElementById('col-idCol').value ? `WB:${document.getElementById('col-idCol').value}` : ''
+          colCurrentMode === 'calendar'
+            ? (document.getElementById('cal-destCol').value ? `Booking:${document.getElementById('cal-destCol').value}` : '')
+            : (document.getElementById('col-idCol').value ? `WB:${document.getElementById('col-idCol').value}` : '')
         );
       }
 
@@ -3965,7 +4028,33 @@ Here is a summary of what I currently have recorded for your work in the course.
         });
       }
 
-      // ==================== TAB 5: COLLECT FROM STUDENT WORKBOOKS ====================
+      // ==================== TAB 5: COLLECT (WORKBOOKS & CALENDAR BOOKINGS) ====================
+      let colCurrentMode = 'workbooks';
+
+      function colSwitchSubMode(mode) {
+        const isCal = mode === 'calendar';
+        colCurrentMode = isCal ? 'calendar' : 'workbooks';
+        document.getElementById('col-seg-workbooks').classList.toggle('active', !isCal);
+        document.getElementById('col-seg-calendar').classList.toggle('active', isCal);
+        document.getElementById('col-view-workbooks').style.display = isCal ? 'none' : 'block';
+        document.getElementById('col-view-calendar').style.display = isCal ? 'block' : 'none';
+        document.getElementById('col-footer-workbooks').style.display = isCal ? 'none' : 'flex';
+        document.getElementById('col-footer-calendar').style.display = isCal ? 'block' : 'none';
+        document.getElementById('col-idColRow').style.display = isCal ? 'none' : 'flex';
+        document.getElementById('col-emailColRow').style.display = isCal ? 'flex' : 'none';
+        updateAllSummaryBadges();
+        presetUpdateDirtyState('collect');
+      }
+
+      function calDefaultDateStr(offsetDays) {
+        const d = new Date();
+        d.setDate(d.getDate() + offsetDays);
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        return `${y}-${m}-${day}`;
+      }
+
       function colSyncModeVisibility() {
         const mode = document.getElementById('col-extractMode').value;
         document.getElementById('col-destColRow').style.display = mode === 'last_modified' ? 'none' : 'flex';
@@ -3984,6 +4073,10 @@ Here is a summary of what I currently have recorded for your work in the course.
           const saved = savedOverride || {};
           const curName = resetForNewSheet ? '' : (saved.studentNameCol || document.getElementById('col-nameCol').value);
           const curId = resetForNewSheet ? '' : (saved.studentIdCol || document.getElementById('col-idCol').value);
+          const curEmail = resetForNewSheet ? '' : (saved.calEmailCol || document.getElementById('col-emailCol').value);
+          const curCalDest = resetForNewSheet
+            ? ''
+            : (saved.calDestCol !== undefined ? saved.calDestCol : document.getElementById('cal-destCol').value);
           const curDest = resetForNewSheet
             ? ''
             : (saved.destCol !== undefined ? saved.destCol : document.getElementById('col-destCol').value);
@@ -4001,6 +4094,16 @@ Here is a summary of what I currently have recorded for your work in the course.
           populateColSelect(document.getElementById('col-idCol'), cols, {
             includeNone: false,
             selectedValue: curId || guessColumnLetter(cols, /workbook|wkbk|tracker|sheet.*(?:id|url|link)|file.*(?:id|url|link)/i, 1)
+          });
+          populateColSelect(document.getElementById('col-emailCol'), cols, {
+            includeNone: false,
+            selectedValue: curEmail || guessColumnLetter(cols, /e-?mail/i, 1)
+          });
+          populateColSelect(document.getElementById('cal-destCol'), cols, {
+            includeNone: true,
+            selectedValue: !resetForNewSheet && saved.calDestCol !== undefined
+              ? curCalDest
+              : (curCalDest || guessColumnLetter(cols, /book|appt|appointment|check-?in|meeting|slot/i))
           });
           populateColSelect(document.getElementById('col-destCol'), cols, {
             includeNone: true,
@@ -4026,10 +4129,17 @@ Here is a summary of what I currently have recorded for your work in the course.
 
       function colCollectOptions() {
         return {
+          collectMode: colCurrentMode,
           studentSheetName: document.getElementById('col-studentSheetSelect').value,
           headerRow: document.getElementById('col-headerRow').value,
           studentNameCol: document.getElementById('col-nameCol').value || 'A',
           studentIdCol: document.getElementById('col-idCol').value,
+          calEmailCol: document.getElementById('col-emailCol').value,
+          calDestCol: document.getElementById('cal-destCol').value,
+          calTitleFilter: document.getElementById('cal-titleFilter').value.trim(),
+          calTitleMatchMode: document.getElementById('cal-titleMatchMode').value,
+          calStartDate: document.getElementById('cal-startDate').value,
+          calEndDate: document.getElementById('cal-endDate').value,
           destCol: document.getElementById('col-destCol').value,
           lastModifiedCol: document.getElementById('col-lastModCol').value,
           dateCol: document.getElementById('col-dateCol').value,
@@ -4109,9 +4219,16 @@ Here is a summary of what I currently have recorded for your work in the course.
           cfg.onlyOverwriteNonEmpty !== undefined ? cfg.onlyOverwriteNonEmpty : true;
         document.getElementById('col-skipExistingDest').checked = Boolean(cfg.skipExistingDest);
         document.getElementById('col-onlyIfModified').checked = Boolean(cfg.onlyIfModified);
+        document.getElementById('cal-titleFilter').value = cfg.calTitleFilter || '';
+        document.getElementById('cal-titleMatchMode').value = cfg.calTitleMatchMode || 'starts_with';
+        document.getElementById('cal-startDate').value = cfg.calStartDate || calDefaultDateStr(-7);
+        document.getElementById('cal-endDate').value = cfg.calEndDate || calDefaultDateStr(21);
+        colSwitchSubMode(cfg.collectMode || 'workbooks');
 
         colSyncModeVisibility();
         document.getElementById('col-previewArea').style.display = 'none';
+        document.getElementById('cal-previewArea').style.display = 'none';
+        document.getElementById('cal-emailHandoffWrap').style.display = 'none';
         await colLoadColumns(cfg);
         if (saveAfter) colSaveSettings();
       }
@@ -4127,6 +4244,149 @@ Here is a summary of what I currently have recorded for your work in the course.
         } catch (err) {
           select.innerHTML = '<option>Error loading sheets</option>';
         }
+      }
+
+      function calCollectBackendOptions() {
+        return {
+          sheetName: document.getElementById('col-studentSheetSelect').value,
+          headerRow: document.getElementById('col-headerRow').value,
+          nameCol: document.getElementById('col-nameCol').value,
+          emailCol: document.getElementById('col-emailCol').value,
+          destCol: document.getElementById('cal-destCol').value,
+          startRow: document.getElementById('col-startRow').value,
+          endRow: document.getElementById('col-endRow').value,
+          titleFilter: document.getElementById('cal-titleFilter').value.trim(),
+          titleMatchMode: document.getElementById('cal-titleMatchMode').value,
+          startDate: document.getElementById('cal-startDate').value,
+          endDate: document.getElementById('cal-endDate').value
+        };
+      }
+
+      function calValidateOptions(opts, { requireDest = false } = {}) {
+        if (!opts.sheetName || !opts.emailCol) {
+          alert('Please select a Sheet and Email Col (under Sheet & Columns).');
+          return false;
+        }
+        if (!opts.titleFilter) {
+          alert('Please enter an Event Title prefix or keyword (e.g. "EoS Check In").');
+          return false;
+        }
+        if (!opts.startDate || !opts.endDate) {
+          alert('Please select both Start and End dates.');
+          return false;
+        }
+        if (requireDest && !opts.destCol) {
+          alert('Please choose a Booking Col to write appointment dates into.');
+          return false;
+        }
+        return true;
+      }
+
+      function calUpdateEmailHandoff(unbookedCount) {
+        const wrap = document.getElementById('cal-emailHandoffWrap');
+        const btn = document.getElementById('cal-emailUnbookedBtn');
+        const hasDest = Boolean(document.getElementById('cal-destCol').value);
+        if (unbookedCount > 0 && hasDest) {
+          btn.textContent = `Email ${unbookedCount} Unbooked Student${unbookedCount === 1 ? '' : 's'} →`;
+          wrap.style.display = 'flex';
+        } else {
+          wrap.style.display = 'none';
+        }
+      }
+
+      function calRenderPreviewBox(res) {
+        const pDiv = document.getElementById('cal-previewArea');
+        pDiv.style.display = 'block';
+        pDiv.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+
+        const parts = [];
+        parts.push(
+          `<strong>${res.bookedCount} Booked</strong> · <strong style="color:${
+            res.unbookedCount > 0 ? '#c5221f' : '#137333'
+          };">${res.unbookedCount} Not Booked</strong> <span style="color:#5f6368;">(${res.matchedEventsCount} calendar events)</span>`
+        );
+
+        if (res.multiple && res.multiple.length > 0) {
+          parts.push(
+            `<br><span style="color:#b06000;"><strong>Multiple bookings (${res.multiple.length}):</strong></span><br>` +
+              res.multiple
+                .map(m => `• ${escapeHtml(m.name)}: ${m.allSlots.map(escapeHtml).join(', ')}`)
+                .join('<br>')
+          );
+        }
+
+        if (res.unbooked && res.unbooked.length > 0) {
+          parts.push(
+            `<br><strong>Not booked yet (${res.unbooked.length}):</strong><br>` +
+              res.unbooked.map(u => `• Row ${u.row}: ${escapeHtml(u.name)}`).join('<br>')
+          );
+        } else {
+          parts.push('<br><span style="color:#137333;">Everyone in range has booked!</span>');
+        }
+
+        pDiv.innerHTML = parts.join('<br>');
+      }
+
+      async function calPreviewBookings() {
+        const opts = calCollectBackendOptions();
+        if (!calValidateOptions(opts, { requireDest: false })) return;
+
+        colSaveSettings();
+        const pDiv = document.getElementById('cal-previewArea');
+        pDiv.style.display = 'block';
+        pDiv.textContent = 'Scanning primary Google Calendar...';
+        pDiv.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+
+        try {
+          const res = await callBackend('previewCalendarBookings', opts);
+          calRenderPreviewBox(res);
+          calUpdateEmailHandoff(res.unbookedCount);
+        } catch (err) {
+          pDiv.innerHTML = '<span style="color:#d93025;">Error: ' + escapeHtml(err.message) + '</span>';
+        }
+      }
+
+      async function calRunSync() {
+        const opts = calCollectBackendOptions();
+        if (!calValidateOptions(opts, { requireDest: true })) return;
+
+        await withPanelLock('#tab-collect', async () => {
+          colSaveSettings();
+          const statusDiv = document.getElementById('col-status');
+          statusDiv.innerHTML = '<span style="color:#1a73e8;">Syncing bookings from Google Calendar...</span>';
+
+          try {
+            const res = await callBackend('syncCalendarBookings', opts);
+            calRenderPreviewBox(res);
+            calUpdateEmailHandoff(res.unbookedCount);
+            const multiNote = res.multipleCount > 0 ? ` (${res.multipleCount} with multiple—details in cell notes)` : '';
+            statusDiv.innerHTML =
+              `<span style="color:#137333;"><strong>Synced!</strong> ${res.bookedCount} booked${escapeHtml(multiNote)}, ${res.unbookedCount} unbooked.</span>`;
+          } catch (err) {
+            statusDiv.innerHTML = '<span style="color:#d93025;">Error: ' + escapeHtml(err.message) + '</span>';
+          }
+        });
+      }
+
+      async function calJumpToEmailUnbooked() {
+        const sheetName = document.getElementById('col-studentSheetSelect').value;
+        const headerRow = document.getElementById('col-headerRow').value || '1';
+        const bookingCol = document.getElementById('cal-destCol').value;
+        if (!sheetName || !bookingCol) return;
+
+        switchTab('email');
+        const emSheet = document.getElementById('em-sheetName');
+        if (Array.from(emSheet.options).some(o => o.value === sheetName)) {
+          emSheet.value = sheetName;
+        }
+        document.getElementById('em-headerRow').value = headerRow;
+        document.getElementById('em-filterOp').value = 'is_blank';
+        document.getElementById('em-filterValue').value = '';
+        await emLoadColumns({ filterCol: bookingCol });
+        emSyncFilterVisibility();
+        emSaveSettings();
+        document.getElementById('em-status').innerHTML =
+          `<span style="color:#1a73e8;">Filtered to students where <strong>${escapeHtml(bookingCol)} is blank</strong>. Review your message &amp; click Recipients or Preview.</span>`;
       }
 
       async function colPreviewTargets() {

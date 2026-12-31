@@ -19,6 +19,7 @@ function createMockSheet(name, rows, { richTextCols = {}, formulaCols = {}, shee
   const written = [];
   const richTextWritten = [];
   const wrapped = [];
+  const notes = {};
 
   const getCell = (r, c) => (data[r - 1] && data[r - 1][c - 1] !== undefined ? data[r - 1][c - 1] : '');
   const setCell = (r, c, val) => {
@@ -38,6 +39,7 @@ function createMockSheet(name, rows, { richTextCols = {}, formulaCols = {}, shee
     _written: written,
     _richTextWritten: richTextWritten,
     _wrapped: wrapped,
+    _notes: notes,
     getRange(a, b, numRows = 1, numCols = 1) {
       if (typeof a === 'string') {
         const m = a.match(/^([A-Z]+)(\d+)$/i);
@@ -91,6 +93,13 @@ function createMockSheet(name, rows, { richTextCols = {}, formulaCols = {}, shee
           setCell(startRow, startCol, typeof rtv.getText === 'function' ? rtv.getText() : '[RichText]');
         },
         setWrap: flag => wrapped.push({ row: startRow, col: startCol, wrap: Boolean(flag) }),
+        setNote: txt => {
+          if (txt) notes[`${startRow},${startCol}`] = txt;
+          else delete notes[`${startRow},${startCol}`];
+        },
+        clearNote: () => {
+          delete notes[`${startRow},${startCol}`];
+        },
       };
     },
   };
@@ -827,4 +836,93 @@ test('PresetManager saves, lists, switches, deletes, exports, and imports preset
   assert.equal(replaced.importedCount, 3);
   assert.equal(replaced.allPresets.collect.presets['Existing Collect'], undefined);
   assert.ok(replaced.allPresets.email.presets['HW + Checkpoints']);
+});
+
+test('CalendarManager matches primary calendar bookings, notes multiples, and clears canceled/unbooked rows', () => {
+  const sheet = createMockSheet('Roster', [
+    ['Name', 'Email', 'EoS Check-In'],
+    ['Alice Chen', 'alice@school.edu', 'Old slot'],
+    ['Bob Patel', 'bob@school.edu', ''],
+    ['Cara Diaz', 'cara@school.edu', 'Mon 12/14 1:00 PM'],
+  ]);
+  // Pre-seed stale notes on Alice & Cara to verify cleanup
+  sheet._notes['2,3'] = 'Stale note';
+  sheet._notes['4,3'] = 'Stale note';
+
+  const makeEvent = (title, isoStart, guests) => ({
+    getTitle: () => title,
+    getStartTime: () => new Date(isoStart),
+    getGuestList: () =>
+      guests.map(g => ({
+        getEmail: () => g.email,
+        getGuestStatus: () => g.status || 'YES',
+      })),
+  });
+
+  const mockEvents = [
+    // Single booking for Alice
+    makeEvent('EoS Check In (Alice Chen)', '2026-12-15T14:30:00Z', [{ email: 'alice@school.edu', status: 'YES' }]),
+    // Two bookings for Bob (out of order to test chronological sorting)
+    makeEvent('EoS Check In (Bob Patel)', '2026-12-18T16:00:00Z', [{ email: 'bob@school.edu', status: 'YES' }]),
+    makeEvent('EoS Check In (Bob Patel)', '2026-12-14T10:00:00Z', [{ email: 'bob@school.edu', status: 'INVITED' }]),
+    // Declined booking for Cara -> should be treated as unbooked and clear previous value
+    makeEvent('EoS Check In (Cara Diaz)', '2026-12-16T11:00:00Z', [{ email: 'cara@school.edu', status: 'NO' }]),
+    // Unrelated event -> ignored
+    makeEvent('Department Meeting', '2026-12-15T12:00:00Z', [{ email: 'cara@school.edu', status: 'YES' }]),
+  ];
+
+  const ctx = loadContext(['Utils.js', 'CalendarManager.js'], {
+    SpreadsheetApp: {
+      getActiveSpreadsheet: () => ({
+        getSheetByName: () => sheet,
+        getActiveSheet: () => sheet,
+      }),
+    },
+    CalendarApp: {
+      GuestStatus: { YES: 'YES', NO: 'NO', INVITED: 'INVITED', MAYBE: 'MAYBE' },
+      getDefaultCalendar: () => ({ getEvents: () => mockEvents }),
+    },
+    Utilities: {
+      formatDate: d => d.toISOString().slice(5, 16).replace('T', ' '),
+    },
+    Session: { getScriptTimeZone: () => 'UTC' },
+  });
+
+  const opts = {
+    sheetName: 'Roster',
+    headerRow: 1,
+    nameCol: 'A',
+    emailCol: 'B',
+    destCol: 'C',
+    titleFilter: 'EoS Check In',
+    titleMatchMode: 'starts_with',
+    startDate: '2026-12-01',
+    endDate: '2026-12-20',
+  };
+
+  const prev = plain(ctx.previewCalendarBookings(opts));
+  assert.equal(prev.bookedCount, 2);
+  assert.equal(prev.multipleCount, 1);
+  assert.equal(prev.unbookedCount, 1);
+  assert.equal(prev.unbooked[0].name, 'Cara Diaz');
+  assert.equal(prev.multiple[0].name, 'Bob Patel');
+  assert.deepEqual(prev.multiple[0].allSlots, ['12-14 10:00', '12-18 16:00']);
+
+  const synced = plain(ctx.syncCalendarBookings(opts));
+  assert.equal(synced.bookedCount, 2);
+  assert.equal(synced.unbookedCount, 1);
+
+  // Alice: single booking written, stale note cleared
+  assert.equal(sheet._data[1][2], '12-15 14:30');
+  assert.equal(sheet._notes['2,3'], undefined);
+
+  // Bob: latest booking + (+1) written, note lists both chronologically
+  assert.equal(sheet._data[2][2], '12-18 16:00 (+1)');
+  assert.ok(sheet._notes['3,3'].includes('All matching bookings (2):'));
+  assert.ok(sheet._notes['3,3'].includes('12-14 10:00'));
+  assert.ok(sheet._notes['3,3'].includes('12-18 16:00 (latest)'));
+
+  // Cara: declined -> cleared to blank and stale note cleared
+  assert.equal(sheet._data[3][2], '');
+  assert.equal(sheet._notes['4,3'], undefined);
 });

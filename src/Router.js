@@ -74,6 +74,12 @@ const ACTION_REGISTRY = {
   saveCollectSettings: (payload) => saveCollectSettings(payload),
   previewCollectTargets: (payload) => previewCollectTargets(payload),
   collectFromSingleStudent: (payload) => collectFromSingleStudent(payload),
+
+  // Calendar Bookings Sync (CalendarManager.js)
+  getSavedCalendarSettings: () => getSavedCalendarSettings(),
+  saveCalendarSettings: (payload) => saveCalendarSettings(payload),
+  previewCalendarBookings: (payload) => previewCalendarBookings(payload),
+  syncCalendarBookings: (payload) => syncCalendarBookings(payload),
 };
 
 /**
