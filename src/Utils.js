@@ -446,3 +446,83 @@ function parseStudentName_(rawName, usePreferredName) {
 function formatTimestamp_(date) {
   return Utilities.formatDate(date || new Date(), Session.getScriptTimeZone(), 'MM/dd/yyyy HH:mm');
 }
+
+/**
+ * Formats a short date tag (e.g. "12/31") for dated feedback appends.
+ *
+ * @param {Date} [date]
+ * @returns {string}
+ */
+function formatShortDate_(date) {
+  return Utilities.formatDate(date || new Date(), Session.getScriptTimeZone(), 'MM/dd');
+}
+
+/**
+ * Normalizes a cell display value for case- and whitespace-insensitive filter matching.
+ *
+ * @param {*} val
+ * @returns {string}
+ */
+function normalizeFilterText_(val) {
+  return String(val === undefined || val === null ? '' : val)
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
+/**
+ * Returns true if a sheet row passes an optional single-condition column filter.
+ * Shared by both Email ("Send Only If") and Push Feedback ("Push Only If").
+ *
+ * @param {Array<*>} rowValues
+ * @param {{ filterCol?: string, filterOp?: string, filterValue?: string }} options
+ * @returns {boolean}
+ */
+function rowMatchesColumnFilter_(rowValues, options) {
+  const opts = options || {};
+  const colIdx = opts.filterCol ? letterToColumn(opts.filterCol) : 0;
+  if (!colIdx) return true;
+
+  const cell = normalizeFilterText_(rowValues[colIdx - 1]);
+  const target = normalizeFilterText_(opts.filterValue);
+
+  switch (opts.filterOp || 'is') {
+    case 'is_not':
+      return cell !== target;
+    case 'contains':
+      return target === '' ? true : cell.indexOf(target) !== -1;
+    case 'is_blank':
+      return cell === '';
+    case 'is_not_blank':
+      return cell !== '';
+    case 'is_checked':
+      return ['true', 'yes', 'y', 'x', '1', 'checked', '✓', '✔', '☑'].indexOf(cell) !== -1;
+    case 'is':
+    default:
+      return cell === target;
+  }
+}
+
+/**
+ * Returns true if a RichTextValue contains any clickable hyperlink (whole-cell or partial run).
+ *
+ * @param {GoogleAppsScript.Spreadsheet.RichTextValue|null} richTextValue
+ * @returns {boolean}
+ */
+function hasRichTextLink_(richTextValue) {
+  if (!richTextValue) return false;
+  try {
+    if (typeof richTextValue.getLinkUrl === 'function' && richTextValue.getLinkUrl()) {
+      return true;
+    }
+    if (typeof richTextValue.getRuns === 'function') {
+      const runs = richTextValue.getRuns() || [];
+      for (let i = 0; i < runs.length; i++) {
+        if (runs[i] && typeof runs[i].getLinkUrl === 'function' && runs[i].getLinkUrl()) {
+          return true;
+        }
+      }
+    }
+  } catch (e) {}
+  return false;
+}

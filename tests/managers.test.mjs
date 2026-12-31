@@ -17,6 +17,8 @@ const plain = v => JSON.parse(JSON.stringify(v));
 function createMockSheet(name, rows, { richTextCols = {}, formulaCols = {}, sheetId = 101 } = {}) {
   const data = rows.map(r => r.slice());
   const written = [];
+  const richTextWritten = [];
+  const wrapped = [];
 
   const getCell = (r, c) => (data[r - 1] && data[r - 1][c - 1] !== undefined ? data[r - 1][c - 1] : '');
   const setCell = (r, c, val) => {
@@ -34,6 +36,8 @@ function createMockSheet(name, rows, { richTextCols = {}, formulaCols = {}, shee
     getLastColumn: () => Math.max(0, ...data.map(r => r.length)),
     _data: data,
     _written: written,
+    _richTextWritten: richTextWritten,
+    _wrapped: wrapped,
     getRange(a, b, numRows = 1, numCols = 1) {
       if (typeof a === 'string') {
         const m = a.match(/^([A-Z]+)(\d+)$/i);
@@ -82,6 +86,11 @@ function createMockSheet(name, rows, { richTextCols = {}, formulaCols = {}, shee
           return out;
         },
         setValue: val => setCell(startRow, startCol, val),
+        setRichTextValue: rtv => {
+          richTextWritten.push({ row: startRow, col: startCol, rtv });
+          setCell(startRow, startCol, typeof rtv.getText === 'function' ? rtv.getText() : '[RichText]');
+        },
+        setWrap: flag => wrapped.push({ row: startRow, col: startCol, wrap: Boolean(flag) }),
       };
     },
   };
@@ -570,6 +579,125 @@ test('EmailManager "Send only if" filter supports is, is_not, contains, blank, a
   assert.equal(aliceRes.success, 1);
   assert.equal(sent.length, 1);
   assert.ok(sent[0].to.includes('alice@school.edu'));
+});
+
+test('FeedbackManager supports multi-column push, matchLabel, write modes, filter, RichText links, wrap, and student date col', () => {
+  const wbAlice = '1STUDENTWORKBOOKALICE1234567';
+  const wbBob = '1STUDENTWORKBOOKBOB123456789';
+  const rtvLink = {
+    getText: () => 'See rubric video',
+    getLinkUrl: () => 'https://example.com/rubric',
+    getRuns: () => [],
+  };
+
+  const masterSheet = createMockSheet(
+    'Weekly Planning',
+    [
+      ['Student', 'WB', 'Status', 'Comments', 'Ready?', 'Date Pushed'],
+      ['Alice Chen', wbAlice, 'On Track', 'See rubric video', 'Yes', ''],
+      ['Bob Patel', wbBob, 'Needs Revision', 'Please add milestones', 'No', ''],
+    ],
+    { richTextCols: { '2,4': rtvLink } }
+  );
+
+  const studentSheet = createMockSheet(
+    'Weekly Plan',
+    [
+      ['Week', 'Status', 'Feedback', 'Updated'],
+      ['Week 1', 'Complete', 'Nice start', ''],
+    ],
+    { sheetId: 888 }
+  );
+
+  let openCalls = 0;
+  const ctx = loadContext(['Utils.js', 'FeedbackManager.js'], {
+    SpreadsheetApp: {
+      getActiveSpreadsheet: () => ({
+        getSheetByName: () => masterSheet,
+        getActiveSheet: () => masterSheet,
+      }),
+      openById: () => {
+        openCalls++;
+        return { getSheets: () => [studentSheet] };
+      },
+    },
+    Utilities: {
+      formatDate: (_d, _tz, fmt) => (fmt === 'MM/dd' ? '12/31' : '12/31/2026 01:30'),
+    },
+    Session: { getScriptTimeZone: () => 'America/Chicago' },
+  });
+
+  const baseOpts = {
+    studentSheetName: 'Weekly Planning',
+    headerRow: 1,
+    studentNameCol: 'A',
+    studentIdCol: 'B',
+    dateCol: 'F',
+    targetSheetName: 'Weekly Plan',
+    matchCol: 'A',
+    matchLabel: 'Week 2',
+    pushItems: [
+      { sourceCol: 'C', dest: 'B' },
+      { sourceCol: 'D', dest: 'C' },
+    ],
+    studentDateCol: 'D',
+    filterCol: 'E',
+    filterOp: 'is',
+    filterValue: 'Yes',
+    preserveLinks: true,
+    wrapText: true,
+  };
+
+  // 1. Preview respects filter, includes student name, and builds targetSummary
+  const prev = plain(ctx.previewFeedbackPush(baseOpts));
+  assert.equal(prev.total, 1);
+  assert.equal(prev.skippedFilter, 1);
+  assert.equal(prev.students[0].name, 'Alice Chen');
+  assert.ok(prev.targetSummary.includes('Weekly Plan'));
+  assert.ok(prev.targetSummary.includes('Match "Week 2" in A → B'));
+
+  // 2. Send-time filter re-check skips Bob (Ready? = No) without opening his workbook
+  const bobSkip = plain(ctx.runFeedbackPush(Object.assign({}, baseOpts, { currentRow: 3 })));
+  assert.equal(bobSkip.success, 0);
+  assert.equal(bobSkip.skipped, 1);
+  assert.equal(openCalls, 0);
+
+  // 3. Multi-column push for Alice opens workbook ONCE, appends single Week 2 row, preserves RichText link, wraps, and stamps both sheets
+  const aliceRes = plain(ctx.runFeedbackPush(Object.assign({}, baseOpts, { currentRow: 2 })));
+  assert.equal(aliceRes.success, 1);
+  assert.equal(aliceRes.writtenItems, 2);
+  assert.equal(openCalls, 1);
+  assert.equal(studentSheet._data[2][0], 'Week 2');
+  assert.equal(studentSheet._data[2][1], 'On Track');
+  assert.equal(studentSheet._data[2][2], 'See rubric video');
+  assert.equal(studentSheet._data[2][3], '12/31/2026 01:30');
+  assert.equal(masterSheet._data[1][5], '12/31/2026 01:30');
+  assert.equal(studentSheet._richTextWritten.length, 1);
+  assert.equal(studentSheet._richTextWritten[0].col, 3);
+  assert.equal(studentSheet._wrapped.length, 2);
+
+  // 4. Write Mode: skip_non_empty skips already-filled Week 2 cells
+  masterSheet._data[1][5] = '';
+  const skipFilled = plain(
+    ctx.runFeedbackPush(Object.assign({}, baseOpts, { writeMode: 'skip_non_empty', currentRow: 2 }))
+  );
+  assert.equal(skipFilled.success, 0);
+  assert.equal(skipFilled.skipped, 1);
+  assert.equal(skipFilled.skippedNonEmpty, 2);
+  assert.equal(masterSheet._data[1][5], '');
+
+  // 5. Write Mode: append_dated keeps existing text and appends [12/31] entry underneath
+  const appendRes = plain(
+    ctx.runFeedbackPush(
+      Object.assign({}, baseOpts, {
+        writeMode: 'append_dated',
+        pushItems: [{ sourceCol: 'D', dest: 'C' }],
+        currentRow: 2,
+      })
+    )
+  );
+  assert.equal(appendRes.success, 1);
+  assert.equal(studentSheet._data[2][2], 'See rubric video\n\n[12/31] See rubric video');
 });
 
 test('PresetManager saves, lists, switches, deletes, exports, and imports presets across all 5 tools', () => {

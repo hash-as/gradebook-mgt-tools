@@ -425,46 +425,11 @@ function scanEmailRecipients_(options) {
 }
 
 /**
- * Normalizes a cell display value for case/space-insensitive filter comparisons.
- */
-function normalizeFilterText_(val) {
-  return String(val === undefined || val === null ? '' : val)
-    .replace(/\s+/g, ' ')
-    .trim()
-    .toLowerCase();
-}
-
-/**
  * Returns true if the row passes the optional single-condition "Send only if" filter.
- *
- * Options used:
- *   - filterCol:   column letter (blank = no filter, every row passes)
- *   - filterOp:    'is' | 'is_not' | 'contains' | 'is_blank' | 'is_not_blank' | 'is_checked'
- *   - filterValue: comparison text (case-insensitive, whitespace-trimmed)
+ * Delegates to the shared `rowMatchesColumnFilter_` helper in Utils.js.
  */
 function rowMatchesEmailFilter_(rowValues, options) {
-  const opts = options || {};
-  const colIdx = opts.filterCol ? letterToColumn(opts.filterCol) : 0;
-  if (!colIdx) return true;
-
-  const cell = normalizeFilterText_(rowValues[colIdx - 1]);
-  const target = normalizeFilterText_(opts.filterValue);
-
-  switch (opts.filterOp || 'is') {
-    case 'is_not':
-      return cell !== target;
-    case 'contains':
-      return target === '' ? true : cell.indexOf(target) !== -1;
-    case 'is_blank':
-      return cell === '';
-    case 'is_not_blank':
-      return cell !== '';
-    case 'is_checked':
-      return ['true', 'yes', 'y', 'x', '1', 'checked', '✓', '✔', '☑'].indexOf(cell) !== -1;
-    case 'is':
-    default:
-      return cell === target;
-  }
+  return rowMatchesColumnFilter_(rowValues, options);
 }
 
 /**

@@ -378,6 +378,10 @@
       .map-row { display: flex; align-items: center; gap: 4px; margin-bottom: 5px; }
       .map-row input { width: 22%; padding: 4px 5px; font-size: 11px; }
       .map-row span { font-size: 11px; color: #5f6368; }
+      .fb-item-row { display: flex; align-items: center; gap: 4px; margin-bottom: 5px; }
+      .fb-item-row select { flex: 1; min-width: 0; padding: 5px 6px; font-size: 11.5px; }
+      .fb-item-row input { width: 54px; flex-shrink: 0; padding: 5px 6px; font-size: 11.5px; text-transform: uppercase; }
+      .fb-item-row span { font-size: 11px; color: #5f6368; flex-shrink: 0; }
       .map-del {
         background: #ffffff;
         color: #c5221f;
@@ -852,8 +856,31 @@
               </div>
             </div>
             <div class="form-inline">
+              <label for="fb-nameColumn">Name Col</label>
+              <select id="fb-nameColumn"><option value="">Loading...</option></select>
+            </div>
+            <div class="form-inline">
               <label for="fb-idColumn">Workbook ID Col</label>
               <select id="fb-idColumn"><option value="">Loading...</option></select>
+            </div>
+            <div class="form-group" style="margin-top: 8px;">
+              <label for="fb-filterCol">Push Only If</label>
+              <select id="fb-filterCol"><option value="">(All students)</option></select>
+              <div id="fb-filterRuleRow" class="row-flex" style="margin-top: 5px; display: none;">
+                <div style="flex: 1;">
+                  <select id="fb-filterOp">
+                    <option value="is">is</option>
+                    <option value="is_not">is not</option>
+                    <option value="contains">contains</option>
+                    <option value="is_blank">is blank</option>
+                    <option value="is_not_blank">is not blank</option>
+                    <option value="is_checked">is checked</option>
+                  </select>
+                </div>
+                <div style="flex: 1;" id="fb-filterValueWrap">
+                  <input type="text" id="fb-filterValue" placeholder="e.g. Ready">
+                </div>
+              </div>
             </div>
             <div class="form-group" style="margin-top: 8px;">
               <label>Row Range</label>
@@ -867,9 +894,17 @@
 
         <div class="card">
           <div class="card-title">Feedback to Push</div>
+          <span class="sub-label">Pick column(s) and destination column (e.g. <code>B</code>) or fixed cell (e.g. <code>B2</code>).</span>
+          <div id="fb-itemsContainer"></div>
+          <button type="button" class="btn-dashed" style="margin-bottom: 8px;" onclick="fbAddPushItemRow()">+ Add Column to Push</button>
+
           <div class="form-inline">
-            <label for="fb-feedbackCol">Feedback Col</label>
-            <select id="fb-feedbackCol"><option value="">Loading...</option></select>
+            <label for="fb-writeMode">Write Mode</label>
+            <select id="fb-writeMode">
+              <option value="overwrite">Overwrite cell</option>
+              <option value="append_dated">Append with date ([MM/dd])</option>
+              <option value="skip_non_empty">Skip if cell not empty</option>
+            </select>
           </div>
           <div class="form-inline">
             <label for="fb-dateCol">Date Pushed Col</label>
@@ -908,31 +943,39 @@
 
         <details class="collapse-card">
           <summary>
-            <span class="sum-left"><span class="sum-chevron">&#x25B8;</span> Cell Placement Options</span>
-            <span id="fb-placeMeta" class="sum-meta">Match A → Write B</span>
+            <span class="sum-left"><span class="sum-chevron">&#x25B8;</span> Placement &amp; Formatting</span>
+            <span id="fb-placeMeta" class="sum-meta">Match A · Overwrite</span>
           </summary>
           <div class="collapse-body">
             <div class="row-flex form-group">
-              <div>
+              <div style="flex: 1;">
                 <span class="sub-label">Match Col</span>
                 <input type="text" id="fb-matchCol" value="A" placeholder="e.g. A">
               </div>
-              <div>
-                <span class="sub-label">Write Col</span>
-                <input type="text" id="fb-targetColumn" placeholder="e.g. B">
-              </div>
-              <div style="flex: 1.4;">
-                <span class="sub-label">Override Cell</span>
-                <input type="text" id="fb-targetCell" placeholder="e.g. B2">
+              <div style="flex: 1.8;">
+                <span class="sub-label">Match Label (blank = header)</span>
+                <input type="text" id="fb-matchLabel" placeholder="Optional override">
               </div>
             </div>
-            <div class="form-group">
-              <label for="fb-missingRowBehavior">If Assignment Not Found</label>
-              <select id="fb-missingRowBehavior">
-                <option value="append_with_label">Append new row (with assignment title)</option>
-                <option value="skip_error">Skip &amp; report error</option>
-              </select>
+            <div class="row-flex form-group">
+              <div style="flex: 1.8;">
+                <label for="fb-missingRowBehavior">If Row Not Found</label>
+                <select id="fb-missingRowBehavior">
+                  <option value="append_with_label">Append new row (with label)</option>
+                  <option value="skip_error">Skip &amp; report error</option>
+                </select>
+              </div>
+              <div style="flex: 1;">
+                <label for="fb-studentDateCol">Student Date Col</label>
+                <input type="text" id="fb-studentDateCol" placeholder="Opt (e.g. D)">
+              </div>
             </div>
+            <label class="checkbox-label">
+              <input type="checkbox" id="fb-preserveLinks" checked> Preserve clickable links in feedback
+            </label>
+            <label class="checkbox-label">
+              <input type="checkbox" id="fb-wrapText" checked> Wrap text in destination cell
+            </label>
           </div>
         </details>
 
@@ -1536,12 +1579,15 @@ Here is a summary of what I currently have recorded for your work in the course.
           document.getElementById('fb-studentSheetSelect').value,
           document.getElementById('fb-startRow').value,
           document.getElementById('fb-endRow').value,
-          document.getElementById('fb-idColumn').value ? `ID:${document.getElementById('fb-idColumn').value}` : ''
+          fbFilterSummary() ||
+            (document.getElementById('fb-idColumn').value ? `ID:${document.getElementById('fb-idColumn').value}` : '')
         );
-        const fbOverride = document.getElementById('fb-targetCell').value.trim();
-        document.getElementById('fb-placeMeta').textContent = fbOverride
-          ? `Cell ${fbOverride}`
-          : `Match ${document.getElementById('fb-matchCol').value || 'A'} → ${document.getElementById('fb-targetColumn').value || 'B'}`;
+        const fbModeMap = { overwrite: 'Overwrite', append_dated: 'Append', skip_non_empty: 'Skip filled' };
+        const fbMatch = document.getElementById('fb-matchCol').value.trim() || 'A';
+        const fbLabel = document.getElementById('fb-matchLabel').value.trim();
+        const fbModeLabel = fbModeMap[document.getElementById('fb-writeMode').value] || 'Overwrite';
+        document.getElementById('fb-placeMeta').textContent =
+          `Match ${fbMatch}${fbLabel ? ` ("${fbLabel}")` : ''} · ${fbModeLabel}`;
 
         document.getElementById('cs-rosterMeta').textContent = formatRangeMeta(
           document.getElementById('cs-studentSheetSelect').value,
@@ -2356,6 +2402,88 @@ Here is a summary of what I currently have recorded for your work in the course.
       }
 
       // ==================== TAB 2: PUSH FEEDBACK ====================
+      let fbLoadedColumns = [];
+
+      function fbSyncFilterVisibility() {
+        const hasCol = Boolean(document.getElementById('fb-filterCol').value);
+        const op = document.getElementById('fb-filterOp').value;
+        document.getElementById('fb-filterRuleRow').style.display = hasCol ? 'flex' : 'none';
+        document.getElementById('fb-filterValueWrap').style.display =
+          EM_FILTER_NEEDS_VALUE.includes(op) ? 'block' : 'none';
+      }
+
+      function fbFilterSummary() {
+        const col = document.getElementById('fb-filterCol').value;
+        if (!col) return '';
+        const op = document.getElementById('fb-filterOp').value;
+        const val = document.getElementById('fb-filterValue').value.trim();
+        const labels = {
+          is: `= ${val}`,
+          is_not: `≠ ${val}`,
+          contains: `has "${val}"`,
+          is_blank: 'blank',
+          is_not_blank: 'not blank',
+          is_checked: 'checked'
+        };
+        return `Only if ${col} ${labels[op] || ''}`.trim();
+      }
+
+      function fbRefreshItemDeleteButtons() {
+        const rows = document.querySelectorAll('#fb-itemsContainer .fb-item-row');
+        rows.forEach(row => {
+          const btn = row.querySelector('.map-del');
+          if (btn) btn.style.display = rows.length > 1 ? 'inline-block' : 'none';
+        });
+      }
+
+      function fbAddPushItemRow(sourceCol = '', dest = '') {
+        const container = document.getElementById('fb-itemsContainer');
+        const row = document.createElement('div');
+        row.className = 'fb-item-row';
+
+        const sel = document.createElement('select');
+        sel.className = 'js-fb-src';
+        populateColSelect(sel, fbLoadedColumns, {
+          includeNone: false,
+          selectedValue: sourceCol || guessColumnLetter(fbLoadedColumns, /feedback|comment|note/i, 1)
+        });
+
+        const arrow = document.createElement('span');
+        arrow.textContent = '→';
+
+        const destInput = document.createElement('input');
+        destInput.type = 'text';
+        destInput.className = 'js-fb-dest';
+        destInput.placeholder = 'B / B2';
+        destInput.title = 'Destination column (e.g. B) or fixed cell (e.g. B2)';
+        destInput.value = dest || 'B';
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'map-del';
+        delBtn.textContent = '✕';
+        delBtn.title = 'Remove column';
+        delBtn.onclick = () => {
+          row.remove();
+          fbRefreshItemDeleteButtons();
+          fbSaveSettings();
+        };
+
+        row.appendChild(sel);
+        row.appendChild(arrow);
+        row.appendChild(destInput);
+        row.appendChild(delBtn);
+        container.appendChild(row);
+        fbRefreshItemDeleteButtons();
+      }
+
+      function fbCollectPushItems() {
+        return Array.from(document.querySelectorAll('#fb-itemsContainer .fb-item-row')).map(row => ({
+          sourceCol: row.querySelector('.js-fb-src').value,
+          dest: row.querySelector('.js-fb-dest').value.trim().toUpperCase() || 'B'
+        }));
+      }
+
       async function fbLoadColumns(savedOverride, { resetForNewSheet = false } = {}) {
         const sheetName = document.getElementById('fb-studentSheetSelect').value;
         const headerRow = document.getElementById('fb-headerRow').value || 1;
@@ -2363,22 +2491,25 @@ Here is a summary of what I currently have recorded for your work in the course.
 
         try {
           const cols = await fetchSheetColumnsCached(sheetName, headerRow, { forceRefresh: resetForNewSheet });
+          fbLoadedColumns = cols;
           const saved = savedOverride || {};
+          const curName = resetForNewSheet
+            ? ''
+            : (saved.studentNameCol || document.getElementById('fb-nameColumn').value);
           const curId = resetForNewSheet
             ? ''
             : ((saved.studentIdCol ?? saved.idColumn) || document.getElementById('fb-idColumn').value);
-          const curFb = resetForNewSheet ? '' : (saved.feedbackCol || document.getElementById('fb-feedbackCol').value);
           const curDate = resetForNewSheet
             ? ''
             : (saved.dateCol !== undefined ? saved.dateCol : document.getElementById('fb-dateCol').value);
 
+          populateColSelect(document.getElementById('fb-nameColumn'), cols, {
+            includeNone: true,
+            selectedValue: curName || guessColumnLetter(cols, /name|student/i, 0)
+          });
           populateColSelect(document.getElementById('fb-idColumn'), cols, {
             includeNone: false,
-            selectedValue: curId || guessColumnLetter(cols, /workbook|wkbk|tracker|file.*id/i, 0)
-          });
-          populateColSelect(document.getElementById('fb-feedbackCol'), cols, {
-            includeNone: false,
-            selectedValue: curFb || guessColumnLetter(cols, /feedback|comment|note/i, 1)
+            selectedValue: curId || guessColumnLetter(cols, /workbook|wkbk|tracker|file.*id/i, 1)
           });
           populateColSelect(document.getElementById('fb-dateCol'), cols, {
             includeNone: true,
@@ -2386,24 +2517,61 @@ Here is a summary of what I currently have recorded for your work in the course.
               ? curDate
               : (curDate || guessColumnLetter(cols, /date.*push|date.*sent|pushed/i))
           });
+
+          const filterSelect = document.getElementById('fb-filterCol');
+          const curFilterCol = resetForNewSheet
+            ? ''
+            : (saved.filterCol !== undefined ? saved.filterCol : filterSelect.value);
+          populateColSelect(filterSelect, cols, { includeNone: true, selectedValue: curFilterCol });
+          if (filterSelect.options[0] && filterSelect.options[0].value === '') {
+            filterSelect.options[0].text = '(All students)';
+          }
+          fbSyncFilterVisibility();
+
+          // Populate multi-column push items (migrating legacy feedbackCol / targetColumn / targetCell)
+          const existingItems = resetForNewSheet ? [] : fbCollectPushItems();
+          let itemsToRender = [];
+          if (!resetForNewSheet && Array.isArray(saved.pushItems) && saved.pushItems.length > 0) {
+            itemsToRender = saved.pushItems;
+          } else if (!resetForNewSheet && saved.feedbackCol) {
+            itemsToRender = [{ sourceCol: saved.feedbackCol, dest: saved.targetCell || saved.targetColumn || 'B' }];
+          } else if (existingItems.length > 0) {
+            itemsToRender = existingItems;
+          } else {
+            itemsToRender = [{ sourceCol: guessColumnLetter(cols, /feedback|comment|note/i, 1), dest: 'B' }];
+          }
+
+          const container = document.getElementById('fb-itemsContainer');
+          container.innerHTML = '';
+          itemsToRender.forEach(it => fbAddPushItemRow(it.sourceCol, it.dest));
           updateAllSummaryBadges();
         } catch (err) {}
       }
 
       function fbCollectOptions() {
+        const pushItems = fbCollectPushItems();
+        const first = pushItems[0] || { sourceCol: '', dest: 'B' };
         return {
           studentSheetName: document.getElementById('fb-studentSheetSelect').value,
           headerRow: document.getElementById('fb-headerRow').value,
+          studentNameCol: document.getElementById('fb-nameColumn').value,
           studentIdCol: document.getElementById('fb-idColumn').value,
-          feedbackCol: document.getElementById('fb-feedbackCol').value,
+          pushItems: pushItems,
+          feedbackCol: first.sourceCol,
           dateCol: document.getElementById('fb-dateCol').value,
+          writeMode: document.getElementById('fb-writeMode').value,
           templateId: document.getElementById('fb-templateId').value.trim(),
           targetSheetName: document.getElementById('fb-targetSheetName').value.trim(),
           targetGid: document.getElementById('fb-targetGid').value.trim(),
           matchCol: document.getElementById('fb-matchCol').value.trim() || 'A',
-          targetColumn: document.getElementById('fb-targetColumn').value.trim(),
-          targetCell: document.getElementById('fb-targetCell').value.trim(),
+          matchLabel: document.getElementById('fb-matchLabel').value.trim(),
           missingRowBehavior: document.getElementById('fb-missingRowBehavior').value,
+          studentDateCol: document.getElementById('fb-studentDateCol').value.trim().toUpperCase(),
+          preserveLinks: document.getElementById('fb-preserveLinks').checked,
+          wrapText: document.getElementById('fb-wrapText').checked,
+          filterCol: document.getElementById('fb-filterCol').value,
+          filterOp: document.getElementById('fb-filterOp').value,
+          filterValue: document.getElementById('fb-filterValue').value.trim(),
           startRow: document.getElementById('fb-startRow').value.trim(),
           endRow: document.getElementById('fb-endRow').value.trim(),
           skipAlreadyPushed: document.getElementById('fb-skipAlreadyPushed').checked
@@ -2460,9 +2628,15 @@ Here is a summary of what I currently have recorded for your work in the course.
         document.getElementById('fb-targetSheetName').value = cfg.targetSheetName || '';
         document.getElementById('fb-targetGid').value = cfg.targetGid || '';
         document.getElementById('fb-matchCol').value = cfg.matchCol || 'A';
-        document.getElementById('fb-targetColumn').value = cfg.targetColumn || '';
-        document.getElementById('fb-targetCell').value = cfg.targetCell || '';
+        document.getElementById('fb-matchLabel').value = cfg.matchLabel || '';
         document.getElementById('fb-missingRowBehavior').value = cfg.missingRowBehavior || 'append_with_label';
+        document.getElementById('fb-writeMode').value = cfg.writeMode || 'overwrite';
+        document.getElementById('fb-studentDateCol').value = cfg.studentDateCol || '';
+        document.getElementById('fb-preserveLinks').checked =
+          cfg.preserveLinks !== undefined ? cfg.preserveLinks : true;
+        document.getElementById('fb-wrapText').checked = cfg.wrapText !== undefined ? cfg.wrapText : true;
+        document.getElementById('fb-filterOp').value = cfg.filterOp || 'is';
+        document.getElementById('fb-filterValue').value = cfg.filterValue || '';
         document.getElementById('fb-startRow').value = cfg.startRow || '2';
         document.getElementById('fb-endRow').value = cfg.endRow !== undefined ? cfg.endRow : '';
         document.getElementById('fb-skipAlreadyPushed').checked =
@@ -2486,11 +2660,25 @@ Here is a summary of what I currently have recorded for your work in the course.
         }
       }
 
+      function fbValidateBeforeAction(options) {
+        if (!options.studentSheetName || !options.studentIdCol) {
+          alert('Please select a Sheet and Workbook ID Column.');
+          return false;
+        }
+        if (!options.pushItems || options.pushItems.length === 0 || !options.pushItems[0].sourceCol) {
+          alert('Please select at least one Feedback Column to push.');
+          return false;
+        }
+        if (options.filterCol && EM_FILTER_NEEDS_VALUE.includes(options.filterOp) && !options.filterValue) {
+          alert('Enter a value for "Push Only If" (under Sheet & Columns), or choose "is blank".');
+          return false;
+        }
+        return true;
+      }
+
       async function fbPreviewPush() {
         const options = fbCollectOptions();
-        if (!options.studentSheetName || !options.studentIdCol || !options.feedbackCol) {
-          return alert('Please select a Sheet, Workbook ID Column, and Feedback Column.');
-        }
+        if (!fbValidateBeforeAction(options)) return;
 
         const pDiv = document.getElementById('fb-previewArea');
         pDiv.style.display = 'block';
@@ -2499,14 +2687,23 @@ Here is a summary of what I currently have recorded for your work in the course.
 
         try {
           const res = await callBackend('previewFeedbackPush', options);
-          const skipNote = res && res.skippedPushed > 0 ? ` (Skipped ${res.skippedPushed} already pushed)` : '';
+          const skipParts = [];
+          if (res && res.skippedPushed > 0) skipParts.push(`${res.skippedPushed} already pushed`);
+          if (res && res.skippedFilter > 0) skipParts.push(`${res.skippedFilter} not matching filter`);
+          const skipNote = skipParts.length ? ` (Skipped: ${skipParts.join(', ')})` : '';
+          const targetLine = res && res.targetSummary
+            ? `<div style="color:#1a73e8; margin-bottom:4px;"><strong>Target:</strong> ${escapeHtml(res.targetSummary)}</div>`
+            : '';
+
           if (!res || res.total === 0) {
-            pDiv.textContent = 'No feedback entries ready to push.' + skipNote;
+            pDiv.innerHTML = `${targetLine}No feedback entries ready to push.${escapeHtml(skipNote)}`;
             return;
           }
           pDiv.innerHTML =
-            `<strong>${res.total} Entries Ready:</strong>${escapeHtml(skipNote)}<br>` +
-            res.students.map(s => `• Row ${s.row}: "${escapeHtml(s.text)}"`).join('<br>');
+            `${targetLine}<strong>${res.total} Student(s) Ready:</strong>${escapeHtml(skipNote)}<br>` +
+            res.students
+              .map(s => `• Row ${s.row}: <strong>${escapeHtml(s.name)}</strong> — "${escapeHtml(s.text)}"`)
+              .join('<br>');
         } catch (err) {
           pDiv.innerHTML = '<span style="color:#d93025;">Error: ' + escapeHtml(err.message) + '</span>';
         }
@@ -2514,8 +2711,7 @@ Here is a summary of what I currently have recorded for your work in the course.
 
       async function fbRunProcess() {
         const options = fbCollectOptions();
-        if (!options.studentIdCol) return alert('Workbook ID Column is required.');
-        if (!options.feedbackCol) return alert('Feedback Column is required.');
+        if (!fbValidateBeforeAction(options)) return;
         if (!options.targetGid && !options.targetSheetName) {
           return alert('Please specify a Target Sheet Name or Sheet GID.');
         }
@@ -2523,7 +2719,7 @@ Here is a summary of what I currently have recorded for your work in the course.
         await withPanelLock('#tab-feedback', async () => {
           fbSaveSettings();
           const statusDiv = document.getElementById('fb-status');
-          statusDiv.innerHTML = '<span style="color:#1a73e8;">Scanning roster...</span>';
+          statusDiv.innerHTML = '<span style="color:#1a73e8;">Scanning sheet...</span>';
 
           try {
             const res = await callBackend('previewFeedbackPush', options);
@@ -2532,7 +2728,7 @@ Here is a summary of what I currently have recorded for your work in the course.
               return;
             }
 
-            if (!confirm(`Push feedback to ${res.total} student workbook(s)?`)) {
+            if (!confirm(`Push feedback to ${res.total} student workbook(s)?\n\n${res.targetSummary || ''}`)) {
               statusDiv.textContent = 'Push cancelled.';
               return;
             }
@@ -2543,7 +2739,7 @@ Here is a summary of what I currently have recorded for your work in the course.
               panelSelector: '#tab-feedback',
               actionLabel: 'Pushing',
               doneVerb: 'Pushed feedback for',
-              formatItemLabel: s => `Row ${s.row}`,
+              formatItemLabel: s => `Row ${s.row}: ${s.name}`,
               processItem: s =>
                 callBackend('runFeedbackPush', Object.assign({}, options, { currentRow: s.row }))
             });
@@ -3825,14 +4021,19 @@ Here is a summary of what I currently have recorded for your work in the course.
           await fbLoadColumns(null, { resetForNewSheet: true });
           fbSaveSettings();
         });
-        document.querySelectorAll('#tab-feedback input, #tab-feedback select').forEach(el => {
+        ['fb-filterCol', 'fb-filterOp'].forEach(id => {
+          document.getElementById(id).addEventListener('change', fbSyncFilterVisibility);
+        });
+        document.getElementById('tab-feedback').addEventListener('change', e => {
           if (
-            !el.closest('.preset-wrap') &&
-            el.id !== 'fb-templateSheetSelect' &&
-            el.id !== 'fb-studentSheetSelect' &&
-            el.id !== 'fb-headerRow'
+            e.target &&
+            e.target.matches('input, select') &&
+            !e.target.closest('.preset-wrap') &&
+            e.target.id !== 'fb-templateSheetSelect' &&
+            e.target.id !== 'fb-studentSheetSelect' &&
+            e.target.id !== 'fb-headerRow'
           ) {
-            el.addEventListener('change', fbSaveSettings);
+            fbSaveSettings();
           }
         });
         document.getElementById('fb-templateSheetSelect').addEventListener('change', e => {

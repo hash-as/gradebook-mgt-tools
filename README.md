@@ -5,7 +5,7 @@ Google Apps Script tools for managing course workbooks in Google Sheets (designe
 - **Named Task Presets & Transfer** — Save multiple reusable configurations per tool (e.g., *Weekly Planning* vs. *Project Feedback*, or *HW + Checkpoints* vs. *Project Check-in* emails) across all 5 tabs, switch tasks in one click, and export/import all presets as JSON into next semester's course workbook.
 - **Shared Template Default & Header Dropdowns** — Set your Student Template Workbook once in **⚙ Course Defaults** and pick human-readable column headers on any sheet. Supports raw IDs, full URLs, RichText hyperlinks, Google Sheets smart chips, and `=HYPERLINK()` formulas everywhere.
 - **Workbook Generator & Sharing** — Generate individual student Google Spreadsheets from a template into a target Drive folder (scoped to your course workbook's folder by default), apply custom cell mappings (`A1` or `SheetName!A1`), log clickable workbook links back to your roster, and share workbooks as Editor, Commenter, or Viewer with live progress, Stop, and one-click **Retry Failed** controls.
-- **Push Feedback** — Push per-student feedback into each student's workbook (matching by Sheet GID or Sheet Name, configurable Match Col, orphan-row protection, or explicit cell override) with configurable header rows, skip-already-pushed safety, live progress, and Retry Failed.
+- **Push Feedback** — Push one or multiple columns per student in a single workbook open (matching by Sheet GID or Sheet Name, Match Col + optional Match Label override, or fixed cells like `B2`) with **Overwrite / Append with date (`[MM/dd]`) / Skip if non-empty** modes, **"Push Only If"** row filter, clickable RichText link preservation + text wrapping, optional student-sheet Date Updated stamp, richer student-name preview, live progress, and Retry Failed.
 - **Copy Sheet to Student Workbooks** — Copy or cleanly overwrite an entire template tab (clearing stale rules/filters/bandings and syncing dimensions, layout, frozen panes, tab color, conditional formatting, filters, hidden rows/columns, and protections) across student workbooks row-by-row with live progress, Stop, and Retry Failed.
 - **Email Progress Summary** — Email formatted HTML summaries or personalized cell-based notes to students via Gmail (saved in your Sent folder, or optionally saved as Gmail Drafts) with:
   - **Zero, one, or multiple collapsible Table Sections** (e.g., separate titled *Homework* and *Checkpoints* tables, or one combined sectioned table) with separator-based multi-column grouping (`HW1 - % Complete` + `HW1 - Notes` → one row for `HW1`)
@@ -33,7 +33,7 @@ This repository uses a **Standalone Apps Script Library + Set-and-Forget Thin Wr
 ## Adding to a Course Workbook Spreadsheet
 
 ### Option A: One-Click Template Copy (Easiest for New Semesters)
-Start a new course workbook pre-wired with **Workbook Tools** (pinned to Library v7):
+Start a new course workbook pre-wired with **Workbook Tools** (pinned to Library v8):
 
 - **Make a copy:** https://docs.google.com/spreadsheets/d/1xqCC0nzxvQ7SKAVyfAV7H_vDeJsnpzDYNPuQup0LQYA/copy
 
@@ -42,7 +42,7 @@ Start a new course workbook pre-wired with **Workbook Tools** (pinned to Library
 To generate your own pre-wired template spreadsheet from this repo:
 
 ```bash
-npm run create-sheet -- --title "Workbook Template" --version 7
+npm run create-sheet -- --title "Workbook Template" --version 8
 ```
 
 ### Option B: One-Command Attach (or Batch Upgrade Multiple Workbooks)
