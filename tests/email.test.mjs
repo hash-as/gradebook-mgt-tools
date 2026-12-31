@@ -336,14 +336,20 @@ test('Email supports Card vs Minimal styles, accent color themes, course label, 
       ctaMode: 'fixed',
       ctaFixedUrl: 'https://calendar.app.google/book-meeting',
       workbookButtonLabel: 'Book a Meeting',
+      secondaryLinkLabel: 'View Syllabus',
+      secondaryLinkUrl: 'https://example.com/syllabus',
       footerText: '',
     },
     { isTest: false }
   );
   assert.ok(!minimal.htmlBody.includes('border-top:'));
+  assert.ok(minimal.htmlBody.includes('name="color-scheme" content="light only"'));
   assert.ok(minimal.htmlBody.includes('border:1px solid #e2e8f0;border-radius:10px'));
   assert.ok(minimal.htmlBody.includes('https://calendar.app.google/book-meeting'));
   assert.ok(minimal.htmlBody.includes('Book a Meeting &rarr;'));
+  assert.ok(minimal.htmlBody.includes('https://example.com/syllabus'));
+  assert.ok(minimal.htmlBody.includes('View Syllabus &rarr;'));
   assert.ok(minimal.textBody.includes('Book a Meeting: https://calendar.app.google/book-meeting'));
+  assert.ok(minimal.textBody.includes('View Syllabus: https://example.com/syllabus'));
   assert.ok(!minimal.htmlBody.includes('Just reply directly'));
 });

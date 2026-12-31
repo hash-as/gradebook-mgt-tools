@@ -713,6 +713,9 @@ function buildEmailPayloads_(student, rowsOrSections, headersOrStructure, option
   const footerText = rawFooter ? applyEmailPlaceholders_(rawFooter, student, headers) : '';
   const rawButtonLabel = String(options.workbookButtonLabel || '').trim();
   const workbookButtonLabel = rawButtonLabel ? applyEmailPlaceholders_(rawButtonLabel, student, headers) : '';
+  const secondaryLinkUrl = normalizeDirectUrl_(options.secondaryLinkUrl);
+  const rawSecondaryLabel = String(options.secondaryLinkLabel || '').trim();
+  const secondaryLinkLabel = rawSecondaryLabel ? applyEmailPlaceholders_(rawSecondaryLabel, student, headers) : '';
   const ctaMode = resolveCtaMode_(options);
   const resolvedCtaUrl =
     (student && student.workbookUrl) || (ctaMode === 'fixed' ? normalizeDirectUrl_(options.ctaFixedUrl) : '');
@@ -733,6 +736,8 @@ function buildEmailPayloads_(student, rowsOrSections, headersOrStructure, option
     courseLabel: courseLabel,
     footerText: footerText,
     ctaMode: ctaMode,
+    secondaryLinkUrl: secondaryLinkUrl,
+    secondaryLinkLabel: secondaryLinkLabel,
     isTest: meta.isTest,
     isRandomSample: meta.isRandomSample !== false,
     toHeader: toHeader,
@@ -749,6 +754,8 @@ function buildEmailPayloads_(student, rowsOrSections, headersOrStructure, option
     isTest: meta.isTest,
     toHeader: toHeader,
     workbookButtonLabel: workbookButtonLabel,
+    secondaryLinkUrl: secondaryLinkUrl,
+    secondaryLinkLabel: secondaryLinkLabel,
     student: effectiveStudent,
   });
 
@@ -795,6 +802,8 @@ function renderProgressEmailHtml_({
   courseLabel,
   footerText,
   ctaMode,
+  secondaryLinkUrl,
+  secondaryLinkLabel,
   isTest,
   isRandomSample,
   toHeader,
@@ -826,11 +835,25 @@ function renderProgressEmailHtml_({
 
   const defaultBtnText = ctaMode === 'fixed' ? 'Open Link' : 'Open Your Course Workbook';
   const buttonText = workbookButtonLabel || defaultBtnText;
-  const workbookButtonHtml = student.workbookUrl
-    ? `<div style="margin:20px 0 22px 0;">
-         <a href="${escapeHtml_(student.workbookUrl)}" target="_blank" style="display:inline-block;background:${theme.accent};color:#ffffff;text-decoration:none;font-weight:600;font-size:13.5px;letter-spacing:0.1px;padding:11px 20px;border-radius:7px;">${escapeHtml_(buttonText)} &rarr;</a>
-       </div>`
+  const primaryBtnHtml = student.workbookUrl
+    ? `<a href="${escapeHtml_(student.workbookUrl)}" target="_blank" style="display:inline-block;background:${theme.accent};color:#ffffff;text-decoration:none;font-weight:600;font-size:13.5px;letter-spacing:0.1px;padding:11px 20px;border-radius:7px;">${escapeHtml_(buttonText)} &rarr;</a>`
     : '';
+  const secondaryHtml = secondaryLinkUrl
+    ? `<a href="${escapeHtml_(secondaryLinkUrl)}" target="_blank" style="display:inline-block;${
+        primaryBtnHtml ? 'margin-left:14px;' : ''
+      }margin-top:6px;color:${theme.accent};text-decoration:none;font-weight:600;font-size:13.5px;border-bottom:1px solid ${theme.calloutBorder};padding-bottom:1px;">${escapeHtml_(
+        secondaryLinkLabel || 'Book Office Hours'
+      )} &rarr;</a>`
+    : '';
+  const workbookButtonHtml =
+    primaryBtnHtml || secondaryHtml
+      ? `<div style="margin:20px 0 22px 0;">${primaryBtnHtml}${secondaryHtml}</div>`
+      : '';
+
+  const colorSchemeHead = `<head>
+    <meta name="color-scheme" content="light only">
+    <meta name="supported-color-schemes" content="light only">
+  </head>`;
 
   const hasBodyAboveClosing = Boolean(introHtml || tablesHtml || workbookButtonHtml);
   const closingSectionHtml = closingHtml
@@ -853,6 +876,7 @@ function renderProgressEmailHtml_({
 
     return `<!DOCTYPE html>
 <html>
+  ${colorSchemeHead}
   <body style="margin:0;padding:0;background:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#1e293b;">
     ${preheaderHtml}
     <div style="background:#f1f5f9;padding:24px 12px;">
@@ -1049,7 +1073,17 @@ function renderUnifiedSectionedTableHtml_(builtSections, enableStatusBadges, the
   </div>`;
 }
 
-function renderProgressEmailText_({ introText, closingText, builtSections, isTest, toHeader, workbookButtonLabel, student }) {
+function renderProgressEmailText_({
+  introText,
+  closingText,
+  builtSections,
+  isTest,
+  toHeader,
+  workbookButtonLabel,
+  secondaryLinkUrl,
+  secondaryLinkLabel,
+  student,
+}) {
   const lines = [];
   if (isTest) {
     lines.push(`[TEST PREVIEW — Row ${student.row} | To: ${toHeader}]`);
@@ -1076,6 +1110,10 @@ function renderProgressEmailText_({ introText, closingText, builtSections, isTes
 
   if (student.workbookUrl) {
     lines.push(`${workbookButtonLabel || 'Course Workbook'}: ${student.workbookUrl}`);
+    lines.push('');
+  }
+  if (secondaryLinkUrl) {
+    lines.push(`${secondaryLinkLabel || 'Link'}: ${secondaryLinkUrl}`);
     lines.push('');
   }
 
@@ -1318,7 +1356,7 @@ function renderMessageBlocksHtml_(rawText, student, headers, calloutStyle, theme
           const innerHtml = cellBlocks
             .map((p, i, arr) => renderMarkdownBlockHtml_(p.trim(), { compact: i === arr.length - 1 }))
             .join('');
-          return `<div style="background:${t.calloutBg};border:1px solid ${t.calloutBorder};border-left:4px solid ${t.accent};border-radius:0 7px 7px 0;padding:13px 16px;margin:16px 0;color:#1e293b;font-size:14px;line-height:1.6;">${innerHtml}</div>`;
+          return `<div style="background:${t.calloutBg};border-left:4px solid ${t.accent};border-radius:0 7px 7px 0;padding:13px 16px;margin:16px 0;color:#1e293b;font-size:14px;line-height:1.6;">${innerHtml}</div>`;
         }
       }
 
