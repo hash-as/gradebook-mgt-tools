@@ -104,10 +104,11 @@ function loadContext(files, globals = {}) {
   return ctx;
 }
 
-test('readColumnIds_ resolves raw IDs, RichText links, and HYPERLINK formulas in one column', () => {
+test('readColumnIds_ resolves raw IDs, full URLs, RichText links, and HYPERLINK formulas in one column', () => {
   const id1 = '1AAAAAAAAAAAAAAAAAAAAAAAAAA1';
   const id2 = '1BBBBBBBBBBBBBBBBBBBBBBBBBB2';
   const id3 = '1CCCCCCCCCCCCCCCCCCCCCCCCCC3';
+  const id4 = '1DDDDDDDDDDDDDDDDDDDDDDDDDD4';
 
   const sheet = createMockSheet(
     'Roster',
@@ -116,7 +117,8 @@ test('readColumnIds_ resolves raw IDs, RichText links, and HYPERLINK formulas in
       ['Alice', id1],
       ['Bob', "Bob's Workbook"],
       ['Cara', 'Open Sheet'],
-      ['Dan', ''],
+      ['Dan', `https://docs.google.com/spreadsheets/d/${id4}/edit#gid=0`],
+      ['Eve', ''],
     ],
     {
       richTextCols: {
@@ -129,8 +131,8 @@ test('readColumnIds_ resolves raw IDs, RichText links, and HYPERLINK formulas in
   );
 
   const ctx = loadContext(['Utils.js']);
-  const ids = plain(ctx.readColumnIds_(sheet, 2, 4, 2));
-  assert.deepEqual(ids, [id1, id2, id3, '']);
+  const ids = plain(ctx.readColumnIds_(sheet, 2, 5, 2));
+  assert.deepEqual(ids, [id1, id2, id3, id4, '']);
 });
 
 test('FeedbackManager uses configurable matchCol and prevents unlabeled orphan rows', () => {

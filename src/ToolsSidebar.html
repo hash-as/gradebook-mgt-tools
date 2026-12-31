@@ -726,7 +726,7 @@
               <select id="gen-emailCol"><option value="">Loading...</option></select>
             </div>
             <div class="form-inline">
-              <label for="gen-idCol">Workbook ID Col</label>
+              <label for="gen-idCol">Workbook (ID/URL)</label>
               <select id="gen-idCol"><option value="">Loading...</option></select>
             </div>
             <div class="form-group" style="margin-top: 8px;">
@@ -860,7 +860,7 @@
               <select id="fb-nameColumn"><option value="">Loading...</option></select>
             </div>
             <div class="form-inline">
-              <label for="fb-idColumn">Workbook ID Col</label>
+              <label for="fb-idColumn">Workbook (ID/URL)</label>
               <select id="fb-idColumn"><option value="">Loading...</option></select>
             </div>
             <div class="form-group" style="margin-top: 8px;">
@@ -1031,7 +1031,7 @@
               <select id="cs-nameColumn"><option value="">Loading...</option></select>
             </div>
             <div class="form-inline">
-              <label for="cs-idColumn">Workbook ID Col</label>
+              <label for="cs-idColumn">Workbook (ID/URL)</label>
               <select id="cs-idColumn"><option value="">Loading...</option></select>
             </div>
             <div class="form-group" style="margin-top: 8px;">
@@ -1130,7 +1130,7 @@
               <select id="em-emailCol"><option value="">Loading...</option></select>
             </div>
             <div class="form-inline">
-              <label for="em-workbookCol">Workbook Link</label>
+              <label for="em-workbookCol">Workbook (ID/URL)</label>
               <select id="em-workbookCol"><option value="">(None)</option></select>
             </div>
             <div class="form-inline">
@@ -1323,7 +1323,7 @@ Here is a summary of what I currently have recorded for your work in the course.
               <select id="col-nameCol"><option value="">Loading...</option></select>
             </div>
             <div class="form-inline">
-              <label for="col-idCol">Workbook ID Col</label>
+              <label for="col-idCol">Workbook (ID/URL)</label>
               <select id="col-idCol"><option value="">Loading...</option></select>
             </div>
             <div class="form-group" style="margin-top: 8px;">
@@ -1570,7 +1570,7 @@ Here is a summary of what I currently have recorded for your work in the course.
           document.getElementById('gen-sheetName').value,
           document.getElementById('gen-startRow').value,
           document.getElementById('gen-endRow').value,
-          document.getElementById('gen-idCol').value ? `ID:${document.getElementById('gen-idCol').value}` : ''
+          document.getElementById('gen-idCol').value ? `WB:${document.getElementById('gen-idCol').value}` : ''
         );
         const mapCount = document.querySelectorAll('#gen-mappingContainer .map-row').length;
         document.getElementById('gen-mapMeta').textContent = `${mapCount} rule${mapCount === 1 ? '' : 's'}`;
@@ -1580,7 +1580,7 @@ Here is a summary of what I currently have recorded for your work in the course.
           document.getElementById('fb-startRow').value,
           document.getElementById('fb-endRow').value,
           fbFilterSummary() ||
-            (document.getElementById('fb-idColumn').value ? `ID:${document.getElementById('fb-idColumn').value}` : '')
+            (document.getElementById('fb-idColumn').value ? `WB:${document.getElementById('fb-idColumn').value}` : '')
         );
         const fbModeMap = { overwrite: 'Overwrite', append_dated: 'Append', skip_non_empty: 'Skip filled' };
         const fbMatch = document.getElementById('fb-matchCol').value.trim() || 'A';
@@ -1593,7 +1593,7 @@ Here is a summary of what I currently have recorded for your work in the course.
           document.getElementById('cs-studentSheetSelect').value,
           document.getElementById('cs-startRow').value,
           document.getElementById('cs-endRow').value,
-          document.getElementById('cs-idColumn').value ? `ID:${document.getElementById('cs-idColumn').value}` : ''
+          document.getElementById('cs-idColumn').value ? `WB:${document.getElementById('cs-idColumn').value}` : ''
         );
 
         document.getElementById('em-rosterMeta').textContent = formatRangeMeta(
@@ -1608,7 +1608,7 @@ Here is a summary of what I currently have recorded for your work in the course.
           document.getElementById('col-studentSheetSelect').value,
           document.getElementById('col-startRow').value,
           document.getElementById('col-endRow').value,
-          document.getElementById('col-idCol').value ? `ID:${document.getElementById('col-idCol').value}` : ''
+          document.getElementById('col-idCol').value ? `WB:${document.getElementById('col-idCol').value}` : ''
         );
       }
 
@@ -2162,7 +2162,7 @@ Here is a summary of what I currently have recorded for your work in the course.
           });
           populateColSelect(document.getElementById('gen-idCol'), cols, {
             includeNone: false,
-            selectedValue: curId || guessColumnLetter(cols, /workbook|wkbk|tracker|file.*id/i, 2)
+            selectedValue: curId || guessColumnLetter(cols, /workbook|wkbk|tracker|sheet.*(?:id|url|link)|file.*(?:id|url|link)/i, 2)
           });
           populateColSelect(document.getElementById('gen-dateCol'), cols, {
             includeNone: true,
@@ -2509,7 +2509,7 @@ Here is a summary of what I currently have recorded for your work in the course.
           });
           populateColSelect(document.getElementById('fb-idColumn'), cols, {
             includeNone: false,
-            selectedValue: curId || guessColumnLetter(cols, /workbook|wkbk|tracker|file.*id/i, 1)
+            selectedValue: curId || guessColumnLetter(cols, /workbook|wkbk|tracker|sheet.*(?:id|url|link)|file.*(?:id|url|link)/i, 1)
           });
           populateColSelect(document.getElementById('fb-dateCol'), cols, {
             includeNone: true,
@@ -2662,7 +2662,7 @@ Here is a summary of what I currently have recorded for your work in the course.
 
       function fbValidateBeforeAction(options) {
         if (!options.studentSheetName || !options.studentIdCol) {
-          alert('Please select a Sheet and Workbook ID Column.');
+          alert('Please select a Sheet and Workbook (ID/URL) Column.');
           return false;
         }
         if (!options.pushItems || options.pushItems.length === 0 || !options.pushItems[0].sourceCol) {
@@ -2769,7 +2769,7 @@ Here is a summary of what I currently have recorded for your work in the course.
           });
           populateColSelect(document.getElementById('cs-idColumn'), cols, {
             includeNone: false,
-            selectedValue: curId || guessColumnLetter(cols, /workbook|wkbk|tracker|file.*id/i, 1)
+            selectedValue: curId || guessColumnLetter(cols, /workbook|wkbk|tracker|sheet.*(?:id|url|link)|file.*(?:id|url|link)/i, 1)
           });
           updateAllSummaryBadges();
         } catch (err) {}
@@ -2935,7 +2935,7 @@ Here is a summary of what I currently have recorded for your work in the course.
         };
 
         if (!options.studentSheetName || !options.studentIdCol) {
-          return alert('Please select a Sheet and Workbook ID Column.');
+          return alert('Please select a Sheet and Workbook (ID/URL) Column.');
         }
 
         const previewDiv = document.getElementById('cs-previewArea');
@@ -3460,7 +3460,7 @@ Here is a summary of what I currently have recorded for your work in the course.
             includeNone: true,
             selectedValue: !resetForNewSheet && saved.workbookCol !== undefined
               ? currentWorkbook
-              : (currentWorkbook || guessColumnLetter(emLoadedColumns, /workbook|wkbk|tracker|file.*id/i))
+              : (currentWorkbook || guessColumnLetter(emLoadedColumns, /workbook|wkbk|tracker|sheet.*(?:id|url|link)|file.*(?:id|url|link)/i))
           });
           populateColSelect(document.getElementById('em-dateCol'), emLoadedColumns, {
             includeNone: true,
@@ -3768,7 +3768,7 @@ Here is a summary of what I currently have recorded for your work in the course.
           });
           populateColSelect(document.getElementById('col-idCol'), cols, {
             includeNone: false,
-            selectedValue: curId || guessColumnLetter(cols, /workbook|wkbk|tracker|file.*id/i, 1)
+            selectedValue: curId || guessColumnLetter(cols, /workbook|wkbk|tracker|sheet.*(?:id|url|link)|file.*(?:id|url|link)/i, 1)
           });
           populateColSelect(document.getElementById('col-destCol'), cols, {
             includeNone: true,
@@ -3900,7 +3900,7 @@ Here is a summary of what I currently have recorded for your work in the course.
       async function colPreviewTargets() {
         const options = colCollectOptions();
         if (!options.studentSheetName || !options.studentIdCol) {
-          return alert('Please select a Sheet and Workbook ID Column.');
+          return alert('Please select a Sheet and Workbook (ID/URL) Column.');
         }
 
         const pDiv = document.getElementById('col-previewArea');
@@ -3925,7 +3925,7 @@ Here is a summary of what I currently have recorded for your work in the course.
 
       async function colRunCollect() {
         const options = colCollectOptions();
-        if (!options.studentIdCol) return alert('Workbook ID Column is required.');
+        if (!options.studentIdCol) return alert('Workbook (ID/URL) Column is required.');
         if (options.extractMode === 'last_modified') {
           if (!options.lastModifiedCol) return alert('Please select a Last Modified Col to write timestamps into.');
         } else {
