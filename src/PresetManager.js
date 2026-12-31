@@ -268,10 +268,87 @@ function resolveDrivePresetsFolder_() {
 }
 
 /**
- * Saves this workbook's presets into `Workbook Tools Presets.json` in Google Drive
- * (merging with existing presets in Drive by default, or replacing if `replaceExisting: true`).
+ * Returns a lightweight summary of what is currently saved in `Workbook Tools Presets.json`
+ * in Google Drive (preset names grouped by tool, total count, last updated timestamp, and URL).
+ */
+function getDrivePresetsSummary() {
+  const emptyLists = {};
+  PRESET_TOOLS_.forEach(t => (emptyLists[t] = []));
+
+  if (typeof DriveApp === 'undefined') {
+    return { exists: false, fileName: SHARED_PRESETS_FILENAME_, fileUrl: '', updatedAt: '', totalCount: 0, presets: emptyLists };
+  }
+
+  const file = findDrivePresetsFile_();
+  if (!file) {
+    return { exists: false, fileName: SHARED_PRESETS_FILENAME_, fileUrl: '', updatedAt: '', totalCount: 0, presets: emptyLists };
+  }
+
+  let parsed = {};
+  try {
+    parsed = JSON.parse(file.getBlob().getDataAsString() || '{}') || {};
+  } catch (e) {}
+
+  let totalCount = 0;
+  const lists = {};
+  PRESET_TOOLS_.forEach(tool => {
+    const toolMap = parsed.presets && parsed.presets[tool];
+    if (toolMap && typeof toolMap === 'object' && !Array.isArray(toolMap)) {
+      const names = Object.keys(toolMap).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+      lists[tool] = names;
+      totalCount += names.length;
+    } else {
+      lists[tool] = [];
+    }
+  });
+
+  let updatedAt = parsed.exportedAt || '';
+  if (!updatedAt && typeof file.getLastUpdated === 'function') {
+    try {
+      updatedAt = file.getLastUpdated().toISOString();
+    } catch (e) {}
+  }
+
+  const fileUrl = typeof file.getUrl === 'function' ? file.getUrl() : '';
+  return {
+    exists: true,
+    fileName: SHARED_PRESETS_FILENAME_,
+    fileUrl: fileUrl,
+    updatedAt: updatedAt,
+    totalCount: totalCount,
+    presets: lists,
+  };
+}
+
+/**
+ * Strips course-specific dates, labels, and template overrides when loading presets
+ * into a new course or semester.
+ */
+function stripCourseSpecificFields_(config) {
+  const clone = JSON.parse(JSON.stringify(config || {}));
+  if (Object.prototype.hasOwnProperty.call(clone, 'courseLabel')) clone.courseLabel = '';
+  if (Object.prototype.hasOwnProperty.call(clone, 'calStartDate')) clone.calStartDate = '';
+  if (Object.prototype.hasOwnProperty.call(clone, 'calEndDate')) clone.calEndDate = '';
+  if (Object.prototype.hasOwnProperty.call(clone, 'endRow')) clone.endRow = '';
+  if (Object.prototype.hasOwnProperty.call(clone, 'templateId')) clone.templateId = '';
+  return clone;
+}
+
+function buildSelectionSet_(selected) {
+  if (!Array.isArray(selected)) return null;
+  const map = {};
+  selected.forEach(item => {
+    if (!item || !item.tool || !item.name) return;
+    map[`${String(item.tool).toLowerCase()}::${String(item.name).trim()}`] = true;
+  });
+  return map;
+}
+
+/**
+ * Saves this workbook's presets (all, or a selective list) into `Workbook Tools Presets.json`
+ * in Google Drive, merging with existing Drive presets by default.
  *
- * @param {{ replaceExisting?: boolean }} [payload]
+ * @param {{ replaceExisting?: boolean, selected?: Array<{ tool: string, name: string }> }} [payload]
  */
 function savePresetsToDrive(payload) {
   if (typeof DriveApp === 'undefined') {
@@ -279,6 +356,7 @@ function savePresetsToDrive(payload) {
   }
 
   const opts = payload || {};
+  const selectionSet = buildSelectionSet_(opts.selected);
   const exported = exportAllToolPresets();
   if (exported.totalCount === 0) {
     throw new Error('No saved presets in this workbook yet. Save at least one preset on a tab first.');
@@ -305,13 +383,20 @@ function savePresetsToDrive(payload) {
     } catch (e) {}
   }
 
+  let savedCount = 0;
   PRESET_TOOLS_.forEach(tool => {
     const localTool = localBundle.presets[tool];
     if (!localTool) return;
     Object.keys(localTool).forEach(name => {
+      if (selectionSet && !selectionSet[`${tool}::${name}`]) return;
       mergedPresets[tool][name] = localTool[name];
+      savedCount++;
     });
   });
+
+  if (savedCount === 0) {
+    throw new Error('Select at least one preset to save to Google Drive.');
+  }
 
   let totalInDrive = 0;
   let toolsInDrive = 0;
@@ -347,18 +432,19 @@ function savePresetsToDrive(payload) {
   }
 
   return {
-    savedCount: exported.totalCount,
+    savedCount: savedCount,
     totalInDrive: totalInDrive,
     toolsCount: toolsInDrive,
     fileName: SHARED_PRESETS_FILENAME_,
+    driveSummary: getDrivePresetsSummary(),
   };
 }
 
 /**
- * Loads presets from `Workbook Tools Presets.json` in Google Drive into this workbook
- * (merging by default, or replacing local presets if `replaceExisting: true`).
+ * Loads presets (all, or a selective list) from `Workbook Tools Presets.json` in Google Drive
+ * into this workbook, optionally clearing course-specific dates/labels.
  *
- * @param {{ replaceExisting?: boolean }} [payload]
+ * @param {{ replaceExisting?: boolean, selected?: Array<{ tool: string, name: string }>, resetCourseFields?: boolean }} [payload]
  */
 function loadPresetsFromDrive(payload) {
   if (typeof DriveApp === 'undefined') {
@@ -368,14 +454,90 @@ function loadPresetsFromDrive(payload) {
   const file = findDrivePresetsFile_();
   if (!file) {
     throw new Error(
-      `No "${SHARED_PRESETS_FILENAME_}" file found in Google Drive yet. Click "Save to Google Drive" from another workbook first.`
+      `No "${SHARED_PRESETS_FILENAME_}" file found in Google Drive yet. Save presets to Drive from another workbook first.`
     );
   }
-  const jsonText = file.getBlob().getDataAsString();
+
+  const raw = file.getBlob().getDataAsString();
+  const selectionSet = buildSelectionSet_(opts.selected);
+  const resetCourseFields = Boolean(opts.resetCourseFields);
+
+  if (!selectionSet && !resetCourseFields) {
+    return importAllToolPresets({
+      jsonText: raw,
+      replaceExisting: Boolean(opts.replaceExisting),
+    });
+  }
+
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (e) {
+    throw new Error(`Invalid Drive presets JSON: ${e.message}`);
+  }
+  if (!parsed || !parsed.presets || typeof parsed.presets !== 'object') {
+    throw new Error('Unrecognized Drive presets file format.');
+  }
+
+  const filteredPresets = {};
+  PRESET_TOOLS_.forEach(tool => {
+    const toolMap = parsed.presets[tool];
+    if (!toolMap || typeof toolMap !== 'object' || Array.isArray(toolMap)) return;
+    Object.keys(toolMap).forEach(name => {
+      if (selectionSet && !selectionSet[`${tool}::${name}`]) return;
+      if (!filteredPresets[tool]) filteredPresets[tool] = {};
+      const val = toolMap[name];
+      const cfg = val && typeof val === 'object' && val.config && typeof val.config === 'object' ? val.config : val;
+      filteredPresets[tool][name] = resetCourseFields ? stripCourseSpecificFields_(cfg) : cfg;
+    });
+  });
+
+  if (Object.keys(filteredPresets).length === 0) {
+    throw new Error('Select at least one preset to load from Google Drive.');
+  }
+
   return importAllToolPresets({
-    jsonText: jsonText,
+    jsonText: JSON.stringify({ format: 'workbook-tools-presets', version: 1, presets: filteredPresets }),
     replaceExisting: Boolean(opts.replaceExisting),
   });
+}
+
+/**
+ * Deletes a single named preset from `Workbook Tools Presets.json` in Google Drive.
+ *
+ * @param {{ tool: string, name: string }} payload
+ */
+function deleteDrivePreset(payload) {
+  if (typeof DriveApp === 'undefined') {
+    throw new Error('Google Drive access is required to manage Drive presets.');
+  }
+  const opts = payload || {};
+  const tool = validatePresetTool_(opts.tool);
+  const name = cleanPresetName_(opts.name);
+
+  const file = findDrivePresetsFile_();
+  if (!file) {
+    throw new Error(`No "${SHARED_PRESETS_FILENAME_}" file found in Google Drive.`);
+  }
+
+  let parsed = {};
+  try {
+    parsed = JSON.parse(file.getBlob().getDataAsString() || '{}') || {};
+  } catch (e) {}
+
+  if (parsed.presets && parsed.presets[tool] && Object.prototype.hasOwnProperty.call(parsed.presets[tool], name)) {
+    delete parsed.presets[tool][name];
+    if (Object.keys(parsed.presets[tool]).length === 0) {
+      delete parsed.presets[tool];
+    }
+    parsed.exportedAt = new Date().toISOString();
+    file.setContent(JSON.stringify(parsed, null, 2));
+  }
+
+  return {
+    deleted: true,
+    driveSummary: getDrivePresetsSummary(),
+  };
 }
 
 /* ==================== MANUAL JSON EXPORT / IMPORT ==================== */

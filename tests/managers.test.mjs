@@ -930,35 +930,56 @@ test('PresetManager transfers presets across workbooks via Google Drive (_Instit
     });
   };
 
-  // Workbook A saves local preset and exports it to Google Drive
+  // Workbook A saves two local presets and selectively saves only 1 to Drive
   const wbA = makeWorkbookCtx();
   wbA.saveToolPreset({
     tool: 'email',
     name: 'EoS Reminder',
-    config: { subject: 'Book your EoS Check-In', emailStyle: 'minimal' },
+    config: { subject: 'Book your EoS Check-In', emailStyle: 'minimal', courseLabel: 'COMP 123', endRow: '35' },
   });
-  const savedA = plain(wbA.savePresetsToDrive({ replaceExisting: false }));
+  wbA.saveToolPreset({
+    tool: 'email',
+    name: 'Course-Only Draft',
+    config: { subject: 'Local Only' },
+  });
+  const savedA = plain(
+    wbA.savePresetsToDrive({ replaceExisting: false, selected: [{ tool: 'email', name: 'EoS Reminder' }] })
+  );
   assert.equal(createdFolderParent, 'Scripts');
   assert.equal(createdFolderName, 'Workbook Tools');
   assert.equal(savedA.savedCount, 1);
   assert.equal(savedA.totalInDrive, 1);
+  assert.deepEqual(savedA.driveSummary.presets.email, ['EoS Reminder']);
 
   // Workbook B saves a different preset and merges it into Drive without losing Course A's preset
   const wbB = makeWorkbookCtx();
   wbB.saveToolPreset({
     tool: 'feedback',
     name: 'Weekly Planning',
-    config: { targetSheetName: 'Weekly Plan' },
+    config: { targetSheetName: 'Weekly Plan', templateId: '1OLD_TPL' },
   });
   const savedB = plain(wbB.savePresetsToDrive({ replaceExisting: false }));
   assert.equal(savedB.totalInDrive, 2);
 
-  // Workbook C loads both presets from Drive as independent local copies
+  // Workbook C selectively loads only EoS Reminder with resetCourseFields = true
   const wbC = makeWorkbookCtx();
-  const loadedC = plain(wbC.loadPresetsFromDrive({ replaceExisting: false }));
-  assert.equal(loadedC.importedCount, 2);
+  const loadedC = plain(
+    wbC.loadPresetsFromDrive({
+      replaceExisting: false,
+      selected: [{ tool: 'email', name: 'EoS Reminder' }],
+      resetCourseFields: true,
+    })
+  );
+  assert.equal(loadedC.importedCount, 1);
   assert.equal(loadedC.allPresets.email.presets['EoS Reminder'].config.subject, 'Book your EoS Check-In');
-  assert.equal(loadedC.allPresets.feedback.presets['Weekly Planning'].config.targetSheetName, 'Weekly Plan');
+  assert.equal(loadedC.allPresets.email.presets['EoS Reminder'].config.courseLabel, '');
+  assert.equal(loadedC.allPresets.email.presets['EoS Reminder'].config.endRow, '');
+  assert.equal(loadedC.allPresets.feedback.presets['Weekly Planning'], undefined);
+
+  // Delete one stale preset from Drive cleanly
+  const afterDel = plain(wbC.deleteDrivePreset({ tool: 'feedback', name: 'Weekly Planning' }));
+  assert.equal(afterDel.driveSummary.totalCount, 1);
+  assert.deepEqual(afterDel.driveSummary.presets.feedback, []);
 
   // Editing in Workbook C does NOT affect Workbook A
   wbC.saveToolPreset({
