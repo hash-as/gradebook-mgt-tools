@@ -699,7 +699,7 @@ function buildEmailPayloads_(student, rowsOrSections, headersOrStructure, option
   const closingRaw = String(options.closingText !== undefined ? options.closingText : 'Best regards,').trim();
 
   const toHeader = meta.toHeader || formatRecipientAddress_(student.name, student.email);
-  const enableStatusBadges = options.enableStatusBadges !== false;
+  const badgeConfig = resolveBadgeConfig_(options);
   const calloutStyle = options.calloutStyle !== false;
   const tableLayout = options.tableLayout === 'sectioned' ? 'sectioned' : 'separate';
   const emailStyle = options.emailStyle === 'minimal' ? 'minimal' : 'card';
@@ -741,7 +741,7 @@ function buildEmailPayloads_(student, rowsOrSections, headersOrStructure, option
     isTest: meta.isTest,
     isRandomSample: meta.isRandomSample !== false,
     toHeader: toHeader,
-    enableStatusBadges: enableStatusBadges,
+    badgeConfig: badgeConfig,
     calloutStyle: calloutStyle,
     workbookButtonLabel: workbookButtonLabel,
     student: effectiveStudent,
@@ -807,7 +807,7 @@ function renderProgressEmailHtml_({
   isTest,
   isRandomSample,
   toHeader,
-  enableStatusBadges,
+  badgeConfig,
   calloutStyle,
   workbookButtonLabel,
   student,
@@ -831,7 +831,7 @@ function renderProgressEmailHtml_({
 
   const introHtml = renderMessageBlocksHtml_(introRaw, student, headers, calloutStyle, theme);
   const closingHtml = renderMessageBlocksHtml_(closingRaw, student, headers, calloutStyle, theme);
-  const tablesHtml = renderEmailTablesHtml_(builtSections, tableLayout, enableStatusBadges !== false, theme);
+  const tablesHtml = renderEmailTablesHtml_(builtSections, tableLayout, badgeConfig, theme);
 
   const defaultBtnText = ctaMode === 'fixed' ? 'Open Link' : 'Open Your Course Workbook';
   const buttonText = workbookButtonLabel || defaultBtnText;
@@ -1398,23 +1398,116 @@ function classifyStatusBadge_(rawValue) {
 }
 
 /**
- * Formats a table cell value as HTML, optionally rendering a subtle pill badge
- * for recognized completion/ungrading status terms and percentages.
+ * Normalizes badge settings (supports modern `badgeMode` + `customBadgeRules`
+ * as well as legacy boolean `enableStatusBadges`).
  */
-function formatStatusCellHtml_(rawValue, enableStatusBadges) {
+function resolveBadgeConfig_(options) {
+  const opts = options || {};
+  let mode = opts.badgeMode;
+  if (mode !== 'off' && mode !== 'builtin' && mode !== 'custom') {
+    mode = opts.enableStatusBadges === false ? 'off' : 'builtin';
+  }
+  return {
+    mode: mode,
+    rules: {
+      positive: String(opts.badgeGreen || '').trim(),
+      partial: String(opts.badgeAmber || '').trim(),
+      attention: String(opts.badgeRed || '').trim(),
+    },
+  };
+}
+
+/**
+ * Matches a cell value against a comma-separated list of custom badge tokens.
+ * Supports exact text (case-insensitive), comparisons (`>=90%`, `<50%`, `>=3`),
+ * and inclusive ranges (`50-89%`, `2-3`).
+ */
+function matchesCustomBadgeRuleList_(rawValue, ruleListStr) {
+  const list = String(ruleListStr || '').trim();
+  if (!list) return false;
+
+  const v = String(rawValue || '').trim();
+  const vLower = v.toLowerCase();
+  const numMatch = v.match(/^(-?\d+(?:\.\d+)?)\s*(%)?$/);
+  const hasNum = Boolean(numMatch);
+  const numVal = hasNum ? parseFloat(numMatch[1]) : NaN;
+  const isPctVal = Boolean(numMatch && numMatch[2]);
+
+  const tokens = list.split(',').map(t => t.trim()).filter(Boolean);
+  for (let i = 0; i < tokens.length; i++) {
+    const tok = tokens[i];
+
+    // Range: e.g. "50-89%", "50%–89%", "2-3"
+    const rangeMatch = tok.match(/^(-?\d+(?:\.\d+)?)\s*(%)?\s*[-–]\s*(-?\d+(?:\.\d+)?)\s*(%)?$/);
+    if (rangeMatch) {
+      const ruleIsPct = Boolean(rangeMatch[2] || rangeMatch[4]);
+      if (hasNum && (!ruleIsPct || isPctVal)) {
+        const min = parseFloat(rangeMatch[1]);
+        const max = parseFloat(rangeMatch[3]);
+        if (numVal >= min && numVal <= max) return true;
+      }
+      continue;
+    }
+
+    // Comparison: e.g. ">=90%", "<50%", ">=3", "<2"
+    const cmpMatch = tok.match(/^(>=|<=|>|<|=)\s*(-?\d+(?:\.\d+)?)\s*(%)?$/);
+    if (cmpMatch) {
+      const ruleIsPct = Boolean(cmpMatch[3]);
+      if (hasNum && (!ruleIsPct || isPctVal)) {
+        const op = cmpMatch[1];
+        const target = parseFloat(cmpMatch[2]);
+        if (op === '>=' && numVal >= target) return true;
+        if (op === '<=' && numVal <= target) return true;
+        if (op === '>' && numVal > target) return true;
+        if (op === '<' && numVal < target) return true;
+        if (op === '=' && numVal === target) return true;
+      }
+      continue;
+    }
+
+    // Exact text match (case-insensitive)
+    if (vLower === tok.toLowerCase()) return true;
+  }
+
+  return false;
+}
+
+function classifyCustomBadge_(rawValue, rules) {
+  const v = String(rawValue || '').trim();
+  if (!v || v.length > 48 || v.includes('\n')) return null;
+  const r = rules || {};
+  if (matchesCustomBadgeRuleList_(v, r.positive)) return 'positive';
+  if (matchesCustomBadgeRuleList_(v, r.partial)) return 'partial';
+  if (matchesCustomBadgeRuleList_(v, r.attention)) return 'attention';
+  return null;
+}
+
+/**
+ * Formats a table cell value as HTML, optionally rendering a subtle pill badge
+ * using built-in rules or custom instructor-defined rules.
+ */
+function formatStatusCellHtml_(rawValue, badgeConfig) {
   const v = String(rawValue || '').trim();
   if (!v) return '<span style="color:#9aa0a6;">&mdash;</span>';
 
-  if (enableStatusBadges) {
-    const tier = classifyStatusBadge_(v);
-    if (tier) {
-      const styles = {
-        positive: 'background:#e6f4ea;color:#137333;border:1px solid #ceead6;',
-        partial: 'background:#fef7e0;color:#b06000;border:1px solid #fde293;',
-        attention: 'background:#fce8e6;color:#c5221f;border:1px solid #fad2cf;',
-      };
-      return `<span style="display:inline-block;padding:2px 8px;border-radius:12px;font-size:12px;font-weight:600;${styles[tier]}">${escapeHtml_(v)}</span>`;
+  let tier = null;
+  if (badgeConfig === true) {
+    tier = classifyStatusBadge_(v);
+  } else if (badgeConfig && typeof badgeConfig === 'object') {
+    if (badgeConfig.mode === 'custom') {
+      tier = classifyCustomBadge_(v, badgeConfig.rules);
+    } else if (badgeConfig.mode !== 'off') {
+      tier = classifyStatusBadge_(v);
     }
+  }
+
+  if (tier) {
+    const styles = {
+      positive: 'background:#e6f4ea;color:#137333;border:1px solid #ceead6;',
+      partial: 'background:#fef7e0;color:#b06000;border:1px solid #fde293;',
+      attention: 'background:#fce8e6;color:#c5221f;border:1px solid #fad2cf;',
+    };
+    return `<span style="display:inline-block;padding:2px 8px;border-radius:12px;font-size:12px;font-weight:600;${styles[tier]}">${escapeHtml_(v)}</span>`;
   }
 
   return escapeHtml_(v).replace(/\r?\n/g, '<br>');

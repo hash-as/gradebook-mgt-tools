@@ -353,3 +353,30 @@ test('Email supports Card vs Minimal styles, accent color themes, course label, 
   assert.ok(minimal.textBody.includes('View Syllabus: https://example.com/syllabus'));
   assert.ok(!minimal.htmlBody.includes('Just reply directly'));
 });
+
+test('Email supports custom badge rules with keywords, percentage ranges, and numeric thresholds', () => {
+  const ctx = loadEmailContext();
+  const headers = ['Name', 'Email', 'HW1', 'HW2', 'HW3', 'HW4', 'HW5'];
+  const row = ['Maya Lin', 'maya@school.edu', 'E', 'R', 'N', '85%', 'See comments'];
+  const options = {
+    tableSections: [{ title: 'Work', itemHeaderLabel: 'HW', selectedCols: ['C', 'D', 'E', 'F', 'G'] }],
+    badgeMode: 'custom',
+    badgeGreen: 'E, M, >=90%',
+    badgeAmber: 'R, 70-89%',
+    badgeRed: 'N, <70%',
+    subject: 'Update',
+    introText: 'Hi <FirstName>,',
+    closingText: 'Best,',
+  };
+
+  const sections = ctx.parseEmailSections_(headers, options);
+  const built = ctx.buildStudentSections_(row, sections, false);
+  const student = { row: 2, name: 'Maya Lin', firstName: 'Maya', email: 'maya@school.edu', rowValues: row };
+
+  const res = ctx.buildEmailPayloads_(student, built, headers, options, { isTest: false });
+  assert.ok(res.htmlBody.includes('#e6f4ea') && res.htmlBody.includes('>E</span>')); // Green
+  assert.ok(res.htmlBody.includes('#fef7e0') && res.htmlBody.includes('>R</span>')); // Amber
+  assert.ok(res.htmlBody.includes('#fef7e0') && res.htmlBody.includes('>85%</span>')); // Amber range 70-89%
+  assert.ok(res.htmlBody.includes('#fce8e6') && res.htmlBody.includes('>N</span>')); // Red
+  assert.ok(!res.htmlBody.includes('>See comments</span>')); // Non-matching stays plain text
+});

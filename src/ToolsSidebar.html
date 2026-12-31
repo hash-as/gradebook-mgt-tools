@@ -1346,14 +1346,34 @@ Here is a summary of what I currently have recorded for your work in the course.
               <input type="checkbox" id="em-skipIfPlaceholdersBlank" checked>
               <span>Skip student if all inserted <code>{{Column}}</code> cells are blank</span>
             </label>
-            <label class="checkbox-label">
+            <label class="checkbox-label" style="margin-bottom: 10px;">
               <input type="checkbox" id="em-skipBlankItems">
               <span>Skip table items where all columns are blank</span>
             </label>
-            <label class="checkbox-label" style="margin-bottom: 10px;">
-              <input type="checkbox" id="em-enableStatusBadges" checked>
-              <span>Highlight status/percentage badges in table <span class="help-tip" tabindex="0" data-tip="Styles short status terms and percentages as colored pills: Green (90%+, Complete, Meets, On Track), Amber (50–89%, In Progress, Revise), Red (<50%, Missing, Incomplete). Uncheck for plain text.">?</span></span>
-            </label>
+
+            <div class="form-group">
+              <label for="em-badgeMode">Table Badges <span class="help-tip" tabindex="0" data-tip="Styles short status terms or percentages as colored pills. Choose Custom Rules to define your own terms, ranges (50-89%), or thresholds (>=90%, >=3).">?</span></label>
+              <select id="em-badgeMode">
+                <option value="builtin">Built-in (Default)</option>
+                <option value="custom">Custom Rules</option>
+                <option value="off">Off (plain text)</option>
+              </select>
+            </div>
+            <div id="em-customBadgesWrap" class="form-group" style="display: none; background: #fafbfd; border: 1px solid #e1e5eb; border-radius: 6px; padding: 7px 8px;">
+              <span class="sub-label" style="margin-bottom: 6px;">Comma-separated words, ranges (<code>50-89%</code>), or thresholds (<code>&gt;=90%</code>, <code>&gt;=3</code>).</span>
+              <div class="form-inline">
+                <label for="em-badgeGreen" style="color:#137333;">Green</label>
+                <input type="text" id="em-badgeGreen" placeholder="e.g. E, M, >=90%, Complete">
+              </div>
+              <div class="form-inline">
+                <label for="em-badgeAmber" style="color:#b06000;">Amber</label>
+                <input type="text" id="em-badgeAmber" placeholder="e.g. R, 50-89%, Revise">
+              </div>
+              <div class="form-inline">
+                <label for="em-badgeRed" style="color:#c5221f;">Red</label>
+                <input type="text" id="em-badgeRed" placeholder="e.g. N, <50%, Missing">
+              </div>
+            </div>
 
             <div class="form-group">
               <label for="em-senderName">Sender Display Name (Opt)</label>
@@ -3193,7 +3213,11 @@ Here is a summary of what I currently have recorded for your work in the course.
           separator: document.getElementById('em-separator').value,
           defaultValueHeader: document.getElementById('em-defaultValueHeader').value.trim(),
           skipBlankItems: document.getElementById('em-skipBlankItems').checked,
-          enableStatusBadges: document.getElementById('em-enableStatusBadges').checked,
+          badgeMode: document.getElementById('em-badgeMode').value,
+          enableStatusBadges: document.getElementById('em-badgeMode').value !== 'off',
+          badgeGreen: document.getElementById('em-badgeGreen').value.trim(),
+          badgeAmber: document.getElementById('em-badgeAmber').value.trim(),
+          badgeRed: document.getElementById('em-badgeRed').value.trim(),
           subject: document.getElementById('em-subject').value.trim(),
           introText: document.getElementById('em-introText').value,
           calloutStyle: document.getElementById('em-calloutStyle').checked,
@@ -3219,6 +3243,11 @@ Here is a summary of what I currently have recorded for your work in the course.
         const showLabel = mode === 'fixed' || (mode === 'column' && Boolean(document.getElementById('em-workbookCol').value));
         document.getElementById('em-workbookButtonWrap').style.display = showLabel ? 'flex' : 'none';
         document.getElementById('em-secondaryLinkWrap').style.display = showLabel ? 'block' : 'none';
+      }
+
+      function emSyncBadgeModeVisibility() {
+        const mode = document.getElementById('em-badgeMode').value;
+        document.getElementById('em-customBadgesWrap').style.display = mode === 'custom' ? 'block' : 'none';
       }
 
       function emSyncFilterVisibility() {
@@ -3708,8 +3737,17 @@ Here is a summary of what I currently have recorded for your work in the course.
         document.getElementById('em-separator').value = cfg.separator !== undefined ? cfg.separator : ' - ';
         document.getElementById('em-defaultValueHeader').value = cfg.defaultValueHeader || '% Complete';
         document.getElementById('em-skipBlankItems').checked = Boolean(cfg.skipBlankItems);
-        document.getElementById('em-enableStatusBadges').checked =
-          cfg.enableStatusBadges !== undefined ? cfg.enableStatusBadges : true;
+        const inferredBadgeMode =
+          cfg.badgeMode === 'off' || cfg.badgeMode === 'builtin' || cfg.badgeMode === 'custom'
+            ? cfg.badgeMode
+            : cfg.enableStatusBadges === false
+              ? 'off'
+              : 'builtin';
+        document.getElementById('em-badgeMode').value = inferredBadgeMode;
+        document.getElementById('em-badgeGreen').value = cfg.badgeGreen || '';
+        document.getElementById('em-badgeAmber').value = cfg.badgeAmber || '';
+        document.getElementById('em-badgeRed').value = cfg.badgeRed || '';
+        emSyncBadgeModeVisibility();
         document.getElementById('em-subject').value = cfg.subject !== undefined ? cfg.subject : 'Course Progress Summary';
         if (cfg.introText !== undefined) document.getElementById('em-introText').value = cfg.introText;
         document.getElementById('em-calloutStyle').checked =
@@ -4323,6 +4361,7 @@ Here is a summary of what I currently have recorded for your work in the course.
         });
         document.getElementById('em-ctaMode').addEventListener('change', emSyncWorkbookButtonVisibility);
         document.getElementById('em-workbookCol').addEventListener('change', emSyncWorkbookButtonVisibility);
+        document.getElementById('em-badgeMode').addEventListener('change', emSyncBadgeModeVisibility);
         ['em-filterCol', 'em-filterOp'].forEach(id => {
           document.getElementById(id).addEventListener('change', emSyncFilterVisibility);
         });
