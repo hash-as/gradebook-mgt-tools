@@ -185,6 +185,128 @@ function readSingleCellId_(sheet, rowNum, colIdx, preloadedDisplayVal) {
 }
 
 /**
+ * Extracts a direct http(s):// or mailto: URL from plain text or a =HYPERLINK("...", ...) formula,
+ * preserving query parameters and fragments such as `#gid=...` and `#range=...`.
+ *
+ * @param {string} raw
+ * @returns {string}
+ */
+function extractDirectUrl_(raw) {
+  const s = String(raw || '').trim();
+  if (!s || s.startsWith('#')) return '';
+  if (/^(?:https?:\/\/|mailto:)\S+$/i.test(s)) return s;
+  const quoted = s.match(/["']((?:https?:\/\/|mailto:)[^"'\s]+)["']/i);
+  if (quoted) return quoted[1];
+  return '';
+}
+
+/**
+ * Extracts a full URL from a RichTextValue (whole-cell link, smart chip, or partial run)
+ * without stripping query strings or `#gid=` fragments.
+ *
+ * @param {GoogleAppsScript.Spreadsheet.RichTextValue|null} richText
+ * @returns {string}
+ */
+function extractUrlFromRichText_(richText) {
+  if (!richText) return '';
+  try {
+    if (typeof richText.getLinkUrl === 'function') {
+      const whole = extractDirectUrl_(richText.getLinkUrl());
+      if (whole) return whole;
+    }
+    if (typeof richText.getRuns === 'function') {
+      const runs = richText.getRuns() || [];
+      for (let i = 0; i < runs.length; i++) {
+        const runUrl = runs[i] && typeof runs[i].getLinkUrl === 'function' ? runs[i].getLinkUrl() : '';
+        const clean = extractDirectUrl_(runUrl);
+        if (clean) return clean;
+      }
+    }
+  } catch (e) {}
+  return '';
+}
+
+/**
+ * Batch-reads full clickable URLs for a single column range, preserving exact URLs
+ * (including `#gid=` sheet tabs and external links) from display text, RichText links,
+ * and `=HYPERLINK()` formulas, and only constructing a spreadsheet URL for bare Drive IDs.
+ *
+ * @param {GoogleAppsScript.Spreadsheet.Sheet} sheet
+ * @param {number} startRow
+ * @param {number} numRows
+ * @param {number} colIdx
+ * @param {Array<Array<string>>} [preloadedDisplayRows]
+ * @returns {Array<string>}
+ */
+function readColumnUrls_(sheet, startRow, numRows, colIdx, preloadedDisplayRows) {
+  if (!sheet || !colIdx || numRows < 1) return [];
+  const colRange = sheet.getRange(startRow, colIdx, numRows, 1);
+  const displayCol = preloadedDisplayRows
+    ? preloadedDisplayRows.map(r => r[colIdx - 1])
+    : colRange.getDisplayValues().map(r => r[0]);
+
+  const urls = displayCol.map(val => extractDirectUrl_(val));
+  const needsFallback = urls.some((u, idx) => !u && String(displayCol[idx] || '').trim() !== '');
+  if (!needsFallback) return urls;
+
+  const richTexts = colRange.getRichTextValues();
+  let stillMissing = false;
+  for (let i = 0; i < urls.length; i++) {
+    if (!urls[i] && String(displayCol[i] || '').trim() !== '') {
+      urls[i] = extractUrlFromRichText_(richTexts[i][0]);
+      if (!urls[i]) stillMissing = true;
+    }
+  }
+
+  if (stillMissing) {
+    const formulas = colRange.getFormulas();
+    for (let i = 0; i < urls.length; i++) {
+      if (!urls[i] && formulas[i][0]) {
+        urls[i] = extractDirectUrl_(formulas[i][0]);
+      }
+    }
+  }
+
+  // Final fallback: bare Drive/Sheets ID -> standard spreadsheet URL
+  for (let i = 0; i < urls.length; i++) {
+    if (!urls[i] && String(displayCol[i] || '').trim() !== '') {
+      const bareId = extractId_(displayCol[i]);
+      if (bareId) urls[i] = `https://docs.google.com/spreadsheets/d/${bareId}/edit`;
+    }
+  }
+
+  return urls;
+}
+
+/**
+ * Reads a full clickable URL from a single cell, preserving exact URLs (`#gid=`, etc.)
+ * from display text, RichText links, or `=HYPERLINK()`, falling back to bare Drive IDs.
+ *
+ * @param {GoogleAppsScript.Spreadsheet.Sheet} sheet
+ * @param {number} rowNum
+ * @param {number} colIdx
+ * @param {string} [preloadedDisplayVal]
+ * @returns {string}
+ */
+function readSingleCellUrl_(sheet, rowNum, colIdx, preloadedDisplayVal) {
+  if (!sheet || !rowNum || !colIdx) return '';
+  const cell = sheet.getRange(rowNum, colIdx);
+  const displayVal = preloadedDisplayVal !== undefined ? preloadedDisplayVal : cell.getDisplayValue();
+
+  const fromText = extractDirectUrl_(displayVal);
+  if (fromText) return fromText;
+
+  const fromRich = extractUrlFromRichText_(cell.getRichTextValue());
+  if (fromRich) return fromRich;
+
+  const fromFormula = extractDirectUrl_(cell.getFormula());
+  if (fromFormula) return fromFormula;
+
+  const bareId = extractId_(displayVal);
+  return bareId ? `https://docs.google.com/spreadsheets/d/${bareId}/edit` : '';
+}
+
+/**
  * Returns true if the input looks like a Google Drive folder URL or bare Drive ID
  * (as opposed to a human-readable folder name like "Student Workbooks").
  *

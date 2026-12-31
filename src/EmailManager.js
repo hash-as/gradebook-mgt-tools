@@ -354,7 +354,7 @@ function scanEmailRecipients_(options) {
 
   const numRows = endRow - startRow + 1;
   const data = sheet.getRange(startRow, 1, numRows, lastCol).getDisplayValues();
-  const workbookIds = workbookColIdx ? readColumnIds_(sheet, startRow, numRows, workbookColIdx, data) : [];
+  const workbookUrls = workbookColIdx ? readColumnUrls_(sheet, startRow, numRows, workbookColIdx, data) : [];
 
   const recipients = [];
   let skippedSent = 0;
@@ -402,10 +402,7 @@ function scanEmailRecipients_(options) {
     if (ctaMode === 'fixed') {
       workbookUrl = fixedCtaUrl;
     } else if (workbookColIdx) {
-      const wbId = workbookIds[i];
-      workbookUrl = wbId
-        ? `https://docs.google.com/spreadsheets/d/${wbId}/edit`
-        : normalizeDirectUrl_(rowValues[workbookColIdx - 1]);
+      workbookUrl = workbookUrls[i] || '';
     }
 
     recipients.push({
@@ -462,20 +459,7 @@ function resolveSingleCtaUrl_(sheet, rowNum, rowValues, options) {
   if (!colIdx) return '';
 
   const displayVal = colIdx <= rowValues.length ? rowValues[colIdx - 1] : '';
-  const wbId = readSingleCellId_(sheet, rowNum, colIdx, displayVal);
-  if (wbId) return `https://docs.google.com/spreadsheets/d/${wbId}/edit`;
-
-  const direct = normalizeDirectUrl_(displayVal);
-  if (direct) return direct;
-
-  try {
-    const rtv = sheet.getRange(rowNum, colIdx).getRichTextValue();
-    if (rtv && typeof rtv.getLinkUrl === 'function') {
-      const link = normalizeDirectUrl_(rtv.getLinkUrl());
-      if (link) return link;
-    }
-  } catch (e) {}
-  return '';
+  return readSingleCellUrl_(sheet, rowNum, colIdx, displayVal);
 }
 
 /**

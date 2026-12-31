@@ -135,6 +135,48 @@ test('readColumnIds_ resolves raw IDs, full URLs, RichText links, and HYPERLINK 
   assert.deepEqual(ids, [id1, id2, id3, id4, '']);
 });
 
+test('readColumnUrls_ and readSingleCellUrl_ preserve full sheet URLs with #gid= fragments while supporting bare IDs', () => {
+  const id1 = '1AAAAAAAAAAAAAAAAAAAAAAAAAA1';
+  const id2 = '1BBBBBBBBBBBBBBBBBBBBBBBBBB2';
+  const id3 = '1CCCCCCCCCCCCCCCCCCCCCCCCCC3';
+  const urlWithGid = `https://docs.google.com/spreadsheets/d/${id2}/edit?gid=367716014#gid=367716014`;
+  const richUrlWithGid = `https://docs.google.com/spreadsheets/d/${id3}/edit#gid=999888`;
+  const formulaUrlWithGid = `https://docs.google.com/spreadsheets/d/${id1}/edit#gid=555`;
+
+  const sheet = createMockSheet(
+    'Progress',
+    [
+      ['Name', 'Link'],
+      ['Alice', id1],
+      ['Bob', urlWithGid],
+      ['Cara', 'Weekly Plan'],
+      ['Dan', 'Open Tab'],
+      ['Eve', 'https://calendly.com/prof/office-hours'],
+    ],
+    {
+      richTextCols: {
+        '4,2': { getLinkUrl: () => richUrlWithGid, getRuns: () => [] },
+      },
+      formulaCols: {
+        '5,2': `=HYPERLINK("${formulaUrlWithGid}", "Open Tab")`,
+      },
+    }
+  );
+
+  const ctx = loadContext(['Utils.js']);
+  const urls = plain(ctx.readColumnUrls_(sheet, 2, 5, 2));
+  assert.deepEqual(urls, [
+    `https://docs.google.com/spreadsheets/d/${id1}/edit`,
+    urlWithGid,
+    richUrlWithGid,
+    formulaUrlWithGid,
+    'https://calendly.com/prof/office-hours',
+  ]);
+  assert.equal(ctx.readSingleCellUrl_(sheet, 3, 2), urlWithGid);
+  assert.equal(ctx.readSingleCellUrl_(sheet, 4, 2), richUrlWithGid);
+  assert.equal(ctx.readSingleCellUrl_(sheet, 5, 2), formulaUrlWithGid);
+});
+
 test('FeedbackManager uses configurable matchCol and prevents unlabeled orphan rows', () => {
   const studentWbId = '1STUDENTWORKBOOKID1234567890';
   const rosterSheet = createMockSheet('Roster', [
