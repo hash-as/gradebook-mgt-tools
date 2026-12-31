@@ -1247,12 +1247,42 @@ Here is a summary of what I currently have recorded for your work in the course.
         <details class="collapse-card">
           <summary>
             <span class="sum-left"><span class="sum-chevron">&#x25B8;</span> Delivery &amp; Formatting Options</span>
-            <span class="sum-meta">Badges, Callouts, CC</span>
+            <span class="sum-meta">Style, Badges, CC</span>
           </summary>
           <div class="collapse-body">
             <div class="form-group">
               <label for="em-testEmail">Test Preview Recipient</label>
               <input type="email" id="em-testEmail" placeholder="your.email@school.edu">
+            </div>
+
+            <div class="row-flex form-group">
+              <div>
+                <label for="em-emailStyle">Email Style</label>
+                <select id="em-emailStyle">
+                  <option value="card">Card with Header</option>
+                  <option value="minimal">Minimal Personal</option>
+                </select>
+              </div>
+              <div>
+                <label for="em-accentColor">Accent Color</label>
+                <select id="em-accentColor">
+                  <option value="navy">Navy</option>
+                  <option value="blue">Royal Blue</option>
+                  <option value="slate">Slate</option>
+                  <option value="forest">Forest</option>
+                  <option value="burgundy">Burgundy</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="em-courseLabel">Course Label (Opt)</label>
+              <input type="text" id="em-courseLabel" placeholder="e.g. COMP 123 · Spring 2026">
+            </div>
+
+            <div class="form-group">
+              <label for="em-footerText">Footer Note (Opt)</label>
+              <input type="text" id="em-footerText" value="Questions or want to talk through any of this? Just reply directly to this email." placeholder="Leave blank to hide footer">
             </div>
 
             <div class="form-group">
@@ -3120,6 +3150,10 @@ Here is a summary of what I currently have recorded for your work in the course.
           usePreferredName: document.getElementById('em-usePreferredName').checked,
           tableSections: cleanSections,
           tableLayout: document.getElementById('em-tableLayout').value,
+          emailStyle: document.getElementById('em-emailStyle').value,
+          accentColor: document.getElementById('em-accentColor').value,
+          courseLabel: document.getElementById('em-courseLabel').value.trim(),
+          footerText: document.getElementById('em-footerText').value.trim(),
           separator: document.getElementById('em-separator').value,
           defaultValueHeader: document.getElementById('em-defaultValueHeader').value.trim(),
           skipBlankItems: document.getElementById('em-skipBlankItems').checked,
@@ -3624,6 +3658,13 @@ Here is a summary of what I currently have recorded for your work in the course.
         document.getElementById('em-usePreferredName').checked =
           cfg.usePreferredName !== undefined ? cfg.usePreferredName : true;
         document.getElementById('em-tableLayout').value = cfg.tableLayout || 'separate';
+        document.getElementById('em-emailStyle').value = cfg.emailStyle || 'card';
+        document.getElementById('em-accentColor').value = cfg.accentColor || 'navy';
+        document.getElementById('em-courseLabel').value = cfg.courseLabel || '';
+        document.getElementById('em-footerText').value =
+          cfg.footerText !== undefined
+            ? cfg.footerText
+            : 'Questions or want to talk through any of this? Just reply directly to this email.';
         document.getElementById('em-separator').value = cfg.separator !== undefined ? cfg.separator : ' - ';
         document.getElementById('em-defaultValueHeader').value = cfg.defaultValueHeader || '% Complete';
         document.getElementById('em-skipBlankItems').checked = Boolean(cfg.skipBlankItems);

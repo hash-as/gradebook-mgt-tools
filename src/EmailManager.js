@@ -656,6 +656,15 @@ function buildEmailPayloads_(student, rowsOrSections, headersOrStructure, option
   const enableStatusBadges = options.enableStatusBadges !== false;
   const calloutStyle = options.calloutStyle !== false;
   const tableLayout = options.tableLayout === 'sectioned' ? 'sectioned' : 'separate';
+  const emailStyle = options.emailStyle === 'minimal' ? 'minimal' : 'card';
+  const accentColor = String(options.accentColor || 'navy').trim().toLowerCase();
+  const rawCourseLabel = String(options.courseLabel || '').trim();
+  const courseLabel = rawCourseLabel ? applyEmailPlaceholders_(rawCourseLabel, student, headers) : '';
+  const rawFooter =
+    options.footerText !== undefined && options.footerText !== null
+      ? String(options.footerText).trim()
+      : 'Questions or want to talk through any of this? Just reply directly to this email.';
+  const footerText = rawFooter ? applyEmailPlaceholders_(rawFooter, student, headers) : '';
   const rawButtonLabel = String(options.workbookButtonLabel || '').trim();
   const workbookButtonLabel = rawButtonLabel ? applyEmailPlaceholders_(rawButtonLabel, student, headers) : '';
 
@@ -666,6 +675,10 @@ function buildEmailPayloads_(student, rowsOrSections, headersOrStructure, option
     headers: headers,
     builtSections: builtSections,
     tableLayout: tableLayout,
+    emailStyle: emailStyle,
+    accentColor: accentColor,
+    courseLabel: courseLabel,
+    footerText: footerText,
     isTest: meta.isTest,
     isRandomSample: meta.isRandomSample !== false,
     toHeader: toHeader,
@@ -688,6 +701,34 @@ function buildEmailPayloads_(student, rowsOrSections, headersOrStructure, option
   return { subject: subject, htmlBody: htmlBody, textBody: textBody };
 }
 
+/**
+ * Returns a cohesive email color palette for the selected accent theme.
+ */
+function getEmailAccentTheme_(accentKey) {
+  const themes = {
+    navy: { accent: '#1f3a5f', tint: '#e8f0fe', calloutBg: '#f4f7fb', calloutBorder: '#d2e3fc' },
+    blue: { accent: '#1a56db', tint: '#eff6ff', calloutBg: '#f5f9ff', calloutBorder: '#bfdbfe' },
+    slate: { accent: '#334155', tint: '#f1f5f9', calloutBg: '#f8fafc', calloutBorder: '#cbd5e1' },
+    forest: { accent: '#166534', tint: '#ecfdf5', calloutBg: '#f4fbf7', calloutBorder: '#bbf7d0' },
+    burgundy: { accent: '#7f1d1d', tint: '#fef2f2', calloutBg: '#fdf6f6', calloutBorder: '#fecaca' },
+  };
+  return themes[accentKey] || themes.navy;
+}
+
+/**
+ * Extracts a clean 1-line inbox preheader snippet from the opening message text.
+ */
+function buildEmailPreheader_(introRaw, student, headers) {
+  const resolved = applyEmailPlaceholders_(introRaw, student, headers);
+  const plain = String(resolved || '')
+    .replace(/\[([^\]\r\n]+)\]\((?:https?:\/\/|mailto:)[^\s)]+\)/g, '$1')
+    .replace(/[#*_~`>]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!plain) return '';
+  return plain.length > 140 ? plain.slice(0, 137) + '...' : plain;
+}
+
 function renderProgressEmailHtml_({
   subject,
   introRaw,
@@ -695,6 +736,10 @@ function renderProgressEmailHtml_({
   headers,
   builtSections,
   tableLayout,
+  emailStyle,
+  accentColor,
+  courseLabel,
+  footerText,
   isTest,
   isRandomSample,
   toHeader,
@@ -703,39 +748,103 @@ function renderProgressEmailHtml_({
   workbookButtonLabel,
   student,
 }) {
+  const theme = getEmailAccentTheme_(accentColor);
+  const preheaderText = buildEmailPreheader_(introRaw, student, headers);
+  const preheaderHtml = preheaderText
+    ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all;font-size:1px;line-height:1px;color:transparent;">${escapeHtml_(
+        preheaderText
+      )}&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;</div>`
+    : '';
+
   const sampleOrigin = isRandomSample === false ? `Row ${student.row}` : `randomly from Row ${student.row}`;
   const testBanner = isTest
-    ? `<div style="background:#fef7e0;border:1px solid #fbbc04;border-radius:6px;padding:10px 14px;margin-bottom:16px;font-size:12.5px;color:#5f4b00;">
+    ? `<div style="background:#fef7e0;border:1px solid #fbbc04;border-radius:7px;padding:11px 14px;margin-bottom:18px;font-size:12.5px;line-height:1.5;color:#5f4b00;">
          <strong>Test Preview</strong> — Sampled ${sampleOrigin}.<br>
          <strong>To header on real send:</strong> <code>${escapeHtml_(toHeader)}</code><br>
          No email was sent to the student and no Date Sent was recorded.
        </div>`
     : '';
 
-  const introHtml = renderMessageBlocksHtml_(introRaw, student, headers, calloutStyle);
-  const closingHtml = renderMessageBlocksHtml_(closingRaw, student, headers, calloutStyle);
-  const tablesHtml = renderEmailTablesHtml_(builtSections, tableLayout, enableStatusBadges !== false);
+  const introHtml = renderMessageBlocksHtml_(introRaw, student, headers, calloutStyle, theme);
+  const closingHtml = renderMessageBlocksHtml_(closingRaw, student, headers, calloutStyle, theme);
+  const tablesHtml = renderEmailTablesHtml_(builtSections, tableLayout, enableStatusBadges !== false, theme);
 
   const buttonText = workbookButtonLabel || 'Open Your Course Workbook';
   const workbookButtonHtml = student.workbookUrl
-    ? `<div style="margin:18px 0 20px 0;">
-         <a href="${escapeHtml_(student.workbookUrl)}" target="_blank" style="display:inline-block;background:#1a73e8;color:#ffffff;text-decoration:none;font-weight:600;font-size:13.5px;padding:10px 18px;border-radius:6px;">${escapeHtml_(buttonText)} &rarr;</a>
+    ? `<div style="margin:20px 0 22px 0;">
+         <a href="${escapeHtml_(student.workbookUrl)}" target="_blank" style="display:inline-block;background:${theme.accent};color:#ffffff;text-decoration:none;font-weight:600;font-size:13.5px;letter-spacing:0.1px;padding:11px 20px;border-radius:7px;">${escapeHtml_(buttonText)} &rarr;</a>
        </div>`
+    : '';
+
+  const hasBodyAboveClosing = Boolean(introHtml || tablesHtml || workbookButtonHtml);
+  const closingSectionHtml = closingHtml
+    ? hasBodyAboveClosing
+      ? `<div style="margin-top:22px;padding-top:16px;border-top:1px solid #eef2f6;">${closingHtml}</div>`
+      : closingHtml
+    : '';
+
+  if (emailStyle === 'minimal') {
+    const eyebrowHtml = courseLabel
+      ? `<div style="font-size:11px;font-weight:700;letter-spacing:0.8px;text-transform:uppercase;color:${theme.accent};margin-bottom:12px;">${escapeHtml_(
+          courseLabel
+        )}</div>`
+      : '';
+    const footerHtml = footerText
+      ? `<div style="margin-top:22px;padding-top:12px;border-top:1px solid #f1f5f9;font-size:12px;color:#64748b;line-height:1.45;">${escapeHtml_(
+          footerText
+        )}</div>`
+      : '';
+
+    return `<!DOCTYPE html>
+<html>
+  <body style="margin:0;padding:0;background:#ffffff;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#1e293b;">
+    ${preheaderHtml}
+    <div style="max-width:620px;margin:0 auto;padding:20px 18px 28px 18px;border-top:3px solid ${theme.accent};font-size:14.5px;line-height:1.65;color:#1e293b;">
+      ${testBanner}
+      ${eyebrowHtml}
+      ${introHtml}
+      ${tablesHtml}
+      ${workbookButtonHtml}
+      ${closingSectionHtml}
+      ${footerHtml}
+    </div>
+  </body>
+</html>`;
+  }
+
+  // Default: Refined Card with Header
+  const eyebrowHtml = courseLabel
+    ? `<div style="font-size:11px;font-weight:700;letter-spacing:0.8px;text-transform:uppercase;color:${theme.accent};margin-bottom:5px;">${escapeHtml_(
+        courseLabel
+      )}</div>`
+    : '';
+  const footerHtml = footerText
+    ? `<div style="padding:14px 28px;background:#f8fafc;border-top:1px solid #eef2f6;font-size:12px;color:#64748b;line-height:1.45;">${escapeHtml_(
+        footerText
+      )}</div>`
     : '';
 
   return `<!DOCTYPE html>
 <html>
-  <body style="margin:0;padding:0;background:#f4f6f8;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#202124;">
-    <div style="max-width:640px;margin:20px auto;background:#ffffff;border:1px solid #dadce0;border-radius:8px;overflow:hidden;">
-      <div style="background:#1f3a5f;padding:18px 24px;">
-        <div style="font-size:18px;font-weight:600;color:#ffffff;line-height:1.3;">${escapeHtml_(subject)}</div>
-      </div>
-      <div style="padding:22px 24px;font-size:14px;line-height:1.55;color:#202124;">
-        ${testBanner}
-        ${introHtml}
-        ${tablesHtml}
-        ${workbookButtonHtml}
-        ${closingHtml}
+  <body style="margin:0;padding:0;background:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#1e293b;">
+    ${preheaderHtml}
+    <div style="background:#f1f5f9;padding:24px 12px;">
+      <div style="max-width:620px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:10px;overflow:hidden;">
+        <div style="height:4px;background:${theme.accent};font-size:0;line-height:0;">&nbsp;</div>
+        <div style="padding:22px 28px 16px 28px;border-bottom:1px solid #eef2f6;">
+          ${eyebrowHtml}
+          <div style="font-size:19px;font-weight:700;color:#0f172a;line-height:1.3;letter-spacing:-0.2px;">${escapeHtml_(
+            subject
+          )}</div>
+        </div>
+        <div style="padding:24px 28px;font-size:14.5px;line-height:1.65;color:#1e293b;">
+          ${testBanner}
+          ${introHtml}
+          ${tablesHtml}
+          ${workbookButtonHtml}
+          ${closingSectionHtml}
+        </div>
+        ${footerHtml}
       </div>
     </div>
   </body>
@@ -746,17 +855,18 @@ function renderProgressEmailHtml_({
  * Renders one or more table sections as either separate titled HTML tables (default)
  * or a single combined table with shaded section divider rows. Returns "" when 0 sections.
  */
-function renderEmailTablesHtml_(builtSections, tableLayout, enableStatusBadges) {
+function renderEmailTablesHtml_(builtSections, tableLayout, enableStatusBadges, theme) {
   if (!builtSections || builtSections.length === 0) return '';
+  const t = theme || getEmailAccentTheme_('navy');
 
   if (tableLayout === 'sectioned' && builtSections.length > 1) {
-    return renderUnifiedSectionedTableHtml_(builtSections, enableStatusBadges);
+    return renderUnifiedSectionedTableHtml_(builtSections, enableStatusBadges, t);
   }
 
   return builtSections
     .map(sec => {
       const headingHtml = sec.title
-        ? `<h3 style="margin:20px 0 8px 0;font-size:14.5px;font-weight:700;color:#1f3a5f;border-bottom:2px solid #e8f0fe;padding-bottom:4px;">${escapeHtml_(
+        ? `<h3 style="margin:22px 0 8px 0;font-size:14px;font-weight:700;letter-spacing:0.2px;color:${t.accent};">${escapeHtml_(
             sec.title
           )}</h3>`
         : '';
@@ -777,7 +887,7 @@ function renderSingleTableHtml_(structure, rows, enableStatusBadges) {
   const headersHtml = [structure.itemHeaderLabel, ...structure.valueColumns]
     .map(
       (h, idx) =>
-        `<th style="text-align:left;padding:10px 12px;background:#1f3a5f;color:#ffffff;font-size:13px;font-weight:600;border:1px solid #1f3a5f;${
+        `<th style="text-align:left;padding:10px 14px;background:#f8fafc;color:#475569;font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.5px;border-bottom:2px solid #e2e8f0;${
           idx === 0 || compactColFlags[idx - 1] ? 'white-space:nowrap;' : ''
         }">${escapeHtml_(h)}</th>`
     )
@@ -787,33 +897,37 @@ function renderSingleTableHtml_(structure, rows, enableStatusBadges) {
     rows.length > 0
       ? rows
           .map((r, rIdx) => {
-            const bg = rIdx % 2 === 1 ? '#f8f9fa' : '#ffffff';
-            const itemCell = `<td style="padding:9px 12px;border:1px solid #dadce0;font-weight:600;color:#202124;vertical-align:top;white-space:nowrap;">${escapeHtml_(
+            const bg = rIdx % 2 === 1 ? '#fafbfc' : '#ffffff';
+            const borderBottom = rIdx < rows.length - 1 ? 'border-bottom:1px solid #eef2f6;' : '';
+            const itemCell = `<td style="padding:11px 14px;${borderBottom}font-weight:600;color:#0f172a;vertical-align:top;white-space:nowrap;">${escapeHtml_(
               r.item
             )}</td>`;
             const valCells = r.values
               .map((v, cIdx) => {
                 const nowrap = compactColFlags[cIdx] ? 'white-space:nowrap;' : '';
                 const display = formatStatusCellHtml_(v, enableStatusBadges);
-                return `<td style="padding:9px 12px;border:1px solid #dadce0;color:#3c4043;vertical-align:top;${nowrap}">${display}</td>`;
+                return `<td style="padding:11px 14px;${borderBottom}color:#334155;vertical-align:top;${nowrap}">${display}</td>`;
               })
               .join('');
             return `<tr style="background:${bg};">${itemCell}${valCells}</tr>`;
           })
           .join('')
-      : `<tr><td colspan="${1 + structure.valueColumns.length}" style="padding:12px;border:1px solid #dadce0;color:#5f6368;font-style:italic;">No recorded items to display.</td></tr>`;
+      : `<tr><td colspan="${1 + structure.valueColumns.length}" style="padding:12px 14px;color:#64748b;font-style:italic;">No recorded items to display.</td></tr>`;
 
-  return `<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;margin:10px 0 18px 0;font-size:13.5px;">
-    <thead>
-      <tr>${headersHtml}</tr>
-    </thead>
-    <tbody>
-      ${bodyRowsHtml}
-    </tbody>
-  </table>`;
+  return `<div style="border:1px solid #e2e8f0;border-radius:8px;overflow:hidden;margin:8px 0 20px 0;">
+    <table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;font-size:13.5px;">
+      <thead>
+        <tr>${headersHtml}</tr>
+      </thead>
+      <tbody>
+        ${bodyRowsHtml}
+      </tbody>
+    </table>
+  </div>`;
 }
 
-function renderUnifiedSectionedTableHtml_(builtSections, enableStatusBadges) {
+function renderUnifiedSectionedTableHtml_(builtSections, enableStatusBadges, theme) {
+  const t = theme || getEmailAccentTheme_('navy');
   const unifiedCols = [];
   builtSections.forEach(sec => {
     sec.structure.valueColumns.forEach(c => {
@@ -826,32 +940,34 @@ function renderUnifiedSectionedTableHtml_(builtSections, enableStatusBadges) {
   const headersHtml = [itemHeader, ...unifiedCols]
     .map(
       (h, idx) =>
-        `<th style="text-align:left;padding:10px 12px;background:#1f3a5f;color:#ffffff;font-size:13px;font-weight:600;border:1px solid #1f3a5f;${
+        `<th style="text-align:left;padding:10px 14px;background:#f8fafc;color:#475569;font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.5px;border-bottom:2px solid #e2e8f0;${
           idx === 0 ? 'white-space:nowrap;' : ''
         }">${escapeHtml_(h)}</th>`
     )
     .join('');
 
   const bodyParts = [];
-  builtSections.forEach(sec => {
+  builtSections.forEach((sec, secIdx) => {
     if (sec.title) {
       bodyParts.push(
-        `<tr style="background:#e8f0fe;"><td colspan="${totalCols}" style="padding:8px 12px;border:1px solid #dadce0;font-weight:700;color:#1f3a5f;font-size:13px;">${escapeHtml_(
+        `<tr style="background:${t.tint};"><td colspan="${totalCols}" style="padding:8px 14px;border-bottom:1px solid #e2e8f0;font-weight:700;color:${t.accent};font-size:12.5px;letter-spacing:0.2px;">${escapeHtml_(
           sec.title
         )}</td></tr>`
       );
     }
 
     sec.rows.forEach((r, rIdx) => {
-      const bg = rIdx % 2 === 1 ? '#f8f9fa' : '#ffffff';
-      const itemCell = `<td style="padding:9px 12px;border:1px solid #dadce0;font-weight:600;color:#202124;vertical-align:top;white-space:nowrap;">${escapeHtml_(
+      const bg = rIdx % 2 === 1 ? '#fafbfc' : '#ffffff';
+      const isVeryLast = secIdx === builtSections.length - 1 && rIdx === sec.rows.length - 1;
+      const borderBottom = isVeryLast ? '' : 'border-bottom:1px solid #eef2f6;';
+      const itemCell = `<td style="padding:11px 14px;${borderBottom}font-weight:600;color:#0f172a;vertical-align:top;white-space:nowrap;">${escapeHtml_(
         r.item
       )}</td>`;
       const valCells = unifiedCols
         .map(colName => {
           const secColIdx = sec.structure.valueColumns.indexOf(colName);
           const v = secColIdx !== -1 ? r.values[secColIdx] : '';
-          return `<td style="padding:9px 12px;border:1px solid #dadce0;color:#3c4043;vertical-align:top;">${formatStatusCellHtml_(
+          return `<td style="padding:11px 14px;${borderBottom}color:#334155;vertical-align:top;">${formatStatusCellHtml_(
             v,
             enableStatusBadges
           )}</td>`;
@@ -861,14 +977,16 @@ function renderUnifiedSectionedTableHtml_(builtSections, enableStatusBadges) {
     });
   });
 
-  return `<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;margin:16px 0 18px 0;font-size:13.5px;">
-    <thead>
-      <tr>${headersHtml}</tr>
-    </thead>
-    <tbody>
-      ${bodyParts.join('')}
-    </tbody>
-  </table>`;
+  return `<div style="border:1px solid #e2e8f0;border-radius:8px;overflow:hidden;margin:14px 0 20px 0;">
+    <table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;font-size:13.5px;">
+      <thead>
+        <tr>${headersHtml}</tr>
+      </thead>
+      <tbody>
+        ${bodyParts.join('')}
+      </tbody>
+    </table>
+  </div>`;
 }
 
 function renderProgressEmailText_({ introText, closingText, builtSections, isTest, toHeader, workbookButtonLabel, student }) {
@@ -1118,9 +1236,10 @@ function renderMarkdownBlockHtml_(blockText, opts) {
  * Renders message text (with Markdown support) into HTML blocks, optionally styling
  * standalone `{{Column}}` blocks as shaded left-accent callout boxes when `calloutStyle` is enabled.
  */
-function renderMessageBlocksHtml_(rawText, student, headers, calloutStyle) {
+function renderMessageBlocksHtml_(rawText, student, headers, calloutStyle, theme) {
   const trimmed = String(rawText || '').trim();
   if (!trimmed) return '';
+  const t = theme || getEmailAccentTheme_('navy');
 
   const blocks = trimmed.split(/\r?\n\r?\n+/);
   return blocks
@@ -1139,7 +1258,7 @@ function renderMessageBlocksHtml_(rawText, student, headers, calloutStyle) {
           const innerHtml = cellBlocks
             .map((p, i, arr) => renderMarkdownBlockHtml_(p.trim(), { compact: i === arr.length - 1 }))
             .join('');
-          return `<div style="background:#f4f7fb;border:1px solid #d2e3fc;border-left:4px solid #1f3a5f;border-radius:0 6px 6px 0;padding:12px 16px;margin:14px 0;color:#202124;font-size:14px;line-height:1.55;">${innerHtml}</div>`;
+          return `<div style="background:${t.calloutBg};border:1px solid ${t.calloutBorder};border-left:4px solid ${t.accent};border-radius:0 7px 7px 0;padding:13px 16px;margin:16px 0;color:#1e293b;font-size:14px;line-height:1.6;">${innerHtml}</div>`;
         }
       }
 

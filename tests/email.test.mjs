@@ -291,3 +291,52 @@ test('Email body renders Markdown (bold, italic, links, headings, lists, quotes,
   // Markdown in closing text
   assert.ok(payload.htmlBody.includes('<em>Prof. Smith</em>'));
 });
+
+test('Email supports Card vs Minimal styles, accent color themes, course label, footer, and preheader', () => {
+  const ctx = loadEmailContext();
+  const student = {
+    row: 2,
+    name: 'Maya Lin',
+    firstName: 'Maya',
+    email: 'maya@school.edu',
+    workbookUrl: 'https://docs.google.com/spreadsheets/d/1234567890abcdef/edit',
+    rowValues: ['Maya Lin', 'maya@school.edu'],
+  };
+
+  const card = ctx.buildEmailPayloads_(
+    student,
+    [],
+    ['Name', 'Email'],
+    {
+      subject: 'Midterm Check-in',
+      introText: 'Hi **<FirstName>**, here is your update.',
+      closingText: 'Best,',
+      emailStyle: 'card',
+      accentColor: 'forest',
+      courseLabel: 'COMP 123 · Spring 2026',
+      footerText: 'Reply anytime to schedule office hours.',
+    },
+    { isTest: false }
+  );
+  assert.ok(card.htmlBody.includes('#166534')); // forest accent
+  assert.ok(card.htmlBody.includes('COMP 123 · Spring 2026'));
+  assert.ok(card.htmlBody.includes('Reply anytime to schedule office hours.'));
+  assert.ok(card.htmlBody.includes('Hi Maya, here is your update.')); // preheader stripped markdown
+
+  const minimal = ctx.buildEmailPayloads_(
+    student,
+    [],
+    ['Name', 'Email'],
+    {
+      subject: 'Quick Note',
+      introText: 'Hi <FirstName>,',
+      closingText: 'Best,',
+      emailStyle: 'minimal',
+      accentColor: 'burgundy',
+      footerText: '',
+    },
+    { isTest: false }
+  );
+  assert.ok(minimal.htmlBody.includes('border-top:3px solid #7f1d1d'));
+  assert.ok(!minimal.htmlBody.includes('Just reply directly'));
+});
