@@ -656,6 +656,8 @@ function buildEmailPayloads_(student, rowsOrSections, headersOrStructure, option
   const enableStatusBadges = options.enableStatusBadges !== false;
   const calloutStyle = options.calloutStyle !== false;
   const tableLayout = options.tableLayout === 'sectioned' ? 'sectioned' : 'separate';
+  const rawButtonLabel = String(options.workbookButtonLabel || '').trim();
+  const workbookButtonLabel = rawButtonLabel ? applyEmailPlaceholders_(rawButtonLabel, student, headers) : '';
 
   const htmlBody = renderProgressEmailHtml_({
     subject: baseSubject,
@@ -669,6 +671,7 @@ function buildEmailPayloads_(student, rowsOrSections, headersOrStructure, option
     toHeader: toHeader,
     enableStatusBadges: enableStatusBadges,
     calloutStyle: calloutStyle,
+    workbookButtonLabel: workbookButtonLabel,
     student: student,
   });
 
@@ -678,6 +681,7 @@ function buildEmailPayloads_(student, rowsOrSections, headersOrStructure, option
     builtSections: builtSections,
     isTest: meta.isTest,
     toHeader: toHeader,
+    workbookButtonLabel: workbookButtonLabel,
     student: student,
   });
 
@@ -696,6 +700,7 @@ function renderProgressEmailHtml_({
   toHeader,
   enableStatusBadges,
   calloutStyle,
+  workbookButtonLabel,
   student,
 }) {
   const sampleOrigin = isRandomSample === false ? `Row ${student.row}` : `randomly from Row ${student.row}`;
@@ -711,9 +716,10 @@ function renderProgressEmailHtml_({
   const closingHtml = renderMessageBlocksHtml_(closingRaw, student, headers, calloutStyle);
   const tablesHtml = renderEmailTablesHtml_(builtSections, tableLayout, enableStatusBadges !== false);
 
+  const buttonText = workbookButtonLabel || 'Open Your Course Workbook';
   const workbookButtonHtml = student.workbookUrl
     ? `<div style="margin:18px 0 20px 0;">
-         <a href="${escapeHtml_(student.workbookUrl)}" target="_blank" style="display:inline-block;background:#1a73e8;color:#ffffff;text-decoration:none;font-weight:600;font-size:13.5px;padding:10px 18px;border-radius:6px;">Open Your Course Workbook &rarr;</a>
+         <a href="${escapeHtml_(student.workbookUrl)}" target="_blank" style="display:inline-block;background:#1a73e8;color:#ffffff;text-decoration:none;font-weight:600;font-size:13.5px;padding:10px 18px;border-radius:6px;">${escapeHtml_(buttonText)} &rarr;</a>
        </div>`
     : '';
 
@@ -865,7 +871,7 @@ function renderUnifiedSectionedTableHtml_(builtSections, enableStatusBadges) {
   </table>`;
 }
 
-function renderProgressEmailText_({ introText, closingText, builtSections, isTest, toHeader, student }) {
+function renderProgressEmailText_({ introText, closingText, builtSections, isTest, toHeader, workbookButtonLabel, student }) {
   const lines = [];
   if (isTest) {
     lines.push(`[TEST PREVIEW — Row ${student.row} | To: ${toHeader}]`);
@@ -891,7 +897,7 @@ function renderProgressEmailText_({ introText, closingText, builtSections, isTes
   });
 
   if (student.workbookUrl) {
-    lines.push(`Course Workbook: ${student.workbookUrl}`);
+    lines.push(`${workbookButtonLabel || 'Course Workbook'}: ${student.workbookUrl}`);
     lines.push('');
   }
 

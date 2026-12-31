@@ -101,6 +101,21 @@ test('buildEmailPayloads_ renders workbook link button, escaping, and test previ
   assert.equal(realPayload.subject, 'Summary');
   assert.ok(!realPayload.htmlBody.includes('Test Preview'));
   assert.ok(!realPayload.htmlBody.includes('Open Your Course Workbook'));
+
+  const customBtnPayload = ctx.buildEmailPayloads_(
+    student,
+    rows,
+    struct,
+    {
+      subject: 'Summary',
+      introText: 'Hi <FirstName>,',
+      closingText: 'Best,',
+      workbookButtonLabel: "View <FirstName>'s Weekly Plan & Notes",
+    },
+    { isTest: false }
+  );
+  assert.ok(customBtnPayload.htmlBody.includes("View Jon's Weekly Plan &amp; Notes &rarr;"));
+  assert.ok(customBtnPayload.textBody.includes(`View Jon's Weekly Plan & Notes: ${student.workbookUrl}`));
 });
 
 test('classifyStatusBadge_ and formatStatusCellHtml_ classify percentages and ungrading statuses cleanly', () => {
