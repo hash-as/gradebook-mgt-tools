@@ -43,7 +43,7 @@ function previewCollectTargets(options) {
   const endRow = options.endRow ? Math.min(lastRow, parseInt(options.endRow, 10)) : lastRow;
 
   if (startRow > endRow || endRow < 1) {
-    return { total: 0, skippedExisting: 0, students: [] };
+    return { total: 0, skippedExisting: 0, skippedFilter: 0, students: [] };
   }
 
   const numRows = endRow - startRow + 1;
@@ -52,12 +52,18 @@ function previewCollectTargets(options) {
 
   const students = [];
   let skippedExisting = 0;
+  let skippedFilter = 0;
 
   for (let i = 0; i < rowsData.length; i++) {
     const rowNum = startRow + i;
     const rowValues = rowsData[i];
     const wbId = workbookIds[i];
     if (!wbId) continue;
+
+    if (!rowMatchesColumnFilter_(rowValues, options)) {
+      skippedFilter++;
+      continue;
+    }
 
     if (options.skipExistingDest && destColIdx) {
       const existingVal = String(rowValues[destColIdx - 1] || '').trim();
@@ -80,6 +86,7 @@ function previewCollectTargets(options) {
   return {
     total: students.length,
     skippedExisting: skippedExisting,
+    skippedFilter: skippedFilter,
     students: students,
   };
 }
@@ -113,6 +120,9 @@ function collectFromSingleStudent(options) {
 
   const lastCol = rosterSheet.getLastColumn();
   const rowValues = rosterSheet.getRange(rowNum, 1, 1, lastCol).getDisplayValues()[0];
+  if (!rowMatchesColumnFilter_(rowValues, options)) {
+    return { success: 0, skipped: 1, errors: [] };
+  }
   const studentId = idColIdx ? readSingleCellId_(rosterSheet, rowNum, idColIdx, rowValues[idColIdx - 1]) : '';
 
   if (!studentId) {

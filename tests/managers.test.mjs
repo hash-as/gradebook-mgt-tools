@@ -925,4 +925,35 @@ test('CalendarManager matches primary calendar bookings, notes multiples, and cl
   // Cara: declined -> cleared to blank and stale note cleared
   assert.equal(sheet._data[3][2], '');
   assert.equal(sheet._notes['4,3'], undefined);
+
+  // Filter: "Check Only If" excludes non-matching students and leaves their cells untouched
+  const filteredSheet = createMockSheet('Roster', [
+    ['Name', 'Email', 'EoS Check-In', 'Required?'],
+    ['Alice Chen', 'alice@school.edu', '', 'Yes'],
+    ['Cara Diaz', 'cara@school.edu', 'Keep untouched', 'No'],
+  ]);
+  const ctxFiltered = loadContext(['Utils.js', 'CalendarManager.js'], {
+    SpreadsheetApp: {
+      getActiveSpreadsheet: () => ({
+        getSheetByName: () => filteredSheet,
+        getActiveSheet: () => filteredSheet,
+      }),
+    },
+    CalendarApp: {
+      GuestStatus: { YES: 'YES', NO: 'NO', INVITED: 'INVITED', MAYBE: 'MAYBE' },
+      getDefaultCalendar: () => ({ getEvents: () => mockEvents }),
+    },
+    Utilities: { formatDate: d => d.toISOString().slice(5, 16).replace('T', ' ') },
+    Session: { getScriptTimeZone: () => 'UTC' },
+  });
+  const fSync = plain(
+    ctxFiltered.syncCalendarBookings(
+      Object.assign({}, opts, { filterCol: 'D', filterOp: 'is', filterValue: 'Yes' })
+    )
+  );
+  assert.equal(fSync.bookedCount, 1);
+  assert.equal(fSync.unbookedCount, 0);
+  assert.equal(fSync.skippedFilter, 1);
+  assert.equal(filteredSheet._data[1][2], '12-15 14:30');
+  assert.equal(filteredSheet._data[2][2], 'Keep untouched');
 });

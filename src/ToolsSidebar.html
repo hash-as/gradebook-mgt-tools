@@ -1466,6 +1466,25 @@ Here is a summary of what I currently have recorded for your work in the course.
               <select id="col-emailCol"><option value="">Loading...</option></select>
             </div>
             <div class="form-group" style="margin-top: 8px;">
+              <label for="col-filterCol">Check Only If <span class="help-tip" tabindex="0" data-tip="Optional filter: only check/collect rows where the chosen column matches your condition (e.g. Column H is Yes). Non-matching rows are left untouched.">?</span></label>
+              <select id="col-filterCol"><option value="">(All students)</option></select>
+              <div id="col-filterRuleRow" class="row-flex" style="margin-top: 5px; display: none;">
+                <div style="flex: 1;">
+                  <select id="col-filterOp">
+                    <option value="is">is</option>
+                    <option value="is_not">is not</option>
+                    <option value="contains">contains</option>
+                    <option value="is_blank">is blank</option>
+                    <option value="is_not_blank">is not blank</option>
+                    <option value="is_checked">is checked</option>
+                  </select>
+                </div>
+                <div style="flex: 1;" id="col-filterValueWrap">
+                  <input type="text" id="col-filterValue" placeholder="e.g. Yes">
+                </div>
+              </div>
+            </div>
+            <div class="form-group" style="margin-top: 8px;">
               <label>Row Range</label>
               <div class="row-flex">
                 <div><input type="number" id="col-startRow" placeholder="Start" value="2" min="1"></div>
@@ -1801,9 +1820,10 @@ Here is a summary of what I currently have recorded for your work in the course.
           document.getElementById('col-studentSheetSelect').value,
           document.getElementById('col-startRow').value,
           document.getElementById('col-endRow').value,
-          colCurrentMode === 'calendar'
-            ? (document.getElementById('cal-destCol').value ? `Booking:${document.getElementById('cal-destCol').value}` : '')
-            : (document.getElementById('col-idCol').value ? `WB:${document.getElementById('col-idCol').value}` : '')
+          colFilterSummary() ||
+            (colCurrentMode === 'calendar'
+              ? (document.getElementById('cal-destCol').value ? `Booking:${document.getElementById('cal-destCol').value}` : '')
+              : (document.getElementById('col-idCol').value ? `WB:${document.getElementById('col-idCol').value}` : ''))
         );
       }
 
@@ -4055,6 +4075,30 @@ Here is a summary of what I currently have recorded for your work in the course.
         return `${y}-${m}-${day}`;
       }
 
+      function colSyncFilterVisibility() {
+        const hasCol = Boolean(document.getElementById('col-filterCol').value);
+        const op = document.getElementById('col-filterOp').value;
+        document.getElementById('col-filterRuleRow').style.display = hasCol ? 'flex' : 'none';
+        document.getElementById('col-filterValueWrap').style.display =
+          EM_FILTER_NEEDS_VALUE.includes(op) ? 'block' : 'none';
+      }
+
+      function colFilterSummary() {
+        const col = document.getElementById('col-filterCol').value;
+        if (!col) return '';
+        const op = document.getElementById('col-filterOp').value;
+        const val = document.getElementById('col-filterValue').value.trim();
+        const labels = {
+          is: `= ${val}`,
+          is_not: `≠ ${val}`,
+          contains: `has "${val}"`,
+          is_blank: 'blank',
+          is_not_blank: 'not blank',
+          is_checked: 'checked'
+        };
+        return `Only if ${col} ${labels[op] || ''}`.trim();
+      }
+
       function colSyncModeVisibility() {
         const mode = document.getElementById('col-extractMode').value;
         document.getElementById('col-destColRow').style.display = mode === 'last_modified' ? 'none' : 'flex';
@@ -4123,6 +4167,16 @@ Here is a summary of what I currently have recorded for your work in the course.
               ? curDate
               : (curDate || guessColumnLetter(cols, /date.*collect|collected|synced/i))
           });
+
+          const filterSelect = document.getElementById('col-filterCol');
+          const curFilterCol = resetForNewSheet
+            ? ''
+            : (saved.filterCol !== undefined ? saved.filterCol : filterSelect.value);
+          populateColSelect(filterSelect, cols, { includeNone: true, selectedValue: curFilterCol });
+          if (filterSelect.options[0] && filterSelect.options[0].value === '') {
+            filterSelect.options[0].text = '(All students)';
+          }
+          colSyncFilterVisibility();
           updateAllSummaryBadges();
         } catch (err) {}
       }
@@ -4155,7 +4209,10 @@ Here is a summary of what I currently have recorded for your work in the course.
           endRow: document.getElementById('col-endRow').value.trim(),
           onlyOverwriteNonEmpty: document.getElementById('col-onlyOverwriteNonEmpty').checked,
           skipExistingDest: document.getElementById('col-skipExistingDest').checked,
-          onlyIfModified: document.getElementById('col-onlyIfModified').checked
+          onlyIfModified: document.getElementById('col-onlyIfModified').checked,
+          filterCol: document.getElementById('col-filterCol').value,
+          filterOp: document.getElementById('col-filterOp').value,
+          filterValue: document.getElementById('col-filterValue').value.trim()
         };
       }
 
@@ -4223,6 +4280,8 @@ Here is a summary of what I currently have recorded for your work in the course.
         document.getElementById('cal-titleMatchMode').value = cfg.calTitleMatchMode || 'starts_with';
         document.getElementById('cal-startDate').value = cfg.calStartDate || calDefaultDateStr(-7);
         document.getElementById('cal-endDate').value = cfg.calEndDate || calDefaultDateStr(21);
+        document.getElementById('col-filterOp').value = cfg.filterOp || 'is';
+        document.getElementById('col-filterValue').value = cfg.filterValue || '';
         colSwitchSubMode(cfg.collectMode || 'workbooks');
 
         colSyncModeVisibility();
@@ -4258,13 +4317,20 @@ Here is a summary of what I currently have recorded for your work in the course.
           titleFilter: document.getElementById('cal-titleFilter').value.trim(),
           titleMatchMode: document.getElementById('cal-titleMatchMode').value,
           startDate: document.getElementById('cal-startDate').value,
-          endDate: document.getElementById('cal-endDate').value
+          endDate: document.getElementById('cal-endDate').value,
+          filterCol: document.getElementById('col-filterCol').value,
+          filterOp: document.getElementById('col-filterOp').value,
+          filterValue: document.getElementById('col-filterValue').value.trim()
         };
       }
 
       function calValidateOptions(opts, { requireDest = false } = {}) {
         if (!opts.sheetName || !opts.emailCol) {
           alert('Please select a Sheet and Email Col (under Sheet & Columns).');
+          return false;
+        }
+        if (opts.filterCol && EM_FILTER_NEEDS_VALUE.includes(opts.filterOp) && !opts.filterValue) {
+          alert('Enter a value for "Check Only If" (under Sheet & Columns), or choose "is blank".');
           return false;
         }
         if (!opts.titleFilter) {
@@ -4300,10 +4366,11 @@ Here is a summary of what I currently have recorded for your work in the course.
         pDiv.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 
         const parts = [];
+        const skipFilterNote = res.skippedFilter > 0 ? ` · Skipped ${res.skippedFilter} by filter` : '';
         parts.push(
           `<strong>${res.bookedCount} Booked</strong> · <strong style="color:${
             res.unbookedCount > 0 ? '#c5221f' : '#137333'
-          };">${res.unbookedCount} Not Booked</strong> <span style="color:#5f6368;">(${res.matchedEventsCount} calendar events)</span>`
+          };">${res.unbookedCount} Not Booked</strong> <span style="color:#5f6368;">(${res.matchedEventsCount} calendar events${escapeHtml(skipFilterNote)})</span>`
         );
 
         if (res.multiple && res.multiple.length > 0) {
@@ -4385,14 +4452,21 @@ Here is a summary of what I currently have recorded for your work in the course.
         await emLoadColumns({ filterCol: bookingCol });
         emSyncFilterVisibility();
         emSaveSettings();
+        const filterReminder = colFilterSummary();
+        const extraNote = filterReminder
+          ? `<br><span style="color:#5f6368;">Note: Calendar used <strong>${escapeHtml(filterReminder)}</strong> — if non-matching rows also have blank ${escapeHtml(bookingCol)}, double-check Recipients before sending.</span>`
+          : '';
         document.getElementById('em-status').innerHTML =
-          `<span style="color:#1a73e8;">Filtered to students where <strong>${escapeHtml(bookingCol)} is blank</strong>. Review your message &amp; click Recipients or Preview.</span>`;
+          `<span style="color:#1a73e8;">Filtered to students where <strong>${escapeHtml(bookingCol)} is blank</strong>. Review your message &amp; click Recipients or Preview.</span>${extraNote}`;
       }
 
       async function colPreviewTargets() {
         const options = colCollectOptions();
         if (!options.studentSheetName || !options.studentIdCol) {
           return alert('Please select a Sheet and Workbook (ID/URL) Column.');
+        }
+        if (options.filterCol && EM_FILTER_NEEDS_VALUE.includes(options.filterOp) && !options.filterValue) {
+          return alert('Enter a value for "Check Only If" (under Sheet & Columns), or choose "is blank".');
         }
 
         const pDiv = document.getElementById('col-previewArea');
@@ -4402,7 +4476,10 @@ Here is a summary of what I currently have recorded for your work in the course.
 
         try {
           const res = await callBackend('previewCollectTargets', options);
-          const skipNote = res && res.skippedExisting > 0 ? ` (Skipped ${res.skippedExisting} with existing value)` : '';
+          const skipParts = [];
+          if (res && res.skippedExisting > 0) skipParts.push(`${res.skippedExisting} with existing value`);
+          if (res && res.skippedFilter > 0) skipParts.push(`${res.skippedFilter} not matching filter`);
+          const skipNote = skipParts.length ? ` (Skipped: ${skipParts.join(', ')})` : '';
           if (!res || res.total === 0) {
             pDiv.textContent = 'No student workbooks ready to collect.' + skipNote;
             return;
@@ -4652,6 +4729,9 @@ Here is a summary of what I currently have recorded for your work in the course.
         document.getElementById('col-extractMode').addEventListener('change', () => {
           colSyncModeVisibility();
           colSaveSettings();
+        });
+        ['col-filterCol', 'col-filterOp'].forEach(id => {
+          document.getElementById(id).addEventListener('change', colSyncFilterVisibility);
         });
         document.getElementById('col-templateSheetSelect').addEventListener('change', e => {
           if (!e.target.value) return;

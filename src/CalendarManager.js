@@ -35,6 +35,7 @@ function previewCalendarBookings(options) {
     bookedCount: scan.booked.length,
     multipleCount: scan.multiple.length,
     unbookedCount: scan.unbooked.length,
+    skippedFilter: scan.skippedFilter,
     matchedEventsCount: scan.matchedEventsCount,
     booked: scan.booked.map(r => ({
       row: r.row,
@@ -95,6 +96,7 @@ function syncCalendarBookings(options) {
     bookedCount: scan.booked.length,
     multipleCount: scan.multiple.length,
     unbookedCount: scan.unbooked.length,
+    skippedFilter: scan.skippedFilter,
     matchedEventsCount: scan.matchedEventsCount,
     multiple: scan.multiple.map(r => ({
       row: r.row,
@@ -208,6 +210,7 @@ function scanCalendarBookings_(options) {
     return {
       sheet: sheet,
       matchedEventsCount: matchedEventsCount,
+      skippedFilter: 0,
       rows: [],
       booked: [],
       multiple: [],
@@ -222,6 +225,7 @@ function scanCalendarBookings_(options) {
   const booked = [];
   const multiple = [];
   const unbooked = [];
+  let skippedFilter = 0;
 
   for (let i = 0; i < data.length; i++) {
     const rowNum = startRow + i;
@@ -230,6 +234,11 @@ function scanCalendarBookings_(options) {
     const rawName = nameColIdx && nameColIdx <= rowValues.length ? String(rowValues[nameColIdx - 1] || '').trim() : '';
 
     if (!email || !isValidEmail_(email)) continue;
+
+    if (!rowMatchesColumnFilter_(rowValues, opts)) {
+      skippedFilter++;
+      continue;
+    }
 
     const emailKey = email.toLowerCase();
     const slots = bookingsByEmail[emailKey] || [];
@@ -275,6 +284,7 @@ function scanCalendarBookings_(options) {
   return {
     sheet: sheet,
     matchedEventsCount: matchedEventsCount,
+    skippedFilter: skippedFilter,
     rows: rows,
     booked: booked,
     multiple: multiple,
