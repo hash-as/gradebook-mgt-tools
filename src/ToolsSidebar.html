@@ -617,6 +617,45 @@
       }
       .template-inline-drawer summary::-webkit-details-marker { display: none; }
       .template-inline-drawer[open] summary { margin-bottom: 6px; }
+
+      /* ==================== HOVER ? TOOLTIPS ==================== */
+      .help-tip {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 13px;
+        height: 13px;
+        margin-left: 3px;
+        border-radius: 50%;
+        background: #e8eaed;
+        color: #5f6368;
+        font-size: 9.5px;
+        font-weight: 700;
+        line-height: 1;
+        cursor: help;
+        vertical-align: middle;
+        user-select: none;
+      }
+      .help-tip:hover, .help-tip:focus {
+        background: #1a73e8;
+        color: #ffffff;
+        outline: none;
+      }
+      #floatingTooltip {
+        position: fixed;
+        z-index: 9999;
+        max-width: 245px;
+        padding: 7px 9px;
+        border-radius: 6px;
+        background: #202124;
+        color: #ffffff;
+        font-size: 11px;
+        font-weight: 400;
+        line-height: 1.4;
+        box-shadow: 0 3px 10px rgba(0, 0, 0, 0.22);
+        pointer-events: none;
+        display: none;
+      }
     </style>
   </head>
   <body>
@@ -864,7 +903,7 @@
               <select id="fb-idColumn"><option value="">Loading...</option></select>
             </div>
             <div class="form-group" style="margin-top: 8px;">
-              <label for="fb-filterCol">Push Only If</label>
+              <label for="fb-filterCol">Push Only If <span class="help-tip" tabindex="0" data-tip="Optional filter: only push rows where the chosen column matches your condition (re-checked right before pushing).">?</span></label>
               <select id="fb-filterCol"><option value="">(All students)</option></select>
               <div id="fb-filterRuleRow" class="row-flex" style="margin-top: 5px; display: none;">
                 <div style="flex: 1;">
@@ -899,7 +938,7 @@
           <button type="button" class="btn-dashed" style="margin-bottom: 8px;" onclick="fbAddPushItemRow()">+ Add Column to Push</button>
 
           <div class="form-inline">
-            <label for="fb-writeMode">Write Mode</label>
+            <label for="fb-writeMode">Write Mode <span class="help-tip" tabindex="0" data-tip="Overwrite replaces the cell. Append with date keeps prior feedback and adds [MM/dd] underneath. Skip leaves non-empty cells untouched.">?</span></label>
             <select id="fb-writeMode">
               <option value="overwrite">Overwrite cell</option>
               <option value="append_dated">Append with date ([MM/dd])</option>
@@ -949,12 +988,12 @@
           <div class="collapse-body">
             <div class="row-flex form-group">
               <div style="flex: 1;">
-                <span class="sub-label">Match Col</span>
+                <span class="sub-label">Match Col <span class="help-tip" tabindex="0" data-tip="Column in the student's sheet containing the assignment/week names to search for (used when destination is a column letter like B).">?</span></span>
                 <input type="text" id="fb-matchCol" value="A" placeholder="e.g. A">
               </div>
               <div style="flex: 1.8;">
-                <span class="sub-label">Match Label (blank = header)</span>
-                <input type="text" id="fb-matchLabel" placeholder="Optional override">
+                <span class="sub-label">Match Label <span class="help-tip" tabindex="0" data-tip="Row name to find in Match Col. Leave blank to use your column header. Fill in when headers differ or when pushing multiple columns onto one row (e.g. Week 3).">?</span></span>
+                <input type="text" id="fb-matchLabel" placeholder="Blank = column header">
               </div>
             </div>
             <div class="row-flex form-group">
@@ -966,7 +1005,7 @@
                 </select>
               </div>
               <div style="flex: 1;">
-                <label for="fb-studentDateCol">Student Date Col</label>
+                <label for="fb-studentDateCol">Student Date <span class="help-tip" tabindex="0" data-tip="Optional column in the student's sheet (e.g. D) to stamp when feedback was last updated. Separate from Date Pushed Col in your sheet.">?</span></label>
                 <input type="text" id="fb-studentDateCol" placeholder="Opt (e.g. D)">
               </div>
             </div>
@@ -1138,7 +1177,7 @@
               <select id="em-dateCol"><option value="">(None)</option></select>
             </div>
             <div class="form-group" style="margin-top: 8px;">
-              <label for="em-filterCol">Send Only If</label>
+              <label for="em-filterCol">Send Only If <span class="help-tip" tabindex="0" data-tip="Optional filter: only email rows where the chosen column matches your condition (re-checked right before sending).">?</span></label>
               <select id="em-filterCol"><option value="">(All students)</option></select>
               <div id="em-filterRuleRow" class="row-flex" style="margin-top: 5px; display: none;">
                 <div style="flex: 1;">
@@ -1218,7 +1257,7 @@ Here is a summary of what I currently have recorded for your work in the course.
 
             <div class="row-flex form-group">
               <div>
-                <label for="em-separator">Header Separator</label>
+                <label for="em-separator">Header Separator <span class="help-tip" tabindex="0" data-tip="Splits headers like 'HW1 - % Complete' and 'HW1 - Notes' into one row for 'HW1' with two columns.">?</span></label>
                 <input type="text" id="em-separator" value=" - " placeholder="e.g.  - ">
               </div>
               <div>
@@ -1388,17 +1427,17 @@ Here is a summary of what I currently have recorded for your work in the course.
           <div id="col-matchRowFields" class="form-group" style="display: none;">
             <div class="row-flex" style="margin-bottom: 6px;">
               <div>
-                <span class="sub-label">Match Col</span>
+                <span class="sub-label">Match Col <span class="help-tip" tabindex="0" data-tip="Column in the student's sheet containing the assignment/week names to search for.">?</span></span>
                 <input type="text" id="col-sourceMatchCol" value="A" placeholder="e.g. A">
               </div>
               <div>
-                <span class="sub-label">Value Col to Pull</span>
+                <span class="sub-label">Value Col to Pull <span class="help-tip" tabindex="0" data-tip="Column in the student's sheet to copy back into your Destination Col.">?</span></span>
                 <input type="text" id="col-sourceValueCol" value="B" placeholder="e.g. C">
               </div>
             </div>
             <div>
-              <span class="sub-label">Match Label (blank = Destination header)</span>
-              <input type="text" id="col-matchLabel" placeholder="Optional override label">
+              <span class="sub-label">Match Label <span class="help-tip" tabindex="0" data-tip="Row name to find in Match Col. Leave blank to match your Destination Col's header.">?</span></span>
+              <input type="text" id="col-matchLabel" placeholder="Blank = Destination header">
             </div>
           </div>
 
@@ -1437,6 +1476,8 @@ Here is a summary of what I currently have recorded for your work in the course.
         </div>
       </div>
     </div>
+
+    <div id="floatingTooltip" role="tooltip"></div>
 
     <script>
       // ==================== SHARED STATE & NAVIGATION ====================
@@ -3979,6 +4020,43 @@ Here is a summary of what I currently have recorded for your work in the course.
       }
 
       // ==================== BOOTSTRAP ====================
+      function initHelpTooltips() {
+        const tipBox = document.getElementById('floatingTooltip');
+        if (!tipBox) return;
+
+        const showTip = el => {
+          const text = el.getAttribute('data-tip');
+          if (!text) return;
+          tipBox.textContent = text;
+          tipBox.style.display = 'block';
+          const rect = el.getBoundingClientRect();
+          const tipRect = tipBox.getBoundingClientRect();
+          const margin = 8;
+          let left = rect.left + rect.width / 2 - tipRect.width / 2;
+          left = Math.max(margin, Math.min(left, window.innerWidth - tipRect.width - margin));
+          let top = rect.top - tipRect.height - 6;
+          if (top < margin) top = rect.bottom + 6;
+          tipBox.style.left = left + 'px';
+          tipBox.style.top = top + 'px';
+        };
+        const hideTip = () => {
+          tipBox.style.display = 'none';
+        };
+
+        document.querySelectorAll('.help-tip').forEach(el => {
+          el.addEventListener('mouseenter', () => showTip(el));
+          el.addEventListener('mouseleave', hideTip);
+          el.addEventListener('focus', () => showTip(el));
+          el.addEventListener('blur', hideTip);
+          el.addEventListener('click', e => {
+            e.preventDefault();
+            e.stopPropagation();
+            showTip(el);
+          });
+        });
+        document.addEventListener('scroll', hideTip, true);
+      }
+
       async function initAllTabs() {
         Object.keys(sheetHeadersCache).forEach(k => delete sheetHeadersCache[k]);
         await Promise.all([cfgInit(), presetInitAll()]);
@@ -3988,6 +4066,7 @@ Here is a summary of what I currently have recorded for your work in the course.
       }
 
       window.addEventListener('DOMContentLoaded', () => {
+        initHelpTooltips();
         presetWireEvents();
         initAllTabs();
 
