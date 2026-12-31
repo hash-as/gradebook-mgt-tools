@@ -931,6 +931,34 @@ test('PresetManager stores Shared presets in Google Drive (_Institution-Mac > Sc
   assert.ok(renamed.sharedPresets['EoS Check-In Reminder']);
   assert.equal(renamed.sharedPresets['EoS Reminder'], undefined);
 
+  // Select preset in Workbook B, then move Shared -> Local and back Local -> Shared cleanly
+  wbB.setActiveToolPreset({ tool: 'email', name: 'EoS Check-In Reminder', scope: 'shared' });
+  const movedToLocal = plain(
+    wbB.renameToolPreset({
+      tool: 'email',
+      oldName: 'EoS Check-In Reminder',
+      newName: 'EoS Check-In Reminder',
+      scope: 'shared',
+      newScope: 'local',
+    })
+  );
+  assert.equal(movedToLocal.activeScope, 'local');
+  assert.ok(movedToLocal.presets['EoS Check-In Reminder']);
+  assert.equal(movedToLocal.sharedPresets['EoS Check-In Reminder'], undefined);
+
+  const movedBackToShared = plain(
+    wbB.renameToolPreset({
+      tool: 'email',
+      oldName: 'EoS Check-In Reminder',
+      newName: 'EoS Check-In Reminder',
+      scope: 'local',
+      newScope: 'shared',
+    })
+  );
+  assert.equal(movedBackToShared.activeScope, 'shared');
+  assert.ok(movedBackToShared.sharedPresets['EoS Check-In Reminder']);
+  assert.equal(movedBackToShared.presets['EoS Check-In Reminder'], undefined);
+
   const afterDel = plain(wbB.deleteToolPreset({ tool: 'email', name: 'EoS Check-In Reminder', scope: 'shared' }));
   assert.deepEqual(Object.keys(afterDel.sharedPresets), []);
 });

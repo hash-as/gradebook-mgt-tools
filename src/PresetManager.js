@@ -333,69 +333,88 @@ function setActiveToolPreset(payload) {
 }
 
 /**
- * Renames an existing named preset (local or shared) and keeps it active if selected.
+ * Renames an existing named preset and/or moves it between Local ("This Workbook")
+ * and Shared ("All Courses" via Google Drive), keeping it active if selected.
  *
- * @param {{ tool: string, oldName: string, newName: string, scope?: 'local'|'shared' }} payload
+ * @param {{ tool: string, oldName: string, newName: string, scope?: 'local'|'shared', newScope?: 'local'|'shared' }} payload
  */
 function renameToolPreset(payload) {
   const opts = payload || {};
   const tool = validatePresetTool_(opts.tool);
   const oldName = cleanPresetName_(opts.oldName);
   const newName = cleanPresetName_(opts.newName);
-  const scope = normalizePresetScope_(opts.scope);
+  const oldScope = normalizePresetScope_(opts.scope);
+  const newScope = opts.newScope ? normalizePresetScope_(opts.newScope) : oldScope;
   const props = PropertiesService.getDocumentProperties();
 
-  if (scope === 'shared') {
-    const store = readSharedPresetsStore_();
-    const existing = store.presets[tool] && store.presets[tool][oldName];
+  if (oldName === newName && oldScope === newScope) {
+    const unchanged = getAllToolPresets();
+    return {
+      tool: tool,
+      activePreset: unchanged[tool].activePreset,
+      activeScope: unchanged[tool].activeScope,
+      presets: unchanged[tool].presets,
+      sharedPresets: unchanged[tool].sharedPresets,
+    };
+  }
+
+  // 1. Read existing preset config from oldScope
+  let config = null;
+  let sharedStore = null;
+
+  if (oldScope === 'shared') {
+    sharedStore = readSharedPresetsStore_();
+    const existing = sharedStore.presets[tool] && sharedStore.presets[tool][oldName];
     if (!existing) {
       throw new Error(`Shared preset "${oldName}" was not found.`);
     }
-    if (oldName !== newName) {
-      store.presets[tool][newName] = {
-        name: newName,
-        scope: 'shared',
-        updatedAt: new Date().toISOString(),
-        config: existing.config || {},
-      };
-      delete store.presets[tool][oldName];
-      writeSharedPresetsStore_(store);
-
-      if (
-        props.getProperty(presetActiveKey_(tool)) === oldName &&
-        (props.getProperty(presetActiveScopeKey_(tool)) || 'local') === 'shared'
-      ) {
-        props.setProperty(presetActiveKey_(tool), newName);
-      }
-    }
+    config = existing.config || {};
   } else {
-    const oldKey = presetKey_(tool, oldName);
-    const raw = props.getProperty(oldKey);
+    const raw = props.getProperty(presetKey_(tool, oldName));
     if (!raw) {
       throw new Error(`Preset "${oldName}" was not found.`);
     }
-    if (oldName !== newName) {
-      let parsed = {};
-      try {
-        parsed = JSON.parse(raw) || {};
-      } catch (e) {}
-
-      const updated = {
-        name: newName,
-        scope: 'local',
-        updatedAt: new Date().toISOString(),
-        config: parsed.config && typeof parsed.config === 'object' ? parsed.config : {},
-      };
-      props.setProperty(presetKey_(tool, newName), JSON.stringify(updated));
-      props.deleteProperty(oldKey);
-
-      if (
-        props.getProperty(presetActiveKey_(tool)) === oldName &&
-        (props.getProperty(presetActiveScopeKey_(tool)) || 'local') === 'local'
-      ) {
-        props.setProperty(presetActiveKey_(tool), newName);
-      }
+    try {
+      const parsed = JSON.parse(raw) || {};
+      config = parsed.config && typeof parsed.config === 'object' ? parsed.config : {};
+    } catch (e) {
+      config = {};
     }
+  }
+
+  // 2. Write to newScope under newName
+  const updated = {
+    name: newName,
+    scope: newScope,
+    updatedAt: new Date().toISOString(),
+    config: config,
+  };
+
+  if (newScope === 'shared') {
+    if (!sharedStore) sharedStore = readSharedPresetsStore_();
+    sharedStore.presets[tool][newName] = updated;
+  } else {
+    props.setProperty(presetKey_(tool, newName), JSON.stringify(updated));
+  }
+
+  // 3. Remove from oldScope
+  if (oldScope === 'shared') {
+    delete sharedStore.presets[tool][oldName];
+  } else {
+    props.deleteProperty(presetKey_(tool, oldName));
+  }
+
+  if (sharedStore && (oldScope === 'shared' || newScope === 'shared')) {
+    writeSharedPresetsStore_(sharedStore);
+  }
+
+  // 4. Update active pointer if this preset was selected
+  if (
+    props.getProperty(presetActiveKey_(tool)) === oldName &&
+    (props.getProperty(presetActiveScopeKey_(tool)) || 'local') === oldScope
+  ) {
+    props.setProperty(presetActiveKey_(tool), newName);
+    props.setProperty(presetActiveScopeKey_(tool), newScope);
   }
 
   const all = getAllToolPresets();
