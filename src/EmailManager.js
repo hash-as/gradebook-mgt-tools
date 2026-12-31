@@ -248,8 +248,7 @@ function sendSingleProgressEmail(options) {
       }
     }
 
-    const wbId = workbookColIdx ? readSingleCellId_(sheet, rowNum, workbookColIdx, rowValues[workbookColIdx - 1]) : '';
-    const workbookUrl = wbId ? `https://docs.google.com/spreadsheets/d/${wbId}/edit` : '';
+    const workbookUrl = resolveSingleCtaUrl_(sheet, rowNum, rowValues, options);
 
     const student = {
       row: rowNum,
@@ -344,7 +343,9 @@ function scanEmailRecipients_(options) {
   const nameColIdx = options.nameCol ? letterToColumn(options.nameCol) : 0;
   const emailColIdx = letterToColumn(options.emailCol);
   const dateColIdx = options.dateCol ? letterToColumn(options.dateCol) : 0;
-  const workbookColIdx = options.workbookCol ? letterToColumn(options.workbookCol) : 0;
+  const ctaMode = resolveCtaMode_(options);
+  const workbookColIdx = ctaMode === 'column' && options.workbookCol ? letterToColumn(options.workbookCol) : 0;
+  const fixedCtaUrl = ctaMode === 'fixed' ? normalizeDirectUrl_(options.ctaFixedUrl) : '';
 
   const referencedCols = findReferencedColumnIndices_(
     [options.subject, options.introText, options.closingText],
@@ -397,8 +398,15 @@ function scanEmailRecipients_(options) {
     }
 
     const parsedName = parseStudentName_(rawName, usePreferred);
-    const wbId = workbookColIdx ? workbookIds[i] : '';
-    const workbookUrl = wbId ? `https://docs.google.com/spreadsheets/d/${wbId}/edit` : '';
+    let workbookUrl = '';
+    if (ctaMode === 'fixed') {
+      workbookUrl = fixedCtaUrl;
+    } else if (workbookColIdx) {
+      const wbId = workbookIds[i];
+      workbookUrl = wbId
+        ? `https://docs.google.com/spreadsheets/d/${wbId}/edit`
+        : normalizeDirectUrl_(rowValues[workbookColIdx - 1]);
+    }
 
     recipients.push({
       row: rowNum,
@@ -430,6 +438,44 @@ function scanEmailRecipients_(options) {
  */
 function rowMatchesEmailFilter_(rowValues, options) {
   return rowMatchesColumnFilter_(rowValues, options);
+}
+
+function resolveCtaMode_(options) {
+  const opts = options || {};
+  if (opts.ctaMode === 'fixed' || opts.ctaMode === 'column' || opts.ctaMode === 'none') {
+    return opts.ctaMode;
+  }
+  return opts.workbookCol ? 'column' : 'none';
+}
+
+function normalizeDirectUrl_(raw) {
+  const s = String(raw || '').trim();
+  return /^(?:https?:\/\/|mailto:)/i.test(s) ? s : '';
+}
+
+function resolveSingleCtaUrl_(sheet, rowNum, rowValues, options) {
+  const mode = resolveCtaMode_(options);
+  if (mode === 'none') return '';
+  if (mode === 'fixed') return normalizeDirectUrl_(options.ctaFixedUrl);
+
+  const colIdx = options.workbookCol ? letterToColumn(options.workbookCol) : 0;
+  if (!colIdx) return '';
+
+  const displayVal = colIdx <= rowValues.length ? rowValues[colIdx - 1] : '';
+  const wbId = readSingleCellId_(sheet, rowNum, colIdx, displayVal);
+  if (wbId) return `https://docs.google.com/spreadsheets/d/${wbId}/edit`;
+
+  const direct = normalizeDirectUrl_(displayVal);
+  if (direct) return direct;
+
+  try {
+    const rtv = sheet.getRange(rowNum, colIdx).getRichTextValue();
+    if (rtv && typeof rtv.getLinkUrl === 'function') {
+      const link = normalizeDirectUrl_(rtv.getLinkUrl());
+      if (link) return link;
+    }
+  } catch (e) {}
+  return '';
 }
 
 /**
@@ -667,6 +713,13 @@ function buildEmailPayloads_(student, rowsOrSections, headersOrStructure, option
   const footerText = rawFooter ? applyEmailPlaceholders_(rawFooter, student, headers) : '';
   const rawButtonLabel = String(options.workbookButtonLabel || '').trim();
   const workbookButtonLabel = rawButtonLabel ? applyEmailPlaceholders_(rawButtonLabel, student, headers) : '';
+  const ctaMode = resolveCtaMode_(options);
+  const resolvedCtaUrl =
+    (student && student.workbookUrl) || (ctaMode === 'fixed' ? normalizeDirectUrl_(options.ctaFixedUrl) : '');
+  const effectiveStudent =
+    resolvedCtaUrl && (!student || !student.workbookUrl)
+      ? Object.assign({}, student, { workbookUrl: resolvedCtaUrl })
+      : student;
 
   const htmlBody = renderProgressEmailHtml_({
     subject: baseSubject,
@@ -679,23 +732,24 @@ function buildEmailPayloads_(student, rowsOrSections, headersOrStructure, option
     accentColor: accentColor,
     courseLabel: courseLabel,
     footerText: footerText,
+    ctaMode: ctaMode,
     isTest: meta.isTest,
     isRandomSample: meta.isRandomSample !== false,
     toHeader: toHeader,
     enableStatusBadges: enableStatusBadges,
     calloutStyle: calloutStyle,
     workbookButtonLabel: workbookButtonLabel,
-    student: student,
+    student: effectiveStudent,
   });
 
   const textBody = renderProgressEmailText_({
-    introText: applyEmailPlaceholders_(introRaw, student, headers),
-    closingText: applyEmailPlaceholders_(closingRaw, student, headers),
+    introText: applyEmailPlaceholders_(introRaw, effectiveStudent, headers),
+    closingText: applyEmailPlaceholders_(closingRaw, effectiveStudent, headers),
     builtSections: builtSections,
     isTest: meta.isTest,
     toHeader: toHeader,
     workbookButtonLabel: workbookButtonLabel,
-    student: student,
+    student: effectiveStudent,
   });
 
   return { subject: subject, htmlBody: htmlBody, textBody: textBody };
@@ -740,6 +794,7 @@ function renderProgressEmailHtml_({
   accentColor,
   courseLabel,
   footerText,
+  ctaMode,
   isTest,
   isRandomSample,
   toHeader,
@@ -769,7 +824,8 @@ function renderProgressEmailHtml_({
   const closingHtml = renderMessageBlocksHtml_(closingRaw, student, headers, calloutStyle, theme);
   const tablesHtml = renderEmailTablesHtml_(builtSections, tableLayout, enableStatusBadges !== false, theme);
 
-  const buttonText = workbookButtonLabel || 'Open Your Course Workbook';
+  const defaultBtnText = ctaMode === 'fixed' ? 'Open Link' : 'Open Your Course Workbook';
+  const buttonText = workbookButtonLabel || defaultBtnText;
   const workbookButtonHtml = student.workbookUrl
     ? `<div style="margin:20px 0 22px 0;">
          <a href="${escapeHtml_(student.workbookUrl)}" target="_blank" style="display:inline-block;background:${theme.accent};color:#ffffff;text-decoration:none;font-weight:600;font-size:13.5px;letter-spacing:0.1px;padding:11px 20px;border-radius:7px;">${escapeHtml_(buttonText)} &rarr;</a>
@@ -799,7 +855,7 @@ function renderProgressEmailHtml_({
 <html>
   <body style="margin:0;padding:0;background:#ffffff;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#1e293b;">
     ${preheaderHtml}
-    <div style="max-width:620px;margin:0 auto;padding:20px 18px 28px 18px;border-top:3px solid ${theme.accent};font-size:14.5px;line-height:1.65;color:#1e293b;">
+    <div style="max-width:620px;margin:0 auto;padding:16px 18px 28px 18px;font-size:14.5px;line-height:1.65;color:#1e293b;">
       ${testBanner}
       ${eyebrowHtml}
       ${introHtml}

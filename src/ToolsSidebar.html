@@ -1173,12 +1173,24 @@
               <select id="em-emailCol"><option value="">Loading...</option></select>
             </div>
             <div class="form-inline">
-              <label for="em-workbookCol">Workbook (ID/URL)</label>
+              <label for="em-ctaMode">Action Button <span class="help-tip" tabindex="0" data-tip="Add a button at the end of the email linking either to each student's tracker/workbook column (ID or URL) or to one fixed URL (e.g. a meeting booking link).">?</span></label>
+              <select id="em-ctaMode">
+                <option value="none">(None)</option>
+                <option value="column">From Column (ID/URL)</option>
+                <option value="fixed">Fixed Link (URL)</option>
+              </select>
+            </div>
+            <div class="form-inline" id="em-workbookColWrap" style="display: none;">
+              <label for="em-workbookCol">Link Column</label>
               <select id="em-workbookCol"><option value="">(None)</option></select>
+            </div>
+            <div class="form-inline" id="em-ctaFixedUrlWrap" style="display: none;">
+              <label for="em-ctaFixedUrl">Button URL</label>
+              <input type="text" id="em-ctaFixedUrl" placeholder="https://calendar.app.google/...">
             </div>
             <div class="form-inline" id="em-workbookButtonWrap" style="display: none;">
               <label for="em-workbookButtonLabel">Button Label</label>
-              <input type="text" id="em-workbookButtonLabel" value="Open Your Course Workbook" placeholder="Open Your Course Workbook">
+              <input type="text" id="em-workbookButtonLabel" value="Open Your Course Workbook" placeholder="e.g. Book a Meeting">
             </div>
             <div class="form-inline">
               <label for="em-dateCol">Date Sent Col</label>
@@ -3141,7 +3153,9 @@ Here is a summary of what I currently have recorded for your work in the course.
           headerRow: document.getElementById('em-headerRow').value,
           nameCol: document.getElementById('em-nameCol').value,
           emailCol: document.getElementById('em-emailCol').value,
+          ctaMode: document.getElementById('em-ctaMode').value,
           workbookCol: document.getElementById('em-workbookCol').value,
+          ctaFixedUrl: document.getElementById('em-ctaFixedUrl').value.trim(),
           workbookButtonLabel: document.getElementById('em-workbookButtonLabel').value.trim(),
           dateCol: document.getElementById('em-dateCol').value,
           startRow: document.getElementById('em-startRow').value,
@@ -3177,8 +3191,11 @@ Here is a summary of what I currently have recorded for your work in the course.
       const EM_FILTER_NEEDS_VALUE = ['is', 'is_not', 'contains'];
 
       function emSyncWorkbookButtonVisibility() {
-        const hasCol = Boolean(document.getElementById('em-workbookCol').value);
-        document.getElementById('em-workbookButtonWrap').style.display = hasCol ? 'flex' : 'none';
+        const mode = document.getElementById('em-ctaMode').value;
+        document.getElementById('em-workbookColWrap').style.display = mode === 'column' ? 'flex' : 'none';
+        document.getElementById('em-ctaFixedUrlWrap').style.display = mode === 'fixed' ? 'flex' : 'none';
+        const showLabel = mode === 'fixed' || (mode === 'column' && Boolean(document.getElementById('em-workbookCol').value));
+        document.getElementById('em-workbookButtonWrap').style.display = showLabel ? 'flex' : 'none';
       }
 
       function emSyncFilterVisibility() {
@@ -3681,8 +3698,16 @@ Here is a summary of what I currently have recorded for your work in the course.
         document.getElementById('em-replyTo').value = cfg.replyTo || '';
         document.getElementById('em-cc').value = cfg.cc || '';
         document.getElementById('em-saveAsDraft').checked = Boolean(cfg.saveAsDraft);
+        const inferredCtaMode =
+          cfg.ctaMode === 'fixed' || cfg.ctaMode === 'column' || cfg.ctaMode === 'none'
+            ? cfg.ctaMode
+            : cfg.workbookCol
+              ? 'column'
+              : 'none';
+        document.getElementById('em-ctaMode').value = inferredCtaMode;
+        document.getElementById('em-ctaFixedUrl').value = cfg.ctaFixedUrl || '';
         document.getElementById('em-workbookButtonLabel').value =
-          cfg.workbookButtonLabel || 'Open Your Course Workbook';
+          cfg.workbookButtonLabel || (inferredCtaMode === 'fixed' ? '' : 'Open Your Course Workbook');
         document.getElementById('em-filterOp').value = cfg.filterOp || 'is';
         document.getElementById('em-filterValue').value = cfg.filterValue || '';
         emSyncDraftButtonLabel();
@@ -3718,6 +3743,10 @@ Here is a summary of what I currently have recorded for your work in the course.
         }
         if (options.filterCol && EM_FILTER_NEEDS_VALUE.includes(options.filterOp) && !options.filterValue) {
           alert('Enter a value for "Send Only If" (under Sheet & Columns), or choose "is blank".');
+          return false;
+        }
+        if (options.ctaMode === 'fixed' && !/^(?:https?:\/\/|mailto:)/i.test(options.ctaFixedUrl || '')) {
+          alert('Enter a valid Button URL starting with https:// (under Sheet & Columns).');
           return false;
         }
         const hasTableCols = (options.tableSections || []).some(s => s.selectedCols && s.selectedCols.length > 0);
@@ -4267,6 +4296,7 @@ Here is a summary of what I currently have recorded for your work in the course.
           emSyncDraftButtonLabel();
           emSaveSettings();
         });
+        document.getElementById('em-ctaMode').addEventListener('change', emSyncWorkbookButtonVisibility);
         document.getElementById('em-workbookCol').addEventListener('change', emSyncWorkbookButtonVisibility);
         ['em-filterCol', 'em-filterOp'].forEach(id => {
           document.getElementById(id).addEventListener('change', emSyncFilterVisibility);

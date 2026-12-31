@@ -324,7 +324,7 @@ test('Email supports Card vs Minimal styles, accent color themes, course label, 
   assert.ok(card.htmlBody.includes('Hi Maya, here is your update.')); // preheader stripped markdown
 
   const minimal = ctx.buildEmailPayloads_(
-    student,
+    Object.assign({}, student, { workbookUrl: '' }),
     [],
     ['Name', 'Email'],
     {
@@ -333,10 +333,16 @@ test('Email supports Card vs Minimal styles, accent color themes, course label, 
       closingText: 'Best,',
       emailStyle: 'minimal',
       accentColor: 'burgundy',
+      ctaMode: 'fixed',
+      ctaFixedUrl: 'https://calendar.app.google/book-meeting',
+      workbookButtonLabel: 'Book a Meeting',
       footerText: '',
     },
     { isTest: false }
   );
-  assert.ok(minimal.htmlBody.includes('border-top:3px solid #7f1d1d'));
+  assert.ok(!minimal.htmlBody.includes('border-top:3px'));
+  assert.ok(minimal.htmlBody.includes('https://calendar.app.google/book-meeting'));
+  assert.ok(minimal.htmlBody.includes('Book a Meeting &rarr;'));
+  assert.ok(minimal.textBody.includes('Book a Meeting: https://calendar.app.google/book-meeting'));
   assert.ok(!minimal.htmlBody.includes('Just reply directly'));
 });
