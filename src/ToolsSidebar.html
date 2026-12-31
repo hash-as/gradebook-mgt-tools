@@ -311,14 +311,21 @@
       .checkbox-label {
         font-weight: 400;
         display: flex;
-        align-items: center;
+        align-items: flex-start;
         gap: 6px;
         cursor: pointer;
         margin-top: 6px;
         font-size: 11.5px;
+        line-height: 1.4;
         color: #3c4043;
       }
-      .checkbox-label input { width: auto; margin: 0; accent-color: #1a73e8; }
+      .checkbox-label input { width: auto; margin: 2px 0 0 0; flex-shrink: 0; accent-color: #1a73e8; }
+      .checkbox-label code {
+        background: #f1f3f4;
+        padding: 0 3px;
+        border-radius: 3px;
+        font-size: 10.5px;
+      }
 
       /* ==================== BUTTONS (RESTRAINED PALETTE) ==================== */
       .btn-row { display: flex; gap: 6px; }
@@ -1324,22 +1331,28 @@ Here is a summary of what I currently have recorded for your work in the course.
             </div>
 
             <label class="checkbox-label">
-              <input type="checkbox" id="em-skipAlreadySent" checked> Skip rows already marked Date Sent
+              <input type="checkbox" id="em-skipAlreadySent" checked>
+              <span>Skip rows already marked Date Sent</span>
             </label>
             <label class="checkbox-label">
-              <input type="checkbox" id="em-usePreferredName" checked> Use preferred name from <code>(...)</code> or <code>/</code>
+              <input type="checkbox" id="em-usePreferredName" checked>
+              <span>Use preferred name from <code>(...)</code> or <code>/</code></span>
             </label>
             <label class="checkbox-label">
-              <input type="checkbox" id="em-calloutStyle" checked> Style standalone <code>{{Column}}</code> lines as callout box
+              <input type="checkbox" id="em-calloutStyle" checked>
+              <span>Style standalone <code>{{Column}}</code> lines as callout box</span>
             </label>
             <label class="checkbox-label">
-              <input type="checkbox" id="em-skipIfPlaceholdersBlank" checked> Skip student if all inserted <code>{{Column}}</code> cells are blank
+              <input type="checkbox" id="em-skipIfPlaceholdersBlank" checked>
+              <span>Skip student if all inserted <code>{{Column}}</code> cells are blank</span>
             </label>
             <label class="checkbox-label">
-              <input type="checkbox" id="em-skipBlankItems"> Skip table items where all columns are blank
+              <input type="checkbox" id="em-skipBlankItems">
+              <span>Skip table items where all columns are blank</span>
             </label>
             <label class="checkbox-label" style="margin-bottom: 10px;">
-              <input type="checkbox" id="em-enableStatusBadges" checked> Highlight status/percentage badges in table
+              <input type="checkbox" id="em-enableStatusBadges" checked>
+              <span>Highlight status/percentage badges in table</span>
             </label>
 
             <div class="form-group">
