@@ -838,6 +838,103 @@ test('PresetManager saves, lists, switches, deletes, exports, and imports preset
   assert.ok(replaced.allPresets.email.presets['HW + Checkpoints']);
 });
 
+test('PresetManager stores Shared presets in Google Drive (_Institution-Mac > Scripts > Workbook Tools) across workbooks', () => {
+  const iterOf = arr => {
+    let idx = 0;
+    return { hasNext: () => idx < arr.length, next: () => arr[idx++] };
+  };
+
+  let createdFolderParent = '';
+  let createdFolderName = '';
+  let sharedFileContent = null;
+
+  const makeMockFile = () => ({
+    isTrashed: () => false,
+    getBlob: () => ({ getDataAsString: () => sharedFileContent || '' }),
+    setContent: txt => {
+      sharedFileContent = txt;
+    },
+  });
+
+  const scriptsFolder = {
+    isTrashed: () => false,
+    getFoldersByName: () => iterOf([]),
+    createFolder: name => {
+      createdFolderParent = 'Scripts';
+      createdFolderName = name;
+      return {
+        createFile: (_fn, content) => {
+          sharedFileContent = content;
+          return makeMockFile();
+        },
+      };
+    },
+  };
+
+  const instFolder = {
+    isTrashed: () => false,
+    getFoldersByName: name => iterOf(name === 'Scripts' ? [scriptsFolder] : []),
+  };
+
+  const mockDrive = {
+    getFilesByName: () => iterOf(sharedFileContent !== null ? [makeMockFile()] : []),
+    getRootFolder: () => ({
+      getFoldersByName: name => iterOf(name === '_Institution-Mac' ? [instFolder] : []),
+      createFolder: name => {
+        createdFolderParent = 'ROOT';
+        createdFolderName = name;
+        return { createFile: (_fn, content) => ((sharedFileContent = content), makeMockFile()) };
+      },
+    }),
+  };
+
+  const makeWorkbookCtx = () => {
+    const store = {};
+    return loadContext(['PresetManager.js'], {
+      PropertiesService: {
+        getDocumentProperties: () => ({
+          getProperties: () => Object.assign({}, store),
+          getProperty: k => (Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null),
+          setProperty: (k, v) => (store[k] = String(v)),
+          deleteProperty: k => delete store[k],
+        }),
+      },
+      DriveApp: mockDrive,
+    });
+  };
+
+  // Workbook A saves a Shared preset -> creates Workbook Tools inside _Institution-Mac > Scripts
+  const wbA = makeWorkbookCtx();
+  const saved = plain(
+    wbA.saveToolPreset({
+      tool: 'email',
+      name: 'EoS Reminder',
+      scope: 'shared',
+      config: { subject: 'Book your EoS Check-In', emailStyle: 'minimal' },
+    })
+  );
+  assert.equal(createdFolderParent, 'Scripts');
+  assert.equal(createdFolderName, 'Workbook Tools');
+  assert.equal(saved.activePreset, 'EoS Reminder');
+  assert.equal(saved.activeScope, 'shared');
+
+  // Workbook B (completely separate DocumentProperties) automatically sees the Shared preset!
+  const wbB = makeWorkbookCtx();
+  const loadedB = plain(wbB.getAllToolPresets());
+  assert.ok(loadedB.email.sharedPresets['EoS Reminder']);
+  assert.equal(loadedB.email.sharedPresets['EoS Reminder'].config.subject, 'Book your EoS Check-In');
+
+  // Rename and delete in Workbook B propagate back to Drive
+  const renamed = plain(
+    wbB.renameToolPreset({ tool: 'email', oldName: 'EoS Reminder', newName: 'EoS Check-In Reminder', scope: 'shared' })
+  );
+  assert.ok(renamed.sharedPresets['EoS Check-In Reminder']);
+  assert.equal(renamed.sharedPresets['EoS Reminder'], undefined);
+
+  const afterDel = plain(wbB.deleteToolPreset({ tool: 'email', name: 'EoS Check-In Reminder', scope: 'shared' }));
+  assert.deepEqual(Object.keys(afterDel.sharedPresets), []);
+});
+
 test('CalendarManager matches primary calendar bookings, notes multiples, and clears canceled/unbooked rows', () => {
   const sheet = createMockSheet('Roster', [
     ['Name', 'Email', 'EoS Check-In'],
