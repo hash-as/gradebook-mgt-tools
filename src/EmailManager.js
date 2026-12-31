@@ -10,6 +10,7 @@
  * - Optional direct "Open Your Course Workbook" button & status/percentage highlight badges
  * - Interactive in-Sheets HTML Email Preview modal with targeted "Send Test for This Student"
  * - Send via Gmail (keeps Sent copy) OR Save as Gmail Drafts, with live progress & Date Sent log
+ * - Optional single-condition "Send only if" row filter (e.g. column E is "Yes")
  */
 
 function getSavedEmailSettings() {
@@ -49,6 +50,7 @@ function previewProgressEmails(options) {
     skippedDrafts: scan.skippedDrafts,
     skippedBlankContent: scan.skippedBlankContent,
     skippedInvalid: scan.skippedInvalid,
+    skippedFilter: scan.skippedFilter,
     remainingQuota: getRemainingEmailQuota_(),
     sectionSummaries: scan.sections.map(sec => ({
       title: sec.title,
@@ -213,6 +215,10 @@ function sendSingleProgressEmail(options) {
   const usePreferred = options.usePreferredName !== false;
   const parsedName = parseStudentName_(rawName, usePreferred);
 
+  if (!rowMatchesEmailFilter_(rowValues, options)) {
+    return { success: 0, skipped: 1, errors: [] };
+  }
+
   if (!isValidEmail_(email)) {
     return { success: 0, errors: [`Row ${rowNum}: Missing or invalid email ("${email}").`] };
   }
@@ -331,6 +337,7 @@ function scanEmailRecipients_(options) {
       skippedDrafts: 0,
       skippedBlankContent: 0,
       skippedInvalid: 0,
+      skippedFilter: 0,
     };
   }
 
@@ -353,6 +360,7 @@ function scanEmailRecipients_(options) {
   let skippedDrafts = 0;
   let skippedBlankContent = 0;
   let skippedInvalid = 0;
+  let skippedFilter = 0;
   const usePreferred = options.usePreferredName !== false;
 
   for (let i = 0; i < data.length; i++) {
@@ -363,6 +371,11 @@ function scanEmailRecipients_(options) {
     const dateSent = dateColIdx ? String(rowValues[dateColIdx - 1] || '').trim() : '';
 
     if (!rawName && !email) continue;
+
+    if (!rowMatchesEmailFilter_(rowValues, options)) {
+      skippedFilter++;
+      continue;
+    }
 
     if (!isValidEmail_(email)) {
       skippedInvalid++;
@@ -407,7 +420,51 @@ function scanEmailRecipients_(options) {
     skippedDrafts: skippedDrafts,
     skippedBlankContent: skippedBlankContent,
     skippedInvalid: skippedInvalid,
+    skippedFilter: skippedFilter,
   };
+}
+
+/**
+ * Normalizes a cell display value for case/space-insensitive filter comparisons.
+ */
+function normalizeFilterText_(val) {
+  return String(val === undefined || val === null ? '' : val)
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
+/**
+ * Returns true if the row passes the optional single-condition "Send only if" filter.
+ *
+ * Options used:
+ *   - filterCol:   column letter (blank = no filter, every row passes)
+ *   - filterOp:    'is' | 'is_not' | 'contains' | 'is_blank' | 'is_not_blank' | 'is_checked'
+ *   - filterValue: comparison text (case-insensitive, whitespace-trimmed)
+ */
+function rowMatchesEmailFilter_(rowValues, options) {
+  const opts = options || {};
+  const colIdx = opts.filterCol ? letterToColumn(opts.filterCol) : 0;
+  if (!colIdx) return true;
+
+  const cell = normalizeFilterText_(rowValues[colIdx - 1]);
+  const target = normalizeFilterText_(opts.filterValue);
+
+  switch (opts.filterOp || 'is') {
+    case 'is_not':
+      return cell !== target;
+    case 'contains':
+      return target === '' ? true : cell.indexOf(target) !== -1;
+    case 'is_blank':
+      return cell === '';
+    case 'is_not_blank':
+      return cell !== '';
+    case 'is_checked':
+      return ['true', 'yes', 'y', 'x', '1', 'checked', '✓', '✔', '☑'].indexOf(cell) !== -1;
+    case 'is':
+    default:
+      return cell === target;
+  }
 }
 
 /**

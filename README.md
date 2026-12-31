@@ -10,6 +10,7 @@ Google Apps Script tools for managing course workbooks in Google Sheets (designe
 - **Email Progress Summary** — Email formatted HTML summaries or personalized cell-based notes to students via Gmail (saved in your Sent folder, or optionally saved as Gmail Drafts) with:
   - **Zero, one, or multiple collapsible Table Sections** (e.g., separate titled *Homework* and *Checkpoints* tables, or one combined sectioned table) with separator-based multi-column grouping (`HW1 - % Complete` + `HW1 - Notes` → one row for `HW1`)
   - **No-table / cell-content emails** via the `+ Insert column...` picker (`{{Column Name}}` in Subject & Message), optional shaded callout boxes for standalone cell blocks, and blank-cell skip safety
+  - **"Send Only If" row filter** — email only students whose chosen column *is*, *is not*, *contains*, *is blank*, *is not blank*, or *is checked* (e.g. column E is `Yes`), case- and space-insensitive and re-checked at send time
   - Preferred-name extraction from `(...)` or `/` (pronoun-safe) and formatted RFC 5322 Gmail `To` display names
   - Optional status/percentage highlight badges and direct *"Open Your Course Workbook"* button inside each email
   - Interactive in-Sheets HTML Email Preview modal with **"Send Test for This Student"**, random-student test copy, Draft vs. Sent tracking, and live quota refresh
@@ -32,7 +33,7 @@ This repository uses a **Standalone Apps Script Library + Set-and-Forget Thin Wr
 ## Adding to a Course Workbook Spreadsheet
 
 ### Option A: One-Click Template Copy (Easiest for New Semesters)
-Start a new course workbook pre-wired with **Workbook Tools** (pinned to Library v6):
+Start a new course workbook pre-wired with **Workbook Tools** (pinned to Library v7):
 
 - **Make a copy:** https://docs.google.com/spreadsheets/d/1xqCC0nzxvQ7SKAVyfAV7H_vDeJsnpzDYNPuQup0LQYA/copy
 
@@ -41,7 +42,7 @@ Start a new course workbook pre-wired with **Workbook Tools** (pinned to Library
 To generate your own pre-wired template spreadsheet from this repo:
 
 ```bash
-npm run create-sheet -- --title "Workbook Template" --version 6
+npm run create-sheet -- --title "Workbook Template" --version 7
 ```
 
 ### Option B: One-Command Attach (or Batch Upgrade Multiple Workbooks)

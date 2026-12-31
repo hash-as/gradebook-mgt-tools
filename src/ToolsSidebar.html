@@ -1095,6 +1095,25 @@
               <select id="em-dateCol"><option value="">(None)</option></select>
             </div>
             <div class="form-group" style="margin-top: 8px;">
+              <label for="em-filterCol">Send Only If</label>
+              <select id="em-filterCol"><option value="">(All students)</option></select>
+              <div id="em-filterRuleRow" class="row-flex" style="margin-top: 5px; display: none;">
+                <div style="flex: 1;">
+                  <select id="em-filterOp">
+                    <option value="is">is</option>
+                    <option value="is_not">is not</option>
+                    <option value="contains">contains</option>
+                    <option value="is_blank">is blank</option>
+                    <option value="is_not_blank">is not blank</option>
+                    <option value="is_checked">is checked</option>
+                  </select>
+                </div>
+                <div style="flex: 1;" id="em-filterValueWrap">
+                  <input type="text" id="em-filterValue" placeholder="e.g. Yes">
+                </div>
+              </div>
+            </div>
+            <div class="form-group" style="margin-top: 8px;">
               <label>Row Range</label>
               <div class="row-flex">
                 <div><input type="number" id="em-startRow" placeholder="Start" value="2" min="1"></div>
@@ -1535,7 +1554,8 @@ Here is a summary of what I currently have recorded for your work in the course.
           document.getElementById('em-sheetName').value,
           document.getElementById('em-startRow').value,
           document.getElementById('em-endRow').value,
-          document.getElementById('em-dateCol').value ? `Date:${document.getElementById('em-dateCol').value}` : ''
+          emFilterSummary() ||
+            (document.getElementById('em-dateCol').value ? `Date:${document.getElementById('em-dateCol').value}` : '')
         );
 
         document.getElementById('col-rosterMeta').textContent = formatRangeMeta(
@@ -2826,8 +2846,37 @@ Here is a summary of what I currently have recorded for your work in the course.
           replyTo: document.getElementById('em-replyTo').value.trim(),
           cc: document.getElementById('em-cc').value.trim(),
           testEmail: document.getElementById('em-testEmail').value.trim(),
-          saveAsDraft: document.getElementById('em-saveAsDraft').checked
+          saveAsDraft: document.getElementById('em-saveAsDraft').checked,
+          filterCol: document.getElementById('em-filterCol').value,
+          filterOp: document.getElementById('em-filterOp').value,
+          filterValue: document.getElementById('em-filterValue').value.trim()
         };
+      }
+
+      const EM_FILTER_NEEDS_VALUE = ['is', 'is_not', 'contains'];
+
+      function emSyncFilterVisibility() {
+        const hasCol = Boolean(document.getElementById('em-filterCol').value);
+        const op = document.getElementById('em-filterOp').value;
+        document.getElementById('em-filterRuleRow').style.display = hasCol ? 'flex' : 'none';
+        document.getElementById('em-filterValueWrap').style.display =
+          EM_FILTER_NEEDS_VALUE.includes(op) ? 'block' : 'none';
+      }
+
+      function emFilterSummary() {
+        const col = document.getElementById('em-filterCol').value;
+        if (!col) return '';
+        const op = document.getElementById('em-filterOp').value;
+        const val = document.getElementById('em-filterValue').value.trim();
+        const labels = {
+          is: `= ${val}`,
+          is_not: `≠ ${val}`,
+          contains: `has "${val}"`,
+          is_blank: 'blank',
+          is_not_blank: 'not blank',
+          is_checked: 'checked'
+        };
+        return `Only if ${col} ${labels[op] || ''}`.trim();
       }
 
       function emSaveSettings() {
@@ -3224,6 +3273,16 @@ Here is a summary of what I currently have recorded for your work in the course.
               : (currentDate || guessColumnLetter(emLoadedColumns, /date.*sent|emailed|email.*date/i))
           });
 
+          const filterSelect = document.getElementById('em-filterCol');
+          const currentFilterCol = resetForNewSheet
+            ? ''
+            : (saved.filterCol !== undefined ? saved.filterCol : filterSelect.value);
+          populateColSelect(filterSelect, emLoadedColumns, { includeNone: true, selectedValue: currentFilterCol });
+          if (filterSelect.options[0] && filterSelect.options[0].value === '') {
+            filterSelect.options[0].text = '(All students)';
+          }
+          emSyncFilterVisibility();
+
           const validLetters = new Set(emLoadedColumns.map(c => c.colLetter));
           if (resetForNewSheet) {
             emTableSections.forEach(s => (s.selectedCols = []));
@@ -3288,6 +3347,8 @@ Here is a summary of what I currently have recorded for your work in the course.
         document.getElementById('em-replyTo').value = cfg.replyTo || '';
         document.getElementById('em-cc').value = cfg.cc || '';
         document.getElementById('em-saveAsDraft').checked = Boolean(cfg.saveAsDraft);
+        document.getElementById('em-filterOp').value = cfg.filterOp || 'is';
+        document.getElementById('em-filterValue').value = cfg.filterValue || '';
         emSyncDraftButtonLabel();
 
         const testEmailInput = document.getElementById('em-testEmail');
@@ -3319,6 +3380,10 @@ Here is a summary of what I currently have recorded for your work in the course.
           alert('Please select an Email column (under Sheet & Columns).');
           return false;
         }
+        if (options.filterCol && EM_FILTER_NEEDS_VALUE.includes(options.filterOp) && !options.filterValue) {
+          alert('Enter a value for "Send Only If" (under Sheet & Columns), or choose "is blank".');
+          return false;
+        }
         const hasTableCols = (options.tableSections || []).some(s => s.selectedCols && s.selectedCols.length > 0);
         if (!hasTableCols && !String(options.introText || '').trim()) {
           alert('Please write a message or add a table section with selected columns.');
@@ -3346,6 +3411,7 @@ Here is a summary of what I currently have recorded for your work in the course.
           if (res.skippedDrafts > 0) skippedParts.push(`${res.skippedDrafts} drafted`);
           if (res.skippedBlankContent > 0) skippedParts.push(`${res.skippedBlankContent} blank cell`);
           if (res.skippedInvalid > 0) skippedParts.push(`${res.skippedInvalid} invalid email`);
+          if (res.skippedFilter > 0) skippedParts.push(`${res.skippedFilter} not matching filter`);
           const skippedNote = skippedParts.length ? ` (Skipped: ${skippedParts.join(', ')})` : '';
 
           if (!res || res.total === 0) {
@@ -3821,6 +3887,9 @@ Here is a summary of what I currently have recorded for your work in the course.
         document.getElementById('em-saveAsDraft').addEventListener('change', () => {
           emSyncDraftButtonLabel();
           emSaveSettings();
+        });
+        ['em-filterCol', 'em-filterOp'].forEach(id => {
+          document.getElementById(id).addEventListener('change', emSyncFilterVisibility);
         });
         ['em-separator', 'em-defaultValueHeader'].forEach(id => {
           document.getElementById(id).addEventListener('input', emUpdateAllSectionPreviews);

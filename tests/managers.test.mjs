@@ -513,6 +513,65 @@ test('EmailManager skips students with blank {{Column}} content in no-table mode
   assert.equal(preview.skippedBlankContent, 1);
 });
 
+test('EmailManager "Send only if" filter supports is, is_not, contains, blank, and checked, and re-checks at send time', () => {
+  const sheet = createMockSheet('Progress', [
+    ['Name', 'Email', 'HW1', 'Extension', 'Flag'],
+    ['Alice', 'alice@school.edu', '100%', 'Yes', 'TRUE'],
+    ['Bob', 'bob@school.edu', '80%', ' yes ', 'FALSE'],
+    ['Cara', 'cara@school.edu', '90%', 'No', ''],
+    ['Dan', 'dan@school.edu', '50%', '', 'TRUE'],
+    ['Eve', 'eve@school.edu', '70%', 'Yes - pending', 'FALSE'],
+  ]);
+
+  const sent = [];
+  const ctx = loadContext(['Utils.js', 'CourseConfigManager.js', 'EmailManager.js'], {
+    SpreadsheetApp: {
+      getActiveSpreadsheet: () => ({
+        getSheetByName: () => sheet,
+        getActiveSheet: () => sheet,
+      }),
+    },
+    GmailApp: { sendEmail: (to, subject) => sent.push({ to, subject }) },
+    MailApp: { getRemainingDailyQuota: () => 1500 },
+  });
+
+  const base = {
+    sheetName: 'Progress',
+    headerRow: 1,
+    nameCol: 'A',
+    emailCol: 'B',
+    tableSections: [{ title: 'HW', itemHeaderLabel: 'HW', selectedCols: ['C'] }],
+    subject: 'Update',
+  };
+  const names = opts => plain(ctx.previewProgressEmails(Object.assign({}, base, opts))).recipients.map(r => r.name);
+
+  // No filter column => everyone
+  assert.deepEqual(names({}), ['Alice', 'Bob', 'Cara', 'Dan', 'Eve']);
+
+  // "is Yes" is case- and whitespace-insensitive, exact otherwise
+  const isYes = plain(ctx.previewProgressEmails(Object.assign({}, base, { filterCol: 'D', filterOp: 'is', filterValue: 'Yes' })));
+  assert.deepEqual(isYes.recipients.map(r => r.name), ['Alice', 'Bob']);
+  assert.equal(isYes.skippedFilter, 3);
+
+  assert.deepEqual(names({ filterCol: 'D', filterOp: 'is_not', filterValue: 'yes' }), ['Cara', 'Dan', 'Eve']);
+  assert.deepEqual(names({ filterCol: 'D', filterOp: 'contains', filterValue: 'YES' }), ['Alice', 'Bob', 'Eve']);
+  assert.deepEqual(names({ filterCol: 'D', filterOp: 'is_blank' }), ['Dan']);
+  assert.deepEqual(names({ filterCol: 'D', filterOp: 'is_not_blank' }), ['Alice', 'Bob', 'Cara', 'Eve']);
+  assert.deepEqual(names({ filterCol: 'E', filterOp: 'is_checked' }), ['Alice', 'Dan']);
+
+  // Send-time re-check: Cara no longer matches => skipped without sending; Alice matches => sent
+  const filterOpts = { filterCol: 'D', filterOp: 'is', filterValue: 'Yes' };
+  const caraRes = plain(ctx.sendSingleProgressEmail(Object.assign({}, base, filterOpts, { currentRow: 4 })));
+  assert.equal(caraRes.success, 0);
+  assert.equal(caraRes.skipped, 1);
+  assert.equal(sent.length, 0);
+
+  const aliceRes = plain(ctx.sendSingleProgressEmail(Object.assign({}, base, filterOpts, { currentRow: 2 })));
+  assert.equal(aliceRes.success, 1);
+  assert.equal(sent.length, 1);
+  assert.ok(sent[0].to.includes('alice@school.edu'));
+});
+
 test('PresetManager saves, lists, switches, deletes, exports, and imports presets across all 5 tools', () => {
   const store = {};
   const mockProps = {
