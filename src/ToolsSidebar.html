@@ -726,6 +726,7 @@
             </select>
             <button type="button" class="preset-btn" id="gen-presetSaveBtn" title="Update selected preset" disabled>Save</button>
             <button type="button" class="preset-btn" id="gen-presetNewBtn" title="Save as new preset">+</button>
+            <button type="button" class="preset-btn" id="gen-presetRenameBtn" title="Rename selected preset" disabled>&#x270E;</button>
             <button type="button" class="preset-btn danger" id="gen-presetDelBtn" title="Delete selected preset" disabled>&#x2715;</button>
           </div>
           <div class="preset-new-row" id="gen-presetNewRow" style="display: none;">
@@ -869,6 +870,7 @@
             </select>
             <button type="button" class="preset-btn" id="fb-presetSaveBtn" title="Update selected preset" disabled>Save</button>
             <button type="button" class="preset-btn" id="fb-presetNewBtn" title="Save as new preset">+</button>
+            <button type="button" class="preset-btn" id="fb-presetRenameBtn" title="Rename selected preset" disabled>&#x270E;</button>
             <button type="button" class="preset-btn danger" id="fb-presetDelBtn" title="Delete selected preset" disabled>&#x2715;</button>
           </div>
           <div class="preset-new-row" id="fb-presetNewRow" style="display: none;">
@@ -1040,6 +1042,7 @@
             </select>
             <button type="button" class="preset-btn" id="cs-presetSaveBtn" title="Update selected preset" disabled>Save</button>
             <button type="button" class="preset-btn" id="cs-presetNewBtn" title="Save as new preset">+</button>
+            <button type="button" class="preset-btn" id="cs-presetRenameBtn" title="Rename selected preset" disabled>&#x270E;</button>
             <button type="button" class="preset-btn danger" id="cs-presetDelBtn" title="Delete selected preset" disabled>&#x2715;</button>
           </div>
           <div class="preset-new-row" id="cs-presetNewRow" style="display: none;">
@@ -1135,6 +1138,7 @@
             </select>
             <button type="button" class="preset-btn" id="em-presetSaveBtn" title="Update selected preset" disabled>Save</button>
             <button type="button" class="preset-btn" id="em-presetNewBtn" title="Save as new preset">+</button>
+            <button type="button" class="preset-btn" id="em-presetRenameBtn" title="Rename selected preset" disabled>&#x270E;</button>
             <button type="button" class="preset-btn danger" id="em-presetDelBtn" title="Delete selected preset" disabled>&#x2715;</button>
           </div>
           <div class="preset-new-row" id="em-presetNewRow" style="display: none;">
@@ -1336,6 +1340,7 @@ Here is a summary of what I currently have recorded for your work in the course.
             </select>
             <button type="button" class="preset-btn" id="col-presetSaveBtn" title="Update selected preset" disabled>Save</button>
             <button type="button" class="preset-btn" id="col-presetNewBtn" title="Save as new preset">+</button>
+            <button type="button" class="preset-btn" id="col-presetRenameBtn" title="Rename selected preset" disabled>&#x270E;</button>
             <button type="button" class="preset-btn danger" id="col-presetDelBtn" title="Delete selected preset" disabled>&#x2715;</button>
           </div>
           <div class="preset-new-row" id="col-presetNewRow" style="display: none;">
@@ -1919,6 +1924,7 @@ Here is a summary of what I currently have recorded for your work in the course.
         collect: { activePreset: '', presets: {} }
       };
       const presetIsApplying = {};
+      const presetRowMode = {};
 
       function getPresetAdapter(tool) {
         const adapters = {
@@ -1965,6 +1971,7 @@ Here is a summary of what I currently have recorded for your work in the course.
         const state = presetState[tool] || { activePreset: '', presets: {} };
         const names = Object.keys(state.presets || {});
         const selectEl = document.getElementById(p + '-presetSelect');
+        const renameBtn = document.getElementById(p + '-presetRenameBtn');
         const delBtn = document.getElementById(p + '-presetDelBtn');
 
         selectEl.innerHTML = '';
@@ -1981,6 +1988,7 @@ Here is a summary of what I currently have recorded for your work in the course.
         });
 
         selectEl.value = state.activePreset && state.presets[state.activePreset] ? state.activePreset : '';
+        renameBtn.disabled = !selectEl.value;
         delBtn.disabled = !selectEl.value;
         presetUpdateDirtyState(tool);
       }
@@ -2063,26 +2071,36 @@ Here is a summary of what I currently have recorded for your work in the course.
         }
       }
 
-      function presetOpenNewRow(tool) {
+      function presetOpenNewRow(tool, mode = 'new') {
         const adapter = getPresetAdapter(tool);
         if (!adapter) return;
         const p = adapter.prefix;
         const row = document.getElementById(p + '-presetNewRow');
         const input = document.getElementById(p + '-presetNewName');
+        const confirmBtn = document.getElementById(p + '-presetConfirmNewBtn');
+        const state = presetState[tool] || { activePreset: '', presets: {} };
+
+        if (mode === 'rename' && !state.activePreset) return;
+
         const isVisible = row.style.display !== 'none';
-        if (isVisible) {
+        if (isVisible && presetRowMode[tool] === mode) {
           presetCloseNewRow(tool);
           return;
         }
+
+        presetRowMode[tool] = mode;
+        confirmBtn.textContent = mode === 'rename' ? 'Rename' : 'Add';
         row.style.display = 'flex';
-        input.value = '';
+        input.value = mode === 'rename' ? state.activePreset : '';
         input.focus();
+        if (mode === 'rename') input.select();
       }
 
       function presetCloseNewRow(tool) {
         const adapter = getPresetAdapter(tool);
         if (!adapter) return;
         const p = adapter.prefix;
+        presetRowMode[tool] = '';
         document.getElementById(p + '-presetNewRow').style.display = 'none';
         document.getElementById(p + '-presetNewName').value = '';
       }
@@ -2099,7 +2117,33 @@ Here is a summary of what I currently have recorded for your work in the course.
           return;
         }
 
-        const existing = (presetState[tool] && presetState[tool].presets) || {};
+        const state = presetState[tool] || { activePreset: '', presets: {} };
+        const existing = state.presets || {};
+        const isRename = presetRowMode[tool] === 'rename';
+
+        if (isRename) {
+          const oldName = state.activePreset;
+          if (!oldName || name === oldName) {
+            presetCloseNewRow(tool);
+            return;
+          }
+          if (existing[name] && !confirm(`Overwrite existing preset "${name}"?`)) {
+            return;
+          }
+          confirmBtn.disabled = true;
+          try {
+            const res = await callBackend('renameToolPreset', { tool, oldName, newName: name });
+            presetState[tool] = { activePreset: res.activePreset, presets: res.presets };
+            presetCloseNewRow(tool);
+            presetRenderBar(tool);
+          } catch (err) {
+            alert('Failed to rename preset: ' + err.message);
+          } finally {
+            confirmBtn.disabled = false;
+          }
+          return;
+        }
+
         if (existing[name] && !confirm(`Overwrite existing preset "${name}"?`)) {
           return;
         }
@@ -2143,7 +2187,8 @@ Here is a summary of what I currently have recorded for your work in the course.
           const p = getPresetAdapter(tool).prefix;
           document.getElementById(p + '-presetSelect').addEventListener('change', () => presetSelectChanged(tool));
           document.getElementById(p + '-presetSaveBtn').addEventListener('click', () => presetSaveActive(tool));
-          document.getElementById(p + '-presetNewBtn').addEventListener('click', () => presetOpenNewRow(tool));
+          document.getElementById(p + '-presetNewBtn').addEventListener('click', () => presetOpenNewRow(tool, 'new'));
+          document.getElementById(p + '-presetRenameBtn').addEventListener('click', () => presetOpenNewRow(tool, 'rename'));
           document.getElementById(p + '-presetDelBtn').addEventListener('click', () => presetDeleteActive(tool));
           document.getElementById(p + '-presetConfirmNewBtn').addEventListener('click', () => presetConfirmNew(tool));
           document.getElementById(p + '-presetCancelNewBtn').addEventListener('click', () => presetCloseNewRow(tool));

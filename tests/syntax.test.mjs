@@ -87,6 +87,7 @@ test('ToolsSidebar.html DOM IDs are unique and every getElementById and callBack
     'presetSelect',
     'presetSaveBtn',
     'presetNewBtn',
+    'presetRenameBtn',
     'presetDelBtn',
     'presetNewRow',
     'presetNewName',

@@ -744,9 +744,18 @@ test('PresetManager saves, lists, switches, deletes, exports, and imports preset
   assert.equal(all.email.activePreset, 'HW + Checkpoints');
   assert.deepEqual(Object.keys(all.collect.presets), []);
 
-  // 2. Switch active preset and clear active preset
+  // 2. Switch active preset and rename it while preserving config & active pointer
   ctx.setActiveToolPreset({ tool: 'feedback', name: 'Weekly Planning' });
   assert.equal(plain(ctx.getAllToolPresets()).feedback.activePreset, 'Weekly Planning');
+
+  const renamed = plain(
+    ctx.renameToolPreset({ tool: 'feedback', oldName: 'Weekly Planning', newName: 'Weekly Plan Feedback' })
+  );
+  assert.equal(renamed.activePreset, 'Weekly Plan Feedback');
+  assert.equal(renamed.presets['Weekly Planning'], undefined);
+  assert.equal(renamed.presets['Weekly Plan Feedback'].config.feedbackCol, 'F');
+  // Rename back so downstream export/delete assertions stay intact
+  ctx.renameToolPreset({ tool: 'feedback', oldName: 'Weekly Plan Feedback', newName: 'Weekly Planning' });
 
   // 3. Export bundle
   const exported = plain(ctx.exportAllToolPresets());

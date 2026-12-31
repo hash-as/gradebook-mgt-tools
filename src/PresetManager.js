@@ -155,6 +155,51 @@ function setActiveToolPreset(payload) {
 }
 
 /**
+ * Renames an existing named preset for a tool and keeps it active if it was selected.
+ *
+ * @param {{ tool: string, oldName: string, newName: string }} payload
+ */
+function renameToolPreset(payload) {
+  const opts = payload || {};
+  const tool = validatePresetTool_(opts.tool);
+  const oldName = cleanPresetName_(opts.oldName);
+  const newName = cleanPresetName_(opts.newName);
+
+  const props = PropertiesService.getDocumentProperties();
+  const oldKey = presetKey_(tool, oldName);
+  const raw = props.getProperty(oldKey);
+  if (!raw) {
+    throw new Error(`Preset "${oldName}" was not found.`);
+  }
+
+  if (oldName !== newName) {
+    let parsed = {};
+    try {
+      parsed = JSON.parse(raw) || {};
+    } catch (e) {}
+
+    const updated = {
+      name: newName,
+      updatedAt: new Date().toISOString(),
+      config: parsed.config && typeof parsed.config === 'object' ? parsed.config : {},
+    };
+    props.setProperty(presetKey_(tool, newName), JSON.stringify(updated));
+    props.deleteProperty(oldKey);
+
+    if (props.getProperty(presetActiveKey_(tool)) === oldName) {
+      props.setProperty(presetActiveKey_(tool), newName);
+    }
+  }
+
+  const all = getAllToolPresets();
+  return {
+    tool: tool,
+    activePreset: all[tool].activePreset,
+    presets: all[tool].presets,
+  };
+}
+
+/**
  * Deletes a named preset for a tool.
  *
  * @param {{ tool: string, name: string }} payload
