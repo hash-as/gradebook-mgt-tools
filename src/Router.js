@@ -23,6 +23,14 @@ const ACTION_REGISTRY = {
   saveCourseDefaults: (payload) => saveCourseDefaults(payload),
   getSheetHeaders: (payload) => getSheetHeaders(payload),
 
+  // Named Presets (PresetManager.js)
+  getAllToolPresets: () => getAllToolPresets(),
+  saveToolPreset: (payload) => saveToolPreset(payload),
+  setActiveToolPreset: (payload) => setActiveToolPreset(payload),
+  deleteToolPreset: (payload) => deleteToolPreset(payload),
+  exportAllToolPresets: () => exportAllToolPresets(),
+  importAllToolPresets: (payload) => importAllToolPresets(payload),
+
   // Workbook Generator & Sharing (GeneratorManager.js)
   getSettings: () => getSettings(),
   saveSettings: (payload) => saveSettings(payload),

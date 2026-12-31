@@ -82,6 +82,23 @@ test('ToolsSidebar.html DOM IDs are unique and every getElementById and callBack
   for (const m of script.matchAll(/getElementById\(\s*['"]([^'"]+)['"]\s*\)/g)) {
     if (!declaredIds.has(m[1])) missingIds.push(m[1]);
   }
+  // Check dynamic preset bar IDs across all 5 tabs
+  const presetSuffixes = [
+    'presetSelect',
+    'presetSaveBtn',
+    'presetNewBtn',
+    'presetDelBtn',
+    'presetNewRow',
+    'presetNewName',
+    'presetConfirmNewBtn',
+    'presetCancelNewBtn',
+  ];
+  for (const prefix of ['gen', 'fb', 'cs', 'em', 'col']) {
+    for (const suffix of presetSuffixes) {
+      const id = `${prefix}-${suffix}`;
+      if (!declaredIds.has(id)) missingIds.push(id);
+    }
+  }
   assert.deepEqual(missingIds, [], `Missing HTML IDs referenced by script: ${missingIds.join(', ')}`);
 
   // Check every literal callBackend('...') exists in Router ACTION_REGISTRY

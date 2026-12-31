@@ -1,9 +1,9 @@
 /**
  * Shared Course Defaults & Header Loader Manager
  *
- * Stores common roster/template defaults once per course workbook in
- * DocumentProperties so Generate, Feedback, Copy Sheet, and Email tabs
- * can stay in sync without re-entering columns on every tab.
+ * Stores the shared Student Template Workbook URL/ID once per course workbook
+ * in DocumentProperties, and exposes `getSheetHeaders()` so every sidebar tab
+ * can populate human-readable column dropdowns for whichever sheet it uses.
  */
 
 /**

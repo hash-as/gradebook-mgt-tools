@@ -178,6 +178,63 @@
       }
       .collapse-body { padding: 10px 11px; }
 
+      /* ==================== PRESET BAR ==================== */
+      .preset-wrap { margin-bottom: 10px; }
+      .preset-bar {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+      }
+      .preset-select {
+        flex: 1;
+        min-width: 0;
+        padding: 5px 7px;
+        font-size: 11.5px;
+        font-weight: 500;
+        background: #ffffff;
+        border: 1px solid #dadce0;
+        border-radius: 6px;
+        color: #202124;
+      }
+      .preset-btn {
+        flex-shrink: 0;
+        padding: 5px 7px;
+        border: 1px solid #dadce0;
+        border-radius: 6px;
+        background: #ffffff;
+        color: #3c4043;
+        font-size: 11px;
+        font-weight: 600;
+        cursor: pointer;
+        line-height: 1.2;
+      }
+      .preset-btn:hover:not(:disabled) { background: #f1f3f4; border-color: #c6cacf; }
+      .preset-btn.dirty { background: #e8f0fe; border-color: #1a73e8; color: #1a73e8; }
+      .preset-btn.dirty:hover:not(:disabled) { background: #d2e3fc; }
+      .preset-btn.primary { background: #1a73e8; border-color: #1a73e8; color: #ffffff; }
+      .preset-btn.primary:hover:not(:disabled) { background: #1558b0; border-color: #1558b0; }
+      .preset-btn.danger:hover:not(:disabled) { background: #fce8e6; color: #c5221f; border-color: #fad2cf; }
+      .preset-new-row {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        margin-top: 5px;
+        padding: 6px;
+        background: #ffffff;
+        border: 1px solid #c6dafc;
+        border-radius: 6px;
+      }
+      .preset-new-row input {
+        flex: 1;
+        min-width: 0;
+        padding: 4px 7px;
+        font-size: 11.5px;
+      }
+      .json-box {
+        font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+        font-size: 10.5px;
+      }
+
       /* ==================== SEGMENTED SUB-TOGGLE (GENERATE / SHARE) ==================== */
       .seg-control {
         display: flex;
@@ -574,7 +631,7 @@
       </div>
     </div>
 
-    <!-- ==================== SETTINGS VIEW: COURSE DEFAULTS ==================== -->
+    <!-- ==================== SETTINGS VIEW: COURSE DEFAULTS & PRESETS ==================== -->
     <div id="tab-settings" class="panel">
       <div class="panel-body">
         <div class="card">
@@ -582,55 +639,59 @@
             <div class="card-title">Course Defaults</div>
             <button type="button" class="mini-btn subtle" onclick="closeSettingsPanel()">&#x2190; Back</button>
           </div>
-          <span class="sub-label" style="margin-bottom: 8px;">Configure your roster columns &amp; student template once—apply to all 5 tools in one click.</span>
+          <span class="sub-label" style="margin-bottom: 8px;">Set your Student Template Workbook once—used across Generate, Feedback, Copy, and Collect.</span>
 
-          <div class="row-flex form-group">
-            <div style="flex: 2;">
-              <label for="cfg-rosterSheet">Roster Sheet</label>
-              <select id="cfg-rosterSheet"><option value="">Loading...</option></select>
-            </div>
-            <div style="flex: 1;">
-              <label for="cfg-headerRow">Header Row</label>
-              <input type="number" id="cfg-headerRow" value="1" min="1">
-            </div>
-          </div>
-
-          <div class="form-inline">
-            <label for="cfg-nameCol">Name Col</label>
-            <select id="cfg-nameCol"><option value="">Loading...</option></select>
-          </div>
-          <div class="form-inline">
-            <label for="cfg-emailCol">Email Col</label>
-            <select id="cfg-emailCol"><option value="">Loading...</option></select>
-          </div>
-          <div class="form-inline">
-            <label for="cfg-workbookIdCol">Workbook ID Col</label>
-            <select id="cfg-workbookIdCol"><option value="">Loading...</option></select>
-          </div>
-
-          <div class="form-group" style="margin-top: 8px;">
+          <div class="form-group">
             <label for="cfg-templateId">Student Template Workbook (URL or ID)</label>
             <input type="text" id="cfg-templateId" placeholder="Paste Student Template Sheet URL or ID">
           </div>
 
-          <div class="form-group">
-            <label>Default Row Range</label>
-            <div class="row-flex">
-              <div><input type="number" id="cfg-startRow" placeholder="Start" value="2" min="1"></div>
-              <div><input type="number" id="cfg-endRow" placeholder="End (Opt)" min="1"></div>
-            </div>
-          </div>
+          <button class="btn btn-primary btn-full" id="cfg-applyBtn" onclick="cfgSaveAndApplyToAll()">Save &amp; Apply Template</button>
+          <div id="cfg-status" class="status-box" style="margin-top: 8px; margin-bottom: 0;"></div>
         </div>
-      </div>
-      <div class="panel-footer">
-        <div id="cfg-status" class="status-box"></div>
-        <button class="btn btn-primary btn-full" id="cfg-applyBtn" onclick="cfgSaveAndApplyToAll()">Save &amp; Apply to All Tabs</button>
+
+        <div class="card">
+          <div class="card-title">Transfer Presets</div>
+          <span class="sub-label" style="margin-bottom: 8px;">Export all saved tool presets to paste into next semester's workbook.</span>
+
+          <div class="btn-row" style="margin-bottom: 7px;">
+            <button type="button" class="btn" id="cfg-exportBtn" onclick="cfgExportPresets()">Export Presets</button>
+            <button type="button" class="btn" id="cfg-copyJsonBtn" onclick="cfgCopyPresetsJson()">Copy JSON</button>
+          </div>
+
+          <div class="form-group">
+            <textarea id="cfg-presetsJson" class="json-box" rows="5" placeholder="Click &quot;Export Presets&quot; or paste exported preset JSON here..."></textarea>
+          </div>
+
+          <label class="checkbox-label" style="margin-bottom: 8px;">
+            <input type="checkbox" id="cfg-replacePresets"> Replace existing presets (unchecked merges)
+          </label>
+
+          <button type="button" class="btn btn-primary btn-full" id="cfg-importBtn" onclick="cfgImportPresets()">Import Presets</button>
+          <div id="cfg-presetStatus" class="status-box" style="margin-top: 8px; margin-bottom: 0;"></div>
+        </div>
       </div>
     </div>
 
     <!-- ==================== TAB 1: WORKBOOK GENERATOR ==================== -->
     <div id="tab-generator" class="panel active">
       <div class="panel-body">
+        <div class="preset-wrap">
+          <div class="preset-bar">
+            <select class="preset-select" id="gen-presetSelect" title="Switch saved preset">
+              <option value="">No saved presets yet</option>
+            </select>
+            <button type="button" class="preset-btn" id="gen-presetSaveBtn" title="Update selected preset" disabled>Save</button>
+            <button type="button" class="preset-btn" id="gen-presetNewBtn" title="Save as new preset">+</button>
+            <button type="button" class="preset-btn danger" id="gen-presetDelBtn" title="Delete selected preset" disabled>&#x2715;</button>
+          </div>
+          <div class="preset-new-row" id="gen-presetNewRow" style="display: none;">
+            <input type="text" id="gen-presetNewName" placeholder="Preset name (e.g. Course Workbooks)" maxlength="80">
+            <button type="button" class="preset-btn primary" id="gen-presetConfirmNewBtn">Add</button>
+            <button type="button" class="preset-btn" id="gen-presetCancelNewBtn">Cancel</button>
+          </div>
+        </div>
+
         <div class="seg-control">
           <button type="button" class="seg-btn active" id="gen-seg-create" onclick="genSwitchMode('create')">Create Workbooks</button>
           <button type="button" class="seg-btn" id="gen-seg-share" onclick="genSwitchMode('share')">Share Workbooks</button>
@@ -638,13 +699,13 @@
 
         <details class="collapse-card">
           <summary>
-            <span class="sum-left"><span class="sum-chevron">&#x25B8;</span> Roster &amp; Columns</span>
+            <span class="sum-left"><span class="sum-chevron">&#x25B8;</span> Sheet &amp; Columns</span>
             <span id="gen-rosterMeta" class="sum-meta">Loading...</span>
           </summary>
           <div class="collapse-body">
             <div class="row-flex form-group">
               <div style="flex: 2;">
-                <label for="gen-sheetName">Source Sheet</label>
+                <label for="gen-sheetName">Sheet</label>
                 <select id="gen-sheetName"><option value="">Loading...</option></select>
               </div>
               <div style="flex: 1;">
@@ -758,15 +819,31 @@
     <!-- ==================== TAB 2: PUSH FEEDBACK ==================== -->
     <div id="tab-feedback" class="panel">
       <div class="panel-body">
+        <div class="preset-wrap">
+          <div class="preset-bar">
+            <select class="preset-select" id="fb-presetSelect" title="Switch saved preset">
+              <option value="">No saved presets yet</option>
+            </select>
+            <button type="button" class="preset-btn" id="fb-presetSaveBtn" title="Update selected preset" disabled>Save</button>
+            <button type="button" class="preset-btn" id="fb-presetNewBtn" title="Save as new preset">+</button>
+            <button type="button" class="preset-btn danger" id="fb-presetDelBtn" title="Delete selected preset" disabled>&#x2715;</button>
+          </div>
+          <div class="preset-new-row" id="fb-presetNewRow" style="display: none;">
+            <input type="text" id="fb-presetNewName" placeholder="Preset name (e.g. Weekly Planning)" maxlength="80">
+            <button type="button" class="preset-btn primary" id="fb-presetConfirmNewBtn">Add</button>
+            <button type="button" class="preset-btn" id="fb-presetCancelNewBtn">Cancel</button>
+          </div>
+        </div>
+
         <details class="collapse-card">
           <summary>
-            <span class="sum-left"><span class="sum-chevron">&#x25B8;</span> Roster &amp; Columns</span>
+            <span class="sum-left"><span class="sum-chevron">&#x25B8;</span> Sheet &amp; Columns</span>
             <span id="fb-rosterMeta" class="sum-meta">Loading...</span>
           </summary>
           <div class="collapse-body">
             <div class="row-flex form-group">
               <div style="flex: 2;">
-                <label for="fb-studentSheetSelect">Roster Sheet</label>
+                <label for="fb-studentSheetSelect">Sheet</label>
                 <select id="fb-studentSheetSelect"><option value="">Loading...</option></select>
               </div>
               <div style="flex: 1;">
@@ -874,15 +951,31 @@
     <!-- ==================== TAB 3: COPY SHEET ==================== -->
     <div id="tab-copysheet" class="panel">
       <div class="panel-body">
+        <div class="preset-wrap">
+          <div class="preset-bar">
+            <select class="preset-select" id="cs-presetSelect" title="Switch saved preset">
+              <option value="">No saved presets yet</option>
+            </select>
+            <button type="button" class="preset-btn" id="cs-presetSaveBtn" title="Update selected preset" disabled>Save</button>
+            <button type="button" class="preset-btn" id="cs-presetNewBtn" title="Save as new preset">+</button>
+            <button type="button" class="preset-btn danger" id="cs-presetDelBtn" title="Delete selected preset" disabled>&#x2715;</button>
+          </div>
+          <div class="preset-new-row" id="cs-presetNewRow" style="display: none;">
+            <input type="text" id="cs-presetNewName" placeholder="Preset name (e.g. Project Milestone)" maxlength="80">
+            <button type="button" class="preset-btn primary" id="cs-presetConfirmNewBtn">Add</button>
+            <button type="button" class="preset-btn" id="cs-presetCancelNewBtn">Cancel</button>
+          </div>
+        </div>
+
         <details class="collapse-card">
           <summary>
-            <span class="sum-left"><span class="sum-chevron">&#x25B8;</span> Roster &amp; Columns</span>
+            <span class="sum-left"><span class="sum-chevron">&#x25B8;</span> Sheet &amp; Columns</span>
             <span id="cs-rosterMeta" class="sum-meta">Loading...</span>
           </summary>
           <div class="collapse-body">
             <div class="row-flex form-group">
               <div style="flex: 2;">
-                <label for="cs-studentSheetSelect">Roster Sheet</label>
+                <label for="cs-studentSheetSelect">Sheet</label>
                 <select id="cs-studentSheetSelect"><option value="">Loading...</option></select>
               </div>
               <div style="flex: 1;">
@@ -953,9 +1046,25 @@
     <!-- ==================== TAB 4: EMAIL PROGRESS SUMMARY ==================== -->
     <div id="tab-email" class="panel">
       <div class="panel-body">
+        <div class="preset-wrap">
+          <div class="preset-bar">
+            <select class="preset-select" id="em-presetSelect" title="Switch saved preset">
+              <option value="">No saved presets yet</option>
+            </select>
+            <button type="button" class="preset-btn" id="em-presetSaveBtn" title="Update selected preset" disabled>Save</button>
+            <button type="button" class="preset-btn" id="em-presetNewBtn" title="Save as new preset">+</button>
+            <button type="button" class="preset-btn danger" id="em-presetDelBtn" title="Delete selected preset" disabled>&#x2715;</button>
+          </div>
+          <div class="preset-new-row" id="em-presetNewRow" style="display: none;">
+            <input type="text" id="em-presetNewName" placeholder="Preset name (e.g. HW + Checkpoints)" maxlength="80">
+            <button type="button" class="preset-btn primary" id="em-presetConfirmNewBtn">Add</button>
+            <button type="button" class="preset-btn" id="em-presetCancelNewBtn">Cancel</button>
+          </div>
+        </div>
+
         <details class="collapse-card">
           <summary>
-            <span class="sum-left"><span class="sum-chevron">&#x25B8;</span> Roster &amp; Columns</span>
+            <span class="sum-left"><span class="sum-chevron">&#x25B8;</span> Sheet &amp; Columns</span>
             <span id="em-rosterMeta" class="sum-meta">Loading...</span>
           </summary>
           <div class="collapse-body">
@@ -1115,15 +1224,31 @@ Here is a summary of what I currently have recorded for your work in the course.
     <!-- ==================== TAB 5: COLLECT FROM STUDENT WORKBOOKS ==================== -->
     <div id="tab-collect" class="panel">
       <div class="panel-body">
+        <div class="preset-wrap">
+          <div class="preset-bar">
+            <select class="preset-select" id="col-presetSelect" title="Switch saved preset">
+              <option value="">No saved presets yet</option>
+            </select>
+            <button type="button" class="preset-btn" id="col-presetSaveBtn" title="Update selected preset" disabled>Save</button>
+            <button type="button" class="preset-btn" id="col-presetNewBtn" title="Save as new preset">+</button>
+            <button type="button" class="preset-btn danger" id="col-presetDelBtn" title="Delete selected preset" disabled>&#x2715;</button>
+          </div>
+          <div class="preset-new-row" id="col-presetNewRow" style="display: none;">
+            <input type="text" id="col-presetNewName" placeholder="Preset name (e.g. Weekly Reflections)" maxlength="80">
+            <button type="button" class="preset-btn primary" id="col-presetConfirmNewBtn">Add</button>
+            <button type="button" class="preset-btn" id="col-presetCancelNewBtn">Cancel</button>
+          </div>
+        </div>
+
         <details class="collapse-card">
           <summary>
-            <span class="sum-left"><span class="sum-chevron">&#x25B8;</span> Roster &amp; Columns</span>
+            <span class="sum-left"><span class="sum-chevron">&#x25B8;</span> Sheet &amp; Columns</span>
             <span id="col-rosterMeta" class="sum-meta">Loading...</span>
           </summary>
           <div class="collapse-body">
             <div class="row-flex form-group">
               <div style="flex: 2;">
-                <label for="col-studentSheetSelect">Roster Sheet</label>
+                <label for="col-studentSheetSelect">Sheet</label>
                 <select id="col-studentSheetSelect"><option value="">Loading...</option></select>
               </div>
               <div style="flex: 1;">
@@ -1548,68 +1673,24 @@ Here is a summary of what I currently have recorded for your work in the course.
         return { successCount, processedCount, cancelled, errors, failedItems };
       }
 
-      // ==================== SHARED COURSE DEFAULTS ====================
+      // ==================== SHARED COURSE DEFAULTS & PRESET TRANSFER ====================
       function cfgCollectDefaults() {
         return {
-          rosterSheet: document.getElementById('cfg-rosterSheet').value,
-          headerRow: document.getElementById('cfg-headerRow').value || '1',
-          nameCol: document.getElementById('cfg-nameCol').value,
-          emailCol: document.getElementById('cfg-emailCol').value,
-          workbookIdCol: document.getElementById('cfg-workbookIdCol').value,
-          templateId: document.getElementById('cfg-templateId').value.trim(),
-          startRow: document.getElementById('cfg-startRow').value || '2',
-          endRow: document.getElementById('cfg-endRow').value.trim()
+          templateId: document.getElementById('cfg-templateId').value.trim()
         };
       }
 
       function cfgUpdateDotIndicator(defaults) {
         const dot = document.getElementById('settingsDot');
-        const configured = Boolean(defaults && (defaults.rosterSheet || defaults.templateId));
+        const configured = Boolean(defaults && defaults.templateId);
         dot.style.display = configured ? 'none' : 'block';
-      }
-
-      async function cfgLoadColumns(savedOverride, { resetForNewSheet = false } = {}) {
-        const sheetName = document.getElementById('cfg-rosterSheet').value;
-        const headerRow = document.getElementById('cfg-headerRow').value || 1;
-        if (!sheetName) return;
-
-        try {
-          const cols = await fetchSheetColumnsCached(sheetName, headerRow, { forceRefresh: resetForNewSheet });
-          const saved = savedOverride || {};
-          const curName = resetForNewSheet ? '' : (saved.nameCol || document.getElementById('cfg-nameCol').value);
-          const curEmail = resetForNewSheet ? '' : (saved.emailCol || document.getElementById('cfg-emailCol').value);
-          const curWb = resetForNewSheet ? '' : (saved.workbookIdCol || document.getElementById('cfg-workbookIdCol').value);
-
-          populateColSelect(document.getElementById('cfg-nameCol'), cols, {
-            includeNone: false,
-            selectedValue: curName || guessColumnLetter(cols, /name|student/i, 0)
-          });
-          populateColSelect(document.getElementById('cfg-emailCol'), cols, {
-            includeNone: false,
-            selectedValue: curEmail || guessColumnLetter(cols, /e-?mail/i, 1)
-          });
-          populateColSelect(document.getElementById('cfg-workbookIdCol'), cols, {
-            includeNone: true,
-            selectedValue: curWb || guessColumnLetter(cols, /workbook|wkbk|tracker|file.*id/i)
-          });
-        } catch (err) {}
       }
 
       async function cfgInit() {
         try {
           const saved = await callBackend('getCourseDefaults');
           sharedCourseDefaults = saved || {};
-          populateSheetDropdown(
-            document.getElementById('cfg-rosterSheet'),
-            saved.sheets,
-            saved.rosterSheet || saved.activeSheet
-          );
-          if (saved.headerRow) document.getElementById('cfg-headerRow').value = saved.headerRow;
-          if (saved.templateId) document.getElementById('cfg-templateId').value = saved.templateId;
-          if (saved.startRow) document.getElementById('cfg-startRow').value = saved.startRow;
-          if (saved.endRow !== undefined) document.getElementById('cfg-endRow').value = saved.endRow;
-
-          await cfgLoadColumns(saved);
+          document.getElementById('cfg-templateId').value = saved.templateId || '';
           cfgUpdateDotIndicator(saved);
         } catch (err) {}
       }
@@ -1619,59 +1700,27 @@ Here is a summary of what I currently have recorded for your work in the course.
         const status = document.getElementById('cfg-status');
         const btn = document.getElementById('cfg-applyBtn');
         btn.disabled = true;
-        status.innerHTML = '<span style="color:#1a73e8;">Saving and applying across all 5 tabs...</span>';
+        status.innerHTML = '<span style="color:#1a73e8;">Saving and applying template across tabs...</span>';
 
         try {
           await callBackend('saveCourseDefaults', defaults);
           sharedCourseDefaults = Object.assign({}, sharedCourseDefaults, defaults);
           cfgUpdateDotIndicator(defaults);
 
-          // 1. Generate
-          if (defaults.templateId) document.getElementById('gen-templateId').value = defaults.templateId;
-          if (defaults.rosterSheet) document.getElementById('gen-sheetName').value = defaults.rosterSheet;
-          if (defaults.headerRow) document.getElementById('gen-headerRow').value = defaults.headerRow;
-          if (defaults.startRow) document.getElementById('gen-startRow').value = defaults.startRow;
-          if (defaults.endRow !== undefined) document.getElementById('gen-endRow').value = defaults.endRow;
-          await genLoadColumns({ nameCol: defaults.nameCol, emailCol: defaults.emailCol, idCol: defaults.workbookIdCol });
+          document.getElementById('gen-templateId').value = defaults.templateId;
           genSaveSettings();
 
-          // 2. Feedback
-          if (defaults.rosterSheet) document.getElementById('fb-studentSheetSelect').value = defaults.rosterSheet;
-          if (defaults.headerRow) document.getElementById('fb-headerRow').value = defaults.headerRow;
-          if (defaults.templateId) document.getElementById('fb-templateId').value = defaults.templateId;
-          if (defaults.startRow) document.getElementById('fb-startRow').value = defaults.startRow;
-          if (defaults.endRow !== undefined) document.getElementById('fb-endRow').value = defaults.endRow;
-          await fbLoadColumns({ studentIdCol: defaults.workbookIdCol });
+          document.getElementById('fb-templateId').value = defaults.templateId;
           fbSaveSettings();
 
-          // 3. Copy Sheet
-          if (defaults.templateId) document.getElementById('cs-templateId').value = defaults.templateId;
-          if (defaults.rosterSheet) document.getElementById('cs-studentSheetSelect').value = defaults.rosterSheet;
-          if (defaults.headerRow) document.getElementById('cs-headerRow').value = defaults.headerRow;
-          if (defaults.startRow) document.getElementById('cs-startRow').value = defaults.startRow;
-          if (defaults.endRow !== undefined) document.getElementById('cs-endRow').value = defaults.endRow;
-          await csLoadColumns({ studentNameCol: defaults.nameCol, studentIdCol: defaults.workbookIdCol });
+          document.getElementById('cs-templateId').value = defaults.templateId;
           csSaveSettings();
 
-          // 4. Email
-          if (defaults.rosterSheet) document.getElementById('em-sheetName').value = defaults.rosterSheet;
-          if (defaults.headerRow) document.getElementById('em-headerRow').value = defaults.headerRow;
-          if (defaults.startRow) document.getElementById('em-startRow').value = defaults.startRow;
-          if (defaults.endRow !== undefined) document.getElementById('em-endRow').value = defaults.endRow;
-          await emLoadColumns({ nameCol: defaults.nameCol, emailCol: defaults.emailCol, workbookCol: defaults.workbookIdCol });
-          emSaveSettings();
-
-          // 5. Collect
-          if (defaults.rosterSheet) document.getElementById('col-studentSheetSelect').value = defaults.rosterSheet;
-          if (defaults.headerRow) document.getElementById('col-headerRow').value = defaults.headerRow;
-          if (defaults.templateId) document.getElementById('col-templateId').value = defaults.templateId;
-          if (defaults.startRow) document.getElementById('col-startRow').value = defaults.startRow;
-          if (defaults.endRow !== undefined) document.getElementById('col-endRow').value = defaults.endRow;
-          await colLoadColumns({ studentNameCol: defaults.nameCol, studentIdCol: defaults.workbookIdCol });
+          document.getElementById('col-templateId').value = defaults.templateId;
           colSaveSettings();
 
-          updateAllSummaryBadges();
-          status.innerHTML = '<span style="color:#137333;"><strong>Saved!</strong> Applied defaults to all 5 tabs.</span>';
+          presetRenderAll();
+          status.innerHTML = '<span style="color:#137333;"><strong>Saved!</strong> Applied template across tabs.</span>';
         } catch (err) {
           status.innerHTML = '<span style="color:#d93025;">Error: ' + escapeHtml(err.message) + '</span>';
         } finally {
@@ -1679,15 +1728,347 @@ Here is a summary of what I currently have recorded for your work in the course.
         }
       }
 
+      async function cfgExportPresets() {
+        const status = document.getElementById('cfg-presetStatus');
+        const btn = document.getElementById('cfg-exportBtn');
+        btn.disabled = true;
+        status.innerHTML = '<span style="color:#1a73e8;">Exporting presets...</span>';
+
+        try {
+          const res = await callBackend('exportAllToolPresets');
+          document.getElementById('cfg-presetsJson').value = res.json || '';
+          if (res.totalCount === 0) {
+            status.innerHTML = 'No saved presets yet. Save presets on any tool tab first.';
+          } else {
+            status.innerHTML = `<span style="color:#137333;"><strong>Exported ${res.totalCount} preset(s)</strong> across ${res.toolsCount} tool(s). Click "Copy JSON" to copy.</span>`;
+          }
+        } catch (err) {
+          status.innerHTML = '<span style="color:#d93025;">Error: ' + escapeHtml(err.message) + '</span>';
+        } finally {
+          btn.disabled = false;
+        }
+      }
+
+      async function cfgCopyPresetsJson() {
+        const ta = document.getElementById('cfg-presetsJson');
+        const status = document.getElementById('cfg-presetStatus');
+        if (!ta.value.trim()) {
+          status.innerHTML = '<span style="color:#b06000;">Click "Export Presets" first.</span>';
+          return;
+        }
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(ta.value);
+          } else {
+            ta.select();
+            document.execCommand('copy');
+          }
+          status.innerHTML = '<span style="color:#137333;">Copied preset JSON to clipboard.</span>';
+        } catch (err) {
+          ta.select();
+          status.innerHTML = '<span style="color:#b06000;">Selected text — press Ctrl+C / Cmd+C to copy.</span>';
+        }
+      }
+
+      async function cfgImportPresets() {
+        const jsonText = document.getElementById('cfg-presetsJson').value.trim();
+        const replaceExisting = document.getElementById('cfg-replacePresets').checked;
+        const status = document.getElementById('cfg-presetStatus');
+        const btn = document.getElementById('cfg-importBtn');
+        if (!jsonText) {
+          status.innerHTML = '<span style="color:#b06000;">Paste exported preset JSON above first.</span>';
+          return;
+        }
+        if (replaceExisting && !confirm('Replace ALL existing presets in this workbook with the imported JSON?')) {
+          return;
+        }
+
+        btn.disabled = true;
+        status.innerHTML = '<span style="color:#1a73e8;">Importing presets...</span>';
+
+        try {
+          const res = await callBackend('importAllToolPresets', { jsonText, replaceExisting });
+          presetState = res.allPresets || presetState;
+          presetRenderAll();
+          status.innerHTML = `<span style="color:#137333;"><strong>Imported ${res.importedCount} preset(s)</strong> across ${res.toolsCount} tool(s)!</span>`;
+        } catch (err) {
+          status.innerHTML = '<span style="color:#d93025;">Error: ' + escapeHtml(err.message) + '</span>';
+        } finally {
+          btn.disabled = false;
+        }
+      }
+
+      // ==================== NAMED PRESETS ENGINE (ALL 5 TABS) ====================
+      const PRESET_TOOLS = ['generator', 'feedback', 'copysheet', 'email', 'collect'];
+      let presetState = {
+        generator: { activePreset: '', presets: {} },
+        feedback: { activePreset: '', presets: {} },
+        copysheet: { activePreset: '', presets: {} },
+        email: { activePreset: '', presets: {} },
+        collect: { activePreset: '', presets: {} }
+      };
+      const presetIsApplying = {};
+
+      function getPresetAdapter(tool) {
+        const adapters = {
+          generator: { prefix: 'gen', hasTemplate: true, collect: genCollectSettings, apply: genApplyConfig },
+          feedback: { prefix: 'fb', hasTemplate: true, collect: fbCollectOptions, apply: fbApplyConfig },
+          copysheet: { prefix: 'cs', hasTemplate: true, collect: csCollectSettings, apply: csApplyConfig },
+          email: { prefix: 'em', hasTemplate: false, collect: emCollectOptions, apply: emApplyConfig },
+          collect: { prefix: 'col', hasTemplate: true, collect: colCollectOptions, apply: colApplyConfig }
+        };
+        return adapters[tool];
+      }
+
+      function stableStringify(val) {
+        if (val === null || val === undefined) return 'null';
+        if (Array.isArray(val)) return '[' + val.map(stableStringify).join(',') + ']';
+        if (typeof val === 'object') {
+          const keys = Object.keys(val).sort();
+          return '{' + keys.map(k => JSON.stringify(k) + ':' + stableStringify(val[k])).join(',') + '}';
+        }
+        return JSON.stringify(val);
+      }
+
+      function normalizePresetConfig(tool, rawConfig) {
+        const adapter = getPresetAdapter(tool);
+        const clone = JSON.parse(JSON.stringify(rawConfig || {}));
+        const defaultTpl = String(sharedCourseDefaults.templateId || '').trim();
+        if (adapter && adapter.hasTemplate && defaultTpl && String(clone.templateId || '').trim() === defaultTpl) {
+          clone.templateId = '';
+        }
+        return clone;
+      }
+
+      async function presetInitAll() {
+        try {
+          const all = await callBackend('getAllToolPresets');
+          if (all) presetState = all;
+        } catch (err) {}
+      }
+
+      function presetRenderBar(tool) {
+        const adapter = getPresetAdapter(tool);
+        if (!adapter) return;
+        const p = adapter.prefix;
+        const state = presetState[tool] || { activePreset: '', presets: {} };
+        const names = Object.keys(state.presets || {});
+        const selectEl = document.getElementById(p + '-presetSelect');
+        const delBtn = document.getElementById(p + '-presetDelBtn');
+
+        selectEl.innerHTML = '';
+        const defaultOpt = document.createElement('option');
+        defaultOpt.value = '';
+        defaultOpt.text = names.length ? '— Select preset —' : 'No saved presets yet';
+        selectEl.appendChild(defaultOpt);
+
+        names.forEach(name => {
+          const opt = document.createElement('option');
+          opt.value = name;
+          opt.text = name;
+          selectEl.appendChild(opt);
+        });
+
+        selectEl.value = state.activePreset && state.presets[state.activePreset] ? state.activePreset : '';
+        delBtn.disabled = !selectEl.value;
+        presetUpdateDirtyState(tool);
+      }
+
+      function presetRenderAll() {
+        PRESET_TOOLS.forEach(presetRenderBar);
+      }
+
+      function presetUpdateDirtyState(tool) {
+        if (presetIsApplying[tool]) return;
+        const adapter = getPresetAdapter(tool);
+        if (!adapter) return;
+        const p = adapter.prefix;
+        const saveBtn = document.getElementById(p + '-presetSaveBtn');
+        const state = presetState[tool] || { activePreset: '', presets: {} };
+        const activeName = state.activePreset;
+        const savedEntry = activeName && state.presets ? state.presets[activeName] : null;
+
+        if (!savedEntry) {
+          saveBtn.disabled = true;
+          saveBtn.classList.remove('dirty');
+          saveBtn.textContent = 'Save';
+          return;
+        }
+
+        const currentNorm = stableStringify(normalizePresetConfig(tool, adapter.collect()));
+        const savedNorm = stableStringify(normalizePresetConfig(tool, savedEntry.config));
+        const isDirty = currentNorm !== savedNorm;
+
+        saveBtn.disabled = !isDirty;
+        saveBtn.classList.toggle('dirty', isDirty);
+        saveBtn.textContent = isDirty ? 'Save•' : 'Save';
+      }
+
+      async function presetSelectChanged(tool) {
+        const adapter = getPresetAdapter(tool);
+        if (!adapter) return;
+        const selectEl = document.getElementById(adapter.prefix + '-presetSelect');
+        const name = selectEl.value;
+        const state = presetState[tool] || { activePreset: '', presets: {} };
+
+        if (!name || !state.presets || !state.presets[name]) {
+          state.activePreset = '';
+          callBackend('setActiveToolPreset', { tool, name: '' }).catch(() => {});
+          presetRenderBar(tool);
+          return;
+        }
+
+        presetIsApplying[tool] = true;
+        selectEl.disabled = true;
+        try {
+          state.activePreset = name;
+          callBackend('setActiveToolPreset', { tool, name }).catch(() => {});
+          await adapter.apply(state.presets[name].config || {});
+        } finally {
+          presetIsApplying[tool] = false;
+          selectEl.disabled = false;
+          presetRenderBar(tool);
+        }
+      }
+
+      async function presetSaveActive(tool) {
+        const adapter = getPresetAdapter(tool);
+        if (!adapter) return;
+        const state = presetState[tool] || { activePreset: '', presets: {} };
+        const activeName = state.activePreset;
+        if (!activeName) return;
+
+        const saveBtn = document.getElementById(adapter.prefix + '-presetSaveBtn');
+        saveBtn.disabled = true;
+        saveBtn.textContent = '...';
+        try {
+          const config = normalizePresetConfig(tool, adapter.collect());
+          const res = await callBackend('saveToolPreset', { tool, name: activeName, config });
+          presetState[tool] = { activePreset: res.activePreset, presets: res.presets };
+          presetRenderBar(tool);
+        } catch (err) {
+          alert('Failed to save preset: ' + err.message);
+          presetRenderBar(tool);
+        }
+      }
+
+      function presetOpenNewRow(tool) {
+        const adapter = getPresetAdapter(tool);
+        if (!adapter) return;
+        const p = adapter.prefix;
+        const row = document.getElementById(p + '-presetNewRow');
+        const input = document.getElementById(p + '-presetNewName');
+        const isVisible = row.style.display !== 'none';
+        if (isVisible) {
+          presetCloseNewRow(tool);
+          return;
+        }
+        row.style.display = 'flex';
+        input.value = '';
+        input.focus();
+      }
+
+      function presetCloseNewRow(tool) {
+        const adapter = getPresetAdapter(tool);
+        if (!adapter) return;
+        const p = adapter.prefix;
+        document.getElementById(p + '-presetNewRow').style.display = 'none';
+        document.getElementById(p + '-presetNewName').value = '';
+      }
+
+      async function presetConfirmNew(tool) {
+        const adapter = getPresetAdapter(tool);
+        if (!adapter) return;
+        const p = adapter.prefix;
+        const input = document.getElementById(p + '-presetNewName');
+        const confirmBtn = document.getElementById(p + '-presetConfirmNewBtn');
+        const name = input.value.trim();
+        if (!name) {
+          input.focus();
+          return;
+        }
+
+        const existing = (presetState[tool] && presetState[tool].presets) || {};
+        if (existing[name] && !confirm(`Overwrite existing preset "${name}"?`)) {
+          return;
+        }
+
+        confirmBtn.disabled = true;
+        try {
+          const config = normalizePresetConfig(tool, adapter.collect());
+          const res = await callBackend('saveToolPreset', { tool, name, config });
+          presetState[tool] = { activePreset: res.activePreset, presets: res.presets };
+          presetCloseNewRow(tool);
+          presetRenderBar(tool);
+        } catch (err) {
+          alert('Failed to save preset: ' + err.message);
+        } finally {
+          confirmBtn.disabled = false;
+        }
+      }
+
+      async function presetDeleteActive(tool) {
+        const adapter = getPresetAdapter(tool);
+        if (!adapter) return;
+        const state = presetState[tool] || { activePreset: '', presets: {} };
+        const name = state.activePreset;
+        if (!name) return;
+        if (!confirm(`Delete preset "${name}"?`)) return;
+
+        const delBtn = document.getElementById(adapter.prefix + '-presetDelBtn');
+        delBtn.disabled = true;
+        try {
+          const res = await callBackend('deleteToolPreset', { tool, name });
+          presetState[tool] = { activePreset: res.activePreset, presets: res.presets };
+          presetRenderBar(tool);
+        } catch (err) {
+          alert('Failed to delete preset: ' + err.message);
+          presetRenderBar(tool);
+        }
+      }
+
+      function presetWireEvents() {
+        PRESET_TOOLS.forEach(tool => {
+          const p = getPresetAdapter(tool).prefix;
+          document.getElementById(p + '-presetSelect').addEventListener('change', () => presetSelectChanged(tool));
+          document.getElementById(p + '-presetSaveBtn').addEventListener('click', () => presetSaveActive(tool));
+          document.getElementById(p + '-presetNewBtn').addEventListener('click', () => presetOpenNewRow(tool));
+          document.getElementById(p + '-presetDelBtn').addEventListener('click', () => presetDeleteActive(tool));
+          document.getElementById(p + '-presetConfirmNewBtn').addEventListener('click', () => presetConfirmNew(tool));
+          document.getElementById(p + '-presetCancelNewBtn').addEventListener('click', () => presetCloseNewRow(tool));
+          document.getElementById(p + '-presetNewName').addEventListener('keydown', e => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              presetConfirmNew(tool);
+            } else if (e.key === 'Escape') {
+              e.preventDefault();
+              presetCloseNewRow(tool);
+            }
+          });
+          const panelEl = document.getElementById('tab-' + tool);
+          if (panelEl) {
+            panelEl.addEventListener('input', e => {
+              if (e.target && !e.target.closest('.preset-wrap')) {
+                presetUpdateDirtyState(tool);
+              }
+            });
+          }
+        });
+      }
+
       // ==================== TAB 1: GENERATOR ====================
+      let genCurrentMode = 'create';
+
       function genSwitchMode(mode) {
         const isCreate = mode !== 'share';
+        genCurrentMode = isCreate ? 'create' : 'share';
         document.getElementById('gen-seg-create').classList.toggle('active', isCreate);
         document.getElementById('gen-seg-share').classList.toggle('active', !isCreate);
         document.getElementById('gen-view-create').style.display = isCreate ? 'block' : 'none';
         document.getElementById('gen-view-share').style.display = isCreate ? 'none' : 'block';
         document.getElementById('gen-footer-create').style.display = isCreate ? 'flex' : 'none';
         document.getElementById('gen-footer-share').style.display = isCreate ? 'none' : 'flex';
+        presetUpdateDirtyState('generator');
       }
 
       async function genLoadColumns(savedOverride, { resetForNewSheet = false } = {}) {
@@ -1707,15 +2088,15 @@ Here is a summary of what I currently have recorded for your work in the course.
 
           populateColSelect(document.getElementById('gen-nameCol'), cols, {
             includeNone: false,
-            selectedValue: curName || sharedCourseDefaults.nameCol || guessColumnLetter(cols, /name|student/i, 0)
+            selectedValue: curName || guessColumnLetter(cols, /name|student/i, 0)
           });
           populateColSelect(document.getElementById('gen-emailCol'), cols, {
             includeNone: false,
-            selectedValue: curEmail || sharedCourseDefaults.emailCol || guessColumnLetter(cols, /e-?mail/i, 1)
+            selectedValue: curEmail || guessColumnLetter(cols, /e-?mail/i, 1)
           });
           populateColSelect(document.getElementById('gen-idCol'), cols, {
             includeNone: false,
-            selectedValue: curId || sharedCourseDefaults.workbookIdCol || guessColumnLetter(cols, /workbook|wkbk|tracker|file.*id/i, 2)
+            selectedValue: curId || guessColumnLetter(cols, /workbook|wkbk|tracker|file.*id/i, 2)
           });
           populateColSelect(document.getElementById('gen-dateCol'), cols, {
             includeNone: true,
@@ -1727,6 +2108,38 @@ Here is a summary of what I currently have recorded for your work in the course.
         } catch (err) {}
       }
 
+      async function genApplyConfig(saved, { saveAfter = true } = {}) {
+        const cfg = saved || {};
+        const select = document.getElementById('gen-sheetName');
+        if (cfg.sheetName && Array.from(select.options).some(o => o.value === cfg.sheetName)) {
+          select.value = cfg.sheetName;
+        }
+
+        document.getElementById('gen-templateId').value = cfg.templateId || sharedCourseDefaults.templateId || '';
+        document.getElementById('gen-headerRow').value = cfg.headerRow || '1';
+        document.getElementById('gen-startRow').value = cfg.startRow || '2';
+        document.getElementById('gen-endRow').value = cfg.endRow !== undefined ? cfg.endRow : '50';
+        document.getElementById('gen-folderName').value = cfg.folderName || 'Student Workbooks';
+        document.getElementById('gen-createInParent').checked =
+          cfg.createInWorkbookFolder !== undefined ? cfg.createInWorkbookFolder : true;
+        document.getElementById('gen-namingPattern').value = cfg.namingPattern || '<C>-<A> Workbook';
+        document.getElementById('gen-shareRole').value = cfg.shareRole || 'editor';
+        document.getElementById('gen-writeAsLink').checked = cfg.writeAsLink !== undefined ? cfg.writeAsLink : true;
+        genSwitchMode(cfg.mode || 'create');
+
+        const container = document.getElementById('gen-mappingContainer');
+        container.innerHTML = '';
+        if (cfg.mappings && cfg.mappings.length > 0) {
+          cfg.mappings.forEach(m => genAddMappingRow(m.prefix, m.col, m.suffix, m.cell));
+        } else {
+          genAddDefaultMappings();
+        }
+
+        await genLoadColumns(cfg);
+        updateAllSummaryBadges();
+        if (saveAfter) genSaveSettings();
+      }
+
       async function genInit() {
         const select = document.getElementById('gen-sheetName');
         try {
@@ -1734,42 +2147,9 @@ Here is a summary of what I currently have recorded for your work in the course.
             callBackend('getSheetInfo'),
             callBackend('getSettings')
           ]);
-          const fallbackSheet = (saved && saved.sheetName) || sharedCourseDefaults.rosterSheet || info.activeSheet;
+          const fallbackSheet = (saved && saved.sheetName) || info.activeSheet;
           populateSheetDropdown(select, info.sheets, fallbackSheet);
-
-          const container = document.getElementById('gen-mappingContainer');
-          container.innerHTML = '';
-
-          const effectiveTemplate = (saved && saved.templateId) || sharedCourseDefaults.templateId || '';
-          if (effectiveTemplate) document.getElementById('gen-templateId').value = effectiveTemplate;
-
-          document.getElementById('gen-headerRow').value = (saved && saved.headerRow) || sharedCourseDefaults.headerRow || '1';
-          document.getElementById('gen-startRow').value = (saved && saved.startRow) || sharedCourseDefaults.startRow || '2';
-          document.getElementById('gen-endRow').value = saved && saved.endRow !== undefined
-            ? saved.endRow
-            : (sharedCourseDefaults.endRow !== undefined ? sharedCourseDefaults.endRow : '50');
-
-          if (saved) {
-            if (saved.folderName) document.getElementById('gen-folderName').value = saved.folderName;
-            if (saved.createInWorkbookFolder !== undefined) {
-              document.getElementById('gen-createInParent').checked = saved.createInWorkbookFolder;
-            }
-            if (saved.namingPattern) document.getElementById('gen-namingPattern').value = saved.namingPattern;
-            if (saved.shareRole) document.getElementById('gen-shareRole').value = saved.shareRole;
-            if (saved.writeAsLink !== undefined) {
-              document.getElementById('gen-writeAsLink').checked = saved.writeAsLink;
-            }
-            if (saved.mappings && saved.mappings.length > 0) {
-              saved.mappings.forEach(m => genAddMappingRow(m.prefix, m.col, m.suffix, m.cell));
-            } else {
-              genAddDefaultMappings();
-            }
-          } else {
-            genAddDefaultMappings();
-          }
-
-          await genLoadColumns(saved || {});
-          updateAllSummaryBadges();
+          await genApplyConfig(saved || {}, { saveAfter: false });
         } catch (err) {
           document.getElementById('gen-status').innerHTML =
             '<span style="color:#d93025;">Failed to load settings: ' + escapeHtml(err.message) + '</span>';
@@ -1834,6 +2214,7 @@ Here is a summary of what I currently have recorded for your work in the course.
         });
 
         return {
+          mode: genCurrentMode,
           templateId: document.getElementById('gen-templateId').value.trim(),
           folderName: document.getElementById('gen-folderName').value.trim(),
           createInWorkbookFolder: document.getElementById('gen-createInParent').checked,
@@ -1854,6 +2235,7 @@ Here is a summary of what I currently have recorded for your work in the course.
 
       function genSaveSettings() {
         updateAllSummaryBadges();
+        presetUpdateDirtyState('generator');
         callBackend('saveSettings', genCollectSettings()).catch(() => {});
       }
 
@@ -1972,7 +2354,7 @@ Here is a summary of what I currently have recorded for your work in the course.
 
           populateColSelect(document.getElementById('fb-idColumn'), cols, {
             includeNone: false,
-            selectedValue: curId || sharedCourseDefaults.workbookIdCol || guessColumnLetter(cols, /workbook|wkbk|tracker|file.*id/i, 0)
+            selectedValue: curId || guessColumnLetter(cols, /workbook|wkbk|tracker|file.*id/i, 0)
           });
           populateColSelect(document.getElementById('fb-feedbackCol'), cols, {
             includeNone: false,
@@ -2010,6 +2392,7 @@ Here is a summary of what I currently have recorded for your work in the course.
 
       function fbSaveSettings() {
         updateAllSummaryBadges();
+        presetUpdateDirtyState('feedback');
         callBackend('saveFeedbackSettings', fbCollectOptions()).catch(() => {});
       }
 
@@ -2045,36 +2428,39 @@ Here is a summary of what I currently have recorded for your work in the course.
         }
       }
 
+      async function fbApplyConfig(saved, { saveAfter = true } = {}) {
+        const cfg = saved || {};
+        const select = document.getElementById('fb-studentSheetSelect');
+        if (cfg.studentSheetName && Array.from(select.options).some(o => o.value === cfg.studentSheetName)) {
+          select.value = cfg.studentSheetName;
+        }
+
+        document.getElementById('fb-headerRow').value = cfg.headerRow || '1';
+        document.getElementById('fb-templateId').value = cfg.templateId || sharedCourseDefaults.templateId || '';
+        document.getElementById('fb-targetSheetName').value = cfg.targetSheetName || '';
+        document.getElementById('fb-targetGid').value = cfg.targetGid || '';
+        document.getElementById('fb-matchCol').value = cfg.matchCol || 'A';
+        document.getElementById('fb-targetColumn').value = cfg.targetColumn || '';
+        document.getElementById('fb-targetCell').value = cfg.targetCell || '';
+        document.getElementById('fb-missingRowBehavior').value = cfg.missingRowBehavior || 'append_with_label';
+        document.getElementById('fb-startRow').value = cfg.startRow || '2';
+        document.getElementById('fb-endRow').value = cfg.endRow !== undefined ? cfg.endRow : '';
+        document.getElementById('fb-skipAlreadyPushed').checked =
+          cfg.skipAlreadyPushed !== undefined ? cfg.skipAlreadyPushed : true;
+
+        document.getElementById('fb-previewArea').style.display = 'none';
+        await fbLoadColumns(cfg);
+        if (saveAfter) fbSaveSettings();
+      }
+
       async function fbInit() {
         const select = document.getElementById('fb-studentSheetSelect');
         try {
           const saved = await callBackend('getSavedFeedbackSettings');
           if (!saved) return;
-          const fallbackSheet = saved.studentSheetName || sharedCourseDefaults.rosterSheet || saved.activeSheet;
+          const fallbackSheet = saved.studentSheetName || saved.activeSheet;
           populateSheetDropdown(select, saved.sheets, fallbackSheet);
-
-          const fieldMap = {
-            'fb-headerRow': saved.headerRow || sharedCourseDefaults.headerRow,
-            'fb-templateId': saved.templateId || sharedCourseDefaults.templateId,
-            'fb-targetSheetName': saved.targetSheetName,
-            'fb-targetGid': saved.targetGid,
-            'fb-matchCol': saved.matchCol,
-            'fb-targetColumn': saved.targetColumn,
-            'fb-targetCell': saved.targetCell,
-            'fb-missingRowBehavior': saved.missingRowBehavior,
-            'fb-startRow': saved.startRow || sharedCourseDefaults.startRow,
-            'fb-endRow': saved.endRow !== undefined ? saved.endRow : sharedCourseDefaults.endRow
-          };
-          Object.entries(fieldMap).forEach(([elId, val]) => {
-            if (val !== undefined && val !== null && val !== '') {
-              document.getElementById(elId).value = val;
-            }
-          });
-          if (saved.skipAlreadyPushed !== undefined) {
-            document.getElementById('fb-skipAlreadyPushed').checked = saved.skipAlreadyPushed;
-          }
-
-          await fbLoadColumns(saved);
+          await fbApplyConfig(saved, { saveAfter: false });
         } catch (err) {
           select.innerHTML = '<option>Error loading sheets</option>';
         }
@@ -2083,7 +2469,7 @@ Here is a summary of what I currently have recorded for your work in the course.
       async function fbPreviewPush() {
         const options = fbCollectOptions();
         if (!options.studentSheetName || !options.studentIdCol || !options.feedbackCol) {
-          return alert('Please select a Roster Sheet, Workbook ID Column, and Feedback Column.');
+          return alert('Please select a Sheet, Workbook ID Column, and Feedback Column.');
         }
 
         const pDiv = document.getElementById('fb-previewArea');
@@ -2163,17 +2549,24 @@ Here is a summary of what I currently have recorded for your work in the course.
 
           populateColSelect(document.getElementById('cs-nameColumn'), cols, {
             includeNone: false,
-            selectedValue: curName || sharedCourseDefaults.nameCol || guessColumnLetter(cols, /name|student/i, 0)
+            selectedValue: curName || guessColumnLetter(cols, /name|student/i, 0)
           });
           populateColSelect(document.getElementById('cs-idColumn'), cols, {
             includeNone: false,
-            selectedValue: curId || sharedCourseDefaults.workbookIdCol || guessColumnLetter(cols, /workbook|wkbk|tracker|file.*id/i, 1)
+            selectedValue: curId || guessColumnLetter(cols, /workbook|wkbk|tracker|file.*id/i, 1)
           });
           updateAllSummaryBadges();
         } catch (err) {}
       }
 
       function csCollectSettings() {
+        const sheetSel = document.getElementById('cs-templateSheetSelect');
+        const selectedSheetId = sheetSel ? sheetSel.value : '';
+        const selectedSheetLabel =
+          sheetSel && sheetSel.selectedOptions && sheetSel.selectedOptions[0] && selectedSheetId
+            ? sheetSel.selectedOptions[0].text
+            : '';
+
         return {
           templateId: document.getElementById('cs-templateId').value.trim(),
           studentSheetName: document.getElementById('cs-studentSheetSelect').value,
@@ -2183,13 +2576,71 @@ Here is a summary of what I currently have recorded for your work in the course.
           startRow: document.getElementById('cs-startRow').value,
           endRow: document.getElementById('cs-endRow').value,
           makeVisible: document.getElementById('cs-makeVisible').checked,
-          allowNewSheet: document.getElementById('cs-allowNewSheet').checked
+          allowNewSheet: document.getElementById('cs-allowNewSheet').checked,
+          selectedSheetId: selectedSheetId,
+          selectedSheetLabel: selectedSheetLabel
         };
       }
 
       function csSaveSettings() {
         updateAllSummaryBadges();
+        presetUpdateDirtyState('copysheet');
         callBackend('saveCopySheetSettings', csCollectSettings()).catch(() => {});
+      }
+
+      function csRestoreSelectedSheet(selectedSheetId, selectedSheetLabel) {
+        const select = document.getElementById('cs-templateSheetSelect');
+        const copyBtn = document.getElementById('cs-copyBtn');
+        const idStr = String(selectedSheetId || '').trim();
+
+        if (!idStr) {
+          if (csTemplateSheetsData.length === 0) {
+            select.innerHTML = '<option value="">-- Click "Load Sheets" first --</option>';
+            select.disabled = true;
+            copyBtn.disabled = true;
+          }
+          document.getElementById('cs-protectionDetails').textContent = '';
+          return;
+        }
+
+        const loadedMatch = csTemplateSheetsData.find(s => String(s.id) === idStr);
+        if (loadedMatch) {
+          select.value = idStr;
+          select.disabled = false;
+          copyBtn.disabled = false;
+          csUpdateProtectionSummary();
+          return;
+        }
+
+        select.innerHTML = '';
+        const opt = document.createElement('option');
+        opt.value = idStr;
+        opt.text = selectedSheetLabel || `Sheet [ID: ${idStr}]`;
+        select.appendChild(opt);
+        select.value = idStr;
+        select.disabled = false;
+        copyBtn.disabled = false;
+        document.getElementById('cs-protectionDetails').textContent = '';
+      }
+
+      async function csApplyConfig(saved, { saveAfter = true } = {}) {
+        const cfg = saved || {};
+        const select = document.getElementById('cs-studentSheetSelect');
+        if (cfg.studentSheetName && Array.from(select.options).some(o => o.value === cfg.studentSheetName)) {
+          select.value = cfg.studentSheetName;
+        }
+
+        document.getElementById('cs-templateId').value = cfg.templateId || sharedCourseDefaults.templateId || '';
+        document.getElementById('cs-headerRow').value = cfg.headerRow || '1';
+        document.getElementById('cs-startRow').value = cfg.startRow || '2';
+        document.getElementById('cs-endRow').value = cfg.endRow !== undefined ? cfg.endRow : '';
+        document.getElementById('cs-makeVisible').checked = Boolean(cfg.makeVisible);
+        document.getElementById('cs-allowNewSheet').checked = Boolean(cfg.allowNewSheet);
+
+        csRestoreSelectedSheet(cfg.selectedSheetId, cfg.selectedSheetLabel);
+        document.getElementById('cs-previewArea').style.display = 'none';
+        await csLoadColumns(cfg);
+        if (saveAfter) csSaveSettings();
       }
 
       async function csInit() {
@@ -2197,20 +2648,9 @@ Here is a summary of what I currently have recorded for your work in the course.
         try {
           const saved = await callBackend('getSavedCopySheetSettings');
           if (!saved) return;
-          const fallbackSheet = saved.studentSheetName || sharedCourseDefaults.rosterSheet || saved.activeSheet;
+          const fallbackSheet = saved.studentSheetName || saved.activeSheet;
           populateSheetDropdown(select, saved.sheets, fallbackSheet);
-
-          const effectiveTemplate = saved.templateId || sharedCourseDefaults.templateId || '';
-          if (effectiveTemplate) document.getElementById('cs-templateId').value = effectiveTemplate;
-
-          document.getElementById('cs-headerRow').value = saved.headerRow || sharedCourseDefaults.headerRow || '1';
-          document.getElementById('cs-startRow').value = saved.startRow || sharedCourseDefaults.startRow || '2';
-          document.getElementById('cs-endRow').value = saved.endRow !== undefined ? saved.endRow : (sharedCourseDefaults.endRow || '');
-
-          if (saved.makeVisible !== undefined) document.getElementById('cs-makeVisible').checked = saved.makeVisible;
-          if (saved.allowNewSheet !== undefined) document.getElementById('cs-allowNewSheet').checked = saved.allowNewSheet;
-
-          await csLoadColumns(saved);
+          await csApplyConfig(saved, { saveAfter: false });
         } catch (err) {
           select.innerHTML = '<option>Error loading sheets</option>';
         }
@@ -2239,6 +2679,7 @@ Here is a summary of what I currently have recorded for your work in the course.
           const sheets = await callBackend('getTemplateSheetDetails', id);
           csTemplateSheetsData = sheets || [];
           const select = document.getElementById('cs-templateSheetSelect');
+          const prevSelected = select.value;
           select.innerHTML = '';
 
           csTemplateSheetsData.forEach(s => {
@@ -2248,10 +2689,14 @@ Here is a summary of what I currently have recorded for your work in the course.
             select.appendChild(opt);
           });
 
+          if (prevSelected && csTemplateSheetsData.some(s => String(s.id) === String(prevSelected))) {
+            select.value = prevSelected;
+          }
           select.disabled = false;
           document.getElementById('cs-copyBtn').disabled = false;
           statusDiv.textContent = '';
           csUpdateProtectionSummary();
+          csSaveSettings();
         } catch (err) {
           statusDiv.innerHTML = '<span style="color:#d93025;">Error: ' + escapeHtml(err.message) + '</span>';
         }
@@ -2274,7 +2719,7 @@ Here is a summary of what I currently have recorded for your work in the course.
         };
 
         if (!options.studentSheetName || !options.studentIdCol) {
-          return alert('Please select a Roster Sheet and Workbook ID Column.');
+          return alert('Please select a Sheet and Workbook ID Column.');
         }
 
         const previewDiv = document.getElementById('cs-previewArea');
@@ -2387,6 +2832,7 @@ Here is a summary of what I currently have recorded for your work in the course.
 
       function emSaveSettings() {
         updateAllSummaryBadges();
+        presetUpdateDirtyState('email');
         callBackend('saveEmailSettings', emCollectOptions()).catch(() => {});
       }
 
@@ -2759,17 +3205,17 @@ Here is a summary of what I currently have recorded for your work in the course.
 
           populateColSelect(document.getElementById('em-nameCol'), emLoadedColumns, {
             includeNone: true,
-            selectedValue: currentName || sharedCourseDefaults.nameCol || guessColumnLetter(emLoadedColumns, /name|student/i, 0)
+            selectedValue: currentName || guessColumnLetter(emLoadedColumns, /name|student/i, 0)
           });
           populateColSelect(document.getElementById('em-emailCol'), emLoadedColumns, {
             includeNone: false,
-            selectedValue: currentEmail || sharedCourseDefaults.emailCol || guessColumnLetter(emLoadedColumns, /e-?mail/i, 1)
+            selectedValue: currentEmail || guessColumnLetter(emLoadedColumns, /e-?mail/i, 1)
           });
           populateColSelect(document.getElementById('em-workbookCol'), emLoadedColumns, {
             includeNone: true,
             selectedValue: !resetForNewSheet && saved.workbookCol !== undefined
               ? currentWorkbook
-              : (currentWorkbook || sharedCourseDefaults.workbookIdCol || guessColumnLetter(emLoadedColumns, /workbook|wkbk|tracker|file.*id/i))
+              : (currentWorkbook || guessColumnLetter(emLoadedColumns, /workbook|wkbk|tracker|file.*id/i))
           });
           populateColSelect(document.getElementById('em-dateCol'), emLoadedColumns, {
             includeNone: true,
@@ -2811,46 +3257,58 @@ Here is a summary of what I currently have recorded for your work in the course.
         }
       }
 
+      async function emApplyConfig(saved, { saveAfter = true, defaultUserEmail = '' } = {}) {
+        const cfg = saved || {};
+        const sheetSelect = document.getElementById('em-sheetName');
+        if (cfg.sheetName && Array.from(sheetSelect.options).some(o => o.value === cfg.sheetName)) {
+          sheetSelect.value = cfg.sheetName;
+        }
+
+        document.getElementById('em-headerRow').value = cfg.headerRow || '1';
+        document.getElementById('em-startRow').value = cfg.startRow || '2';
+        document.getElementById('em-endRow').value = cfg.endRow !== undefined ? cfg.endRow : '';
+        document.getElementById('em-skipAlreadySent').checked =
+          cfg.skipAlreadySent !== undefined ? cfg.skipAlreadySent : true;
+        document.getElementById('em-usePreferredName').checked =
+          cfg.usePreferredName !== undefined ? cfg.usePreferredName : true;
+        document.getElementById('em-tableLayout').value = cfg.tableLayout || 'separate';
+        document.getElementById('em-separator').value = cfg.separator !== undefined ? cfg.separator : ' - ';
+        document.getElementById('em-defaultValueHeader').value = cfg.defaultValueHeader || '% Complete';
+        document.getElementById('em-skipBlankItems').checked = Boolean(cfg.skipBlankItems);
+        document.getElementById('em-enableStatusBadges').checked =
+          cfg.enableStatusBadges !== undefined ? cfg.enableStatusBadges : true;
+        document.getElementById('em-subject').value = cfg.subject !== undefined ? cfg.subject : 'Course Progress Summary';
+        if (cfg.introText !== undefined) document.getElementById('em-introText').value = cfg.introText;
+        document.getElementById('em-calloutStyle').checked =
+          cfg.calloutStyle !== undefined ? cfg.calloutStyle : true;
+        document.getElementById('em-skipIfPlaceholdersBlank').checked =
+          cfg.skipIfPlaceholdersBlank !== undefined ? cfg.skipIfPlaceholdersBlank : true;
+        if (cfg.closingText !== undefined) document.getElementById('em-closingText').value = cfg.closingText;
+        document.getElementById('em-senderName').value = cfg.senderName || '';
+        document.getElementById('em-replyTo').value = cfg.replyTo || '';
+        document.getElementById('em-cc').value = cfg.cc || '';
+        document.getElementById('em-saveAsDraft').checked = Boolean(cfg.saveAsDraft);
+        emSyncDraftButtonLabel();
+
+        const testEmailInput = document.getElementById('em-testEmail');
+        if (cfg.testEmail) testEmailInput.value = cfg.testEmail;
+        else if (defaultUserEmail && !testEmailInput.value) testEmailInput.value = defaultUserEmail;
+
+        document.getElementById('em-previewArea').style.display = 'none';
+        await emLoadColumns(cfg);
+        if (saveAfter) emSaveSettings();
+      }
+
       async function emInit() {
         const sheetSelect = document.getElementById('em-sheetName');
         try {
           const saved = await callBackend('getSavedEmailSettings');
           if (!saved) return;
 
-          const fallbackSheet = saved.sheetName || sharedCourseDefaults.rosterSheet || saved.activeSheet;
+          const fallbackSheet = saved.sheetName || saved.activeSheet;
           populateSheetDropdown(sheetSelect, saved.sheets, fallbackSheet);
           emUpdateQuotaDisplay(saved.remainingQuota);
-
-          document.getElementById('em-headerRow').value = saved.headerRow || sharedCourseDefaults.headerRow || '1';
-          document.getElementById('em-startRow').value = saved.startRow || sharedCourseDefaults.startRow || '2';
-          if (saved.endRow !== undefined) document.getElementById('em-endRow').value = saved.endRow;
-          else if (sharedCourseDefaults.endRow) document.getElementById('em-endRow').value = sharedCourseDefaults.endRow;
-
-          if (saved.skipAlreadySent !== undefined) document.getElementById('em-skipAlreadySent').checked = saved.skipAlreadySent;
-          if (saved.usePreferredName !== undefined) document.getElementById('em-usePreferredName').checked = saved.usePreferredName;
-          if (saved.tableLayout) document.getElementById('em-tableLayout').value = saved.tableLayout;
-          if (saved.separator !== undefined) document.getElementById('em-separator').value = saved.separator;
-          if (saved.defaultValueHeader) document.getElementById('em-defaultValueHeader').value = saved.defaultValueHeader;
-          if (saved.skipBlankItems !== undefined) document.getElementById('em-skipBlankItems').checked = saved.skipBlankItems;
-          if (saved.enableStatusBadges !== undefined) document.getElementById('em-enableStatusBadges').checked = saved.enableStatusBadges;
-          if (saved.subject) document.getElementById('em-subject').value = saved.subject;
-          if (saved.introText !== undefined) document.getElementById('em-introText').value = saved.introText;
-          if (saved.calloutStyle !== undefined) document.getElementById('em-calloutStyle').checked = saved.calloutStyle;
-          if (saved.skipIfPlaceholdersBlank !== undefined) {
-            document.getElementById('em-skipIfPlaceholdersBlank').checked = saved.skipIfPlaceholdersBlank;
-          }
-          if (saved.closingText !== undefined) document.getElementById('em-closingText').value = saved.closingText;
-          if (saved.senderName) document.getElementById('em-senderName').value = saved.senderName;
-          if (saved.replyTo) document.getElementById('em-replyTo').value = saved.replyTo;
-          if (saved.cc) document.getElementById('em-cc').value = saved.cc;
-          if (saved.saveAsDraft !== undefined) document.getElementById('em-saveAsDraft').checked = saved.saveAsDraft;
-          emSyncDraftButtonLabel();
-
-          const testEmailInput = document.getElementById('em-testEmail');
-          if (saved.testEmail) testEmailInput.value = saved.testEmail;
-          else if (saved.userEmail && !testEmailInput.value) testEmailInput.value = saved.userEmail;
-
-          await emLoadColumns(saved);
+          await emApplyConfig(saved, { saveAfter: false, defaultUserEmail: saved.userEmail || '' });
         } catch (err) {
           sheetSelect.innerHTML = '<option>Error loading sheets</option>';
         }
@@ -2858,7 +3316,7 @@ Here is a summary of what I currently have recorded for your work in the course.
 
       function emValidateBeforeAction(options) {
         if (!options.emailCol) {
-          alert('Please select an Email column (under Roster & Columns).');
+          alert('Please select an Email column (under Sheet & Columns).');
           return false;
         }
         const hasTableCols = (options.tableSections || []).some(s => s.selectedCols && s.selectedCols.length > 0);
@@ -3044,11 +3502,11 @@ Here is a summary of what I currently have recorded for your work in the course.
 
           populateColSelect(document.getElementById('col-nameCol'), cols, {
             includeNone: false,
-            selectedValue: curName || sharedCourseDefaults.nameCol || guessColumnLetter(cols, /name|student/i, 0)
+            selectedValue: curName || guessColumnLetter(cols, /name|student/i, 0)
           });
           populateColSelect(document.getElementById('col-idCol'), cols, {
             includeNone: false,
-            selectedValue: curId || sharedCourseDefaults.workbookIdCol || guessColumnLetter(cols, /workbook|wkbk|tracker|file.*id/i, 1)
+            selectedValue: curId || guessColumnLetter(cols, /workbook|wkbk|tracker|file.*id/i, 1)
           });
           populateColSelect(document.getElementById('col-destCol'), cols, {
             includeNone: true,
@@ -3099,6 +3557,7 @@ Here is a summary of what I currently have recorded for your work in the course.
 
       function colSaveSettings() {
         updateAllSummaryBadges();
+        presetUpdateDirtyState('collect');
         callBackend('saveCollectSettings', colCollectOptions()).catch(() => {});
       }
 
@@ -3134,44 +3593,43 @@ Here is a summary of what I currently have recorded for your work in the course.
         }
       }
 
+      async function colApplyConfig(saved, { saveAfter = true } = {}) {
+        const cfg = saved || {};
+        const select = document.getElementById('col-studentSheetSelect');
+        if (cfg.studentSheetName && Array.from(select.options).some(o => o.value === cfg.studentSheetName)) {
+          select.value = cfg.studentSheetName;
+        }
+
+        document.getElementById('col-headerRow').value = cfg.headerRow || '1';
+        document.getElementById('col-extractMode').value = cfg.extractMode || 'cell';
+        document.getElementById('col-templateId').value = cfg.templateId || sharedCourseDefaults.templateId || '';
+        document.getElementById('col-sourceSheetName').value = cfg.sourceSheetName || '';
+        document.getElementById('col-sourceGid').value = cfg.sourceGid || '';
+        document.getElementById('col-sourceCell').value = cfg.sourceCell || '';
+        document.getElementById('col-sourceMatchCol').value = cfg.sourceMatchCol || 'A';
+        document.getElementById('col-sourceValueCol').value = cfg.sourceValueCol || 'B';
+        document.getElementById('col-matchLabel').value = cfg.matchLabel || '';
+        document.getElementById('col-startRow').value = cfg.startRow || '2';
+        document.getElementById('col-endRow').value = cfg.endRow !== undefined ? cfg.endRow : '';
+        document.getElementById('col-onlyOverwriteNonEmpty').checked =
+          cfg.onlyOverwriteNonEmpty !== undefined ? cfg.onlyOverwriteNonEmpty : true;
+        document.getElementById('col-skipExistingDest').checked = Boolean(cfg.skipExistingDest);
+        document.getElementById('col-onlyIfModified').checked = Boolean(cfg.onlyIfModified);
+
+        colSyncModeVisibility();
+        document.getElementById('col-previewArea').style.display = 'none';
+        await colLoadColumns(cfg);
+        if (saveAfter) colSaveSettings();
+      }
+
       async function colInit() {
         const select = document.getElementById('col-studentSheetSelect');
         try {
           const saved = await callBackend('getSavedCollectSettings');
           if (!saved) return;
-          const fallbackSheet = saved.studentSheetName || sharedCourseDefaults.rosterSheet || saved.activeSheet;
+          const fallbackSheet = saved.studentSheetName || saved.activeSheet;
           populateSheetDropdown(select, saved.sheets, fallbackSheet);
-
-          const fieldMap = {
-            'col-headerRow': saved.headerRow || sharedCourseDefaults.headerRow,
-            'col-extractMode': saved.extractMode,
-            'col-templateId': saved.templateId || sharedCourseDefaults.templateId,
-            'col-sourceSheetName': saved.sourceSheetName,
-            'col-sourceGid': saved.sourceGid,
-            'col-sourceCell': saved.sourceCell,
-            'col-sourceMatchCol': saved.sourceMatchCol,
-            'col-sourceValueCol': saved.sourceValueCol,
-            'col-matchLabel': saved.matchLabel,
-            'col-startRow': saved.startRow || sharedCourseDefaults.startRow,
-            'col-endRow': saved.endRow !== undefined ? saved.endRow : sharedCourseDefaults.endRow
-          };
-          Object.entries(fieldMap).forEach(([elId, val]) => {
-            if (val !== undefined && val !== null && val !== '') {
-              document.getElementById(elId).value = val;
-            }
-          });
-          if (saved.onlyOverwriteNonEmpty !== undefined) {
-            document.getElementById('col-onlyOverwriteNonEmpty').checked = saved.onlyOverwriteNonEmpty;
-          }
-          if (saved.skipExistingDest !== undefined) {
-            document.getElementById('col-skipExistingDest').checked = saved.skipExistingDest;
-          }
-          if (saved.onlyIfModified !== undefined) {
-            document.getElementById('col-onlyIfModified').checked = saved.onlyIfModified;
-          }
-
-          colSyncModeVisibility();
-          await colLoadColumns(saved);
+          await colApplyConfig(saved, { saveAfter: false });
         } catch (err) {
           select.innerHTML = '<option>Error loading sheets</option>';
         }
@@ -3180,7 +3638,7 @@ Here is a summary of what I currently have recorded for your work in the course.
       async function colPreviewTargets() {
         const options = colCollectOptions();
         if (!options.studentSheetName || !options.studentIdCol) {
-          return alert('Please select a Roster Sheet and Workbook ID Column.');
+          return alert('Please select a Sheet and Workbook ID Column.');
         }
 
         const pDiv = document.getElementById('col-previewArea');
@@ -3261,21 +3719,15 @@ Here is a summary of what I currently have recorded for your work in the course.
       // ==================== BOOTSTRAP ====================
       async function initAllTabs() {
         Object.keys(sheetHeadersCache).forEach(k => delete sheetHeadersCache[k]);
-        await cfgInit();
+        await Promise.all([cfgInit(), presetInitAll()]);
         await Promise.all([genInit(), fbInit(), csInit(), emInit(), colInit()]);
         updateAllSummaryBadges();
+        presetRenderAll();
       }
 
       window.addEventListener('DOMContentLoaded', () => {
+        presetWireEvents();
         initAllTabs();
-
-        // Course Defaults
-        document.getElementById('cfg-rosterSheet').addEventListener('change', () => {
-          cfgLoadColumns(null, { resetForNewSheet: true });
-        });
-        document.getElementById('cfg-headerRow').addEventListener('change', () => {
-          cfgLoadColumns(null, { resetForNewSheet: true });
-        });
 
         // Generator
         document.getElementById('gen-sheetName').addEventListener('change', async () => {
@@ -3287,7 +3739,13 @@ Here is a summary of what I currently have recorded for your work in the course.
           genSaveSettings();
         });
         document.getElementById('tab-generator').addEventListener('change', e => {
-          if (e.target && e.target.matches('input, select') && e.target.id !== 'gen-sheetName' && e.target.id !== 'gen-headerRow') {
+          if (
+            e.target &&
+            e.target.matches('input, select') &&
+            !e.target.closest('.preset-wrap') &&
+            e.target.id !== 'gen-sheetName' &&
+            e.target.id !== 'gen-headerRow'
+          ) {
             genSaveSettings();
           }
         });
@@ -3302,7 +3760,12 @@ Here is a summary of what I currently have recorded for your work in the course.
           fbSaveSettings();
         });
         document.querySelectorAll('#tab-feedback input, #tab-feedback select').forEach(el => {
-          if (el.id !== 'fb-templateSheetSelect' && el.id !== 'fb-studentSheetSelect' && el.id !== 'fb-headerRow') {
+          if (
+            !el.closest('.preset-wrap') &&
+            el.id !== 'fb-templateSheetSelect' &&
+            el.id !== 'fb-studentSheetSelect' &&
+            el.id !== 'fb-headerRow'
+          ) {
             el.addEventListener('change', fbSaveSettings);
           }
         });
@@ -3326,11 +3789,19 @@ Here is a summary of what I currently have recorded for your work in the course.
           csSaveSettings();
         });
         document.querySelectorAll('#tab-copysheet input, #tab-copysheet select').forEach(el => {
-          if (el.id !== 'cs-studentSheetSelect' && el.id !== 'cs-headerRow') {
+          if (
+            !el.closest('.preset-wrap') &&
+            el.id !== 'cs-templateSheetSelect' &&
+            el.id !== 'cs-studentSheetSelect' &&
+            el.id !== 'cs-headerRow'
+          ) {
             el.addEventListener('change', csSaveSettings);
           }
         });
-        document.getElementById('cs-templateSheetSelect').addEventListener('change', csUpdateProtectionSummary);
+        document.getElementById('cs-templateSheetSelect').addEventListener('change', () => {
+          csUpdateProtectionSummary();
+          csSaveSettings();
+        });
 
         // Email
         document.getElementById('em-sheetName').addEventListener('change', async () => {
@@ -3356,6 +3827,7 @@ Here is a summary of what I currently have recorded for your work in the course.
         });
         document.querySelectorAll('#tab-email input, #tab-email select, #tab-email textarea').forEach(el => {
           if (
+            !el.closest('.preset-wrap') &&
             el.id !== 'em-sheetName' &&
             el.id !== 'em-headerRow' &&
             el.id !== 'em-saveAsDraft' &&
@@ -3389,6 +3861,7 @@ Here is a summary of what I currently have recorded for your work in the course.
         });
         document.querySelectorAll('#tab-collect input, #tab-collect select').forEach(el => {
           if (
+            !el.closest('.preset-wrap') &&
             el.id !== 'col-studentSheetSelect' &&
             el.id !== 'col-headerRow' &&
             el.id !== 'col-extractMode' &&

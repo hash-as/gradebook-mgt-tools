@@ -512,3 +512,79 @@ test('EmailManager skips students with blank {{Column}} content in no-table mode
   assert.equal(preview.recipients[0].name, 'Alice');
   assert.equal(preview.skippedBlankContent, 1);
 });
+
+test('PresetManager saves, lists, switches, deletes, exports, and imports presets across all 5 tools', () => {
+  const store = {};
+  const mockProps = {
+    getProperties: () => Object.assign({}, store),
+    getProperty: k => (Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null),
+    setProperty: (k, v) => {
+      store[k] = String(v);
+    },
+    deleteProperty: k => {
+      delete store[k];
+    },
+  };
+
+  const ctx = loadContext(['PresetManager.js'], {
+    PropertiesService: {
+      getDocumentProperties: () => mockProps,
+    },
+  });
+
+  // 1. Save two Feedback presets and one Email preset
+  ctx.saveToolPreset({
+    tool: 'feedback',
+    name: 'Weekly Planning',
+    config: { studentSheetName: 'Weekly Planning', feedbackCol: 'F', targetSheetName: 'Weekly Plan' },
+  });
+  ctx.saveToolPreset({
+    tool: 'feedback',
+    name: 'Project Feedback',
+    config: { studentSheetName: 'Projects', feedbackCol: 'E', targetSheetName: 'Project Rubric' },
+  });
+  ctx.saveToolPreset({
+    tool: 'email',
+    name: 'HW + Checkpoints',
+    config: { sheetName: 'Progress', subject: 'Progress Update', tableSections: [{ title: 'HW', selectedCols: ['C'] }] },
+  });
+
+  const all = plain(ctx.getAllToolPresets());
+  assert.deepEqual(Object.keys(all.feedback.presets), ['Project Feedback', 'Weekly Planning']); // alphabetical
+  assert.equal(all.feedback.activePreset, 'Project Feedback');
+  assert.equal(all.email.activePreset, 'HW + Checkpoints');
+  assert.deepEqual(Object.keys(all.collect.presets), []);
+
+  // 2. Switch active preset and clear active preset
+  ctx.setActiveToolPreset({ tool: 'feedback', name: 'Weekly Planning' });
+  assert.equal(plain(ctx.getAllToolPresets()).feedback.activePreset, 'Weekly Planning');
+
+  // 3. Export bundle
+  const exported = plain(ctx.exportAllToolPresets());
+  assert.equal(exported.totalCount, 3);
+  assert.equal(exported.toolsCount, 2);
+  const parsedExport = JSON.parse(exported.json);
+  assert.equal(parsedExport.format, 'workbook-tools-presets');
+  assert.equal(parsedExport.presets.feedback['Weekly Planning'].feedbackCol, 'F');
+
+  // 4. Delete active preset clears active pointer
+  const afterDel = plain(ctx.deleteToolPreset({ tool: 'feedback', name: 'Weekly Planning' }));
+  assert.equal(afterDel.activePreset, '');
+  assert.deepEqual(Object.keys(afterDel.presets), ['Project Feedback']);
+
+  // 5. Import into a fresh workbook (merge & replace modes)
+  ctx.saveToolPreset({
+    tool: 'collect',
+    name: 'Existing Collect',
+    config: { studentSheetName: 'Reflections', sourceCell: 'B5' },
+  });
+  const merged = plain(ctx.importAllToolPresets({ jsonText: exported.json, replaceExisting: false }));
+  assert.equal(merged.importedCount, 3);
+  assert.ok(merged.allPresets.collect.presets['Existing Collect']);
+  assert.ok(merged.allPresets.feedback.presets['Weekly Planning']);
+
+  const replaced = plain(ctx.importAllToolPresets({ jsonText: exported.json, replaceExisting: true }));
+  assert.equal(replaced.importedCount, 3);
+  assert.equal(replaced.allPresets.collect.presets['Existing Collect'], undefined);
+  assert.ok(replaced.allPresets.email.presets['HW + Checkpoints']);
+});
