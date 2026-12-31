@@ -346,6 +346,33 @@ test('EmailManager distinguishes skippedSent vs skippedDrafts and exposes getEma
   assert.equal(preview.skippedDrafts, 1);
   assert.equal(preview.skippedInvalid, 1);
   assert.deepEqual(plain(ctx.getEmailQuota()), { remainingQuota: 1480 });
+
+  // sendTestProgressEmail also respects skipAlreadySent (only samples Cara, Row 4)
+  const sent = [];
+  const ctxTest = loadContext(['Utils.js', 'CourseConfigManager.js', 'EmailManager.js'], {
+    SpreadsheetApp: {
+      getActiveSpreadsheet: () => ({
+        getSheetByName: () => sheet,
+        getActiveSheet: () => sheet,
+      }),
+    },
+    GmailApp: { sendEmail: (to, subject) => sent.push({ to, subject }) },
+    MailApp: { getRemainingDailyQuota: () => 1480 },
+  });
+  const testRes = plain(
+    ctxTest.sendTestProgressEmail({
+      sheetName: 'Progress',
+      headerRow: 1,
+      nameCol: 'A',
+      emailCol: 'B',
+      dateCol: 'D',
+      selectedCols: ['C'],
+      skipAlreadySent: true,
+      testEmail: 'prof@school.edu',
+    })
+  );
+  assert.equal(testRes.studentRow, 4);
+  assert.equal(testRes.studentName, 'Cara');
 });
 
 test('EmailManager sendTestProgressEmail supports targeted student row from Email Preview modal', () => {

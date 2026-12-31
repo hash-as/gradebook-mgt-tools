@@ -1351,9 +1351,9 @@ Here is a summary of what I currently have recorded for your work in the course.
               </div>
             </div>
 
-            <label class="checkbox-label">
+            <label class="checkbox-label" id="em-skipAlreadySentLabel">
               <input type="checkbox" id="em-skipAlreadySent" checked>
-              <span>Skip rows already marked Date Sent</span>
+              <span>Skip students already emailed <span class="help-tip" tabindex="0" data-tip="Skips any student whose Date Sent Col already has a timestamp or value (prevents duplicate emails). Requires selecting a Date Sent Col under Sheet & Columns.">?</span><span id="em-skipDateHint" style="color:#b06000; display:none;"> (pick a Date Sent Col first)</span></span>
             </label>
             <label class="checkbox-label">
               <input type="checkbox" id="em-usePreferredName" checked>
@@ -3400,6 +3400,11 @@ Here is a summary of what I currently have recorded for your work in the course.
         document.getElementById('em-secondaryLinkWrap').style.display = showLabel ? 'block' : 'none';
       }
 
+      function emSyncDateSentHint() {
+        const hasDateCol = Boolean(document.getElementById('em-dateCol').value);
+        document.getElementById('em-skipDateHint').style.display = hasDateCol ? 'none' : 'inline';
+      }
+
       function emSyncBadgeModeVisibility() {
         const mode = document.getElementById('em-badgeMode').value;
         document.getElementById('em-customBadgesWrap').style.display = mode === 'custom' ? 'block' : 'none';
@@ -3823,6 +3828,7 @@ Here is a summary of what I currently have recorded for your work in the course.
               ? currentDate
               : (currentDate || guessColumnLetter(emLoadedColumns, /date.*sent|emailed|email.*date/i))
           });
+          emSyncDateSentHint();
 
           const filterSelect = document.getElementById('em-filterCol');
           const currentFilterCol = resetForNewSheet
@@ -4841,6 +4847,7 @@ Here is a summary of what I currently have recorded for your work in the course.
         });
         document.getElementById('em-ctaMode').addEventListener('change', emSyncWorkbookButtonVisibility);
         document.getElementById('em-workbookCol').addEventListener('change', emSyncWorkbookButtonVisibility);
+        document.getElementById('em-dateCol').addEventListener('change', emSyncDateSentHint);
         document.getElementById('em-badgeMode').addEventListener('change', emSyncBadgeModeVisibility);
         ['em-filterCol', 'em-filterOp'].forEach(id => {
           document.getElementById(id).addEventListener('change', emSyncFilterVisibility);

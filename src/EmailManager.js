@@ -76,8 +76,14 @@ function previewProgressEmails(options) {
  * instructor can flip through rendered student emails before sending or drafting.
  */
 function showEmailPreviewModal(options) {
-  const scan = scanEmailRecipients_(Object.assign({}, options, { skipAlreadySent: false }));
+  const scan = scanEmailRecipients_(options);
   if (scan.recipients.length === 0) {
+    const alreadyDone = (scan.skippedSent || 0) + (scan.skippedDrafts || 0);
+    if (alreadyDone > 0 && options.skipAlreadySent) {
+      throw new Error(
+        `All ${alreadyDone} eligible student(s) already have a Date Sent entry. Uncheck "Skip students already emailed" to preview them.`
+      );
+    }
     throw new Error('No eligible students found in the selected row range.');
   }
 
@@ -131,8 +137,14 @@ function sendTestProgressEmail(options) {
     throw new Error('Please enter a valid test recipient email address.');
   }
 
-  const scan = scanEmailRecipients_(Object.assign({}, options, { skipAlreadySent: false }));
+  const scan = scanEmailRecipients_(options);
   if (scan.recipients.length === 0) {
+    const alreadyDone = (scan.skippedSent || 0) + (scan.skippedDrafts || 0);
+    if (alreadyDone > 0 && options.skipAlreadySent) {
+      throw new Error(
+        `All ${alreadyDone} eligible student(s) already have a Date Sent entry. Uncheck "Skip students already emailed" to send a test copy.`
+      );
+    }
     throw new Error('No eligible students found in the selected row range.');
   }
 
