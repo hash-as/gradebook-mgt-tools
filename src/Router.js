@@ -29,6 +29,8 @@ const ACTION_REGISTRY = {
   renameToolPreset: (payload) => renameToolPreset(payload),
   setActiveToolPreset: (payload) => setActiveToolPreset(payload),
   deleteToolPreset: (payload) => deleteToolPreset(payload),
+  savePresetsToDrive: (payload) => savePresetsToDrive(payload),
+  loadPresetsFromDrive: (payload) => loadPresetsFromDrive(payload),
   exportAllToolPresets: () => exportAllToolPresets(),
   importAllToolPresets: (payload) => importAllToolPresets(payload),
 

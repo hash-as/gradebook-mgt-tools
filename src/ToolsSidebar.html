@@ -707,23 +707,31 @@
 
         <div class="card">
           <div class="card-title">Transfer Presets</div>
-          <span class="sub-label" style="margin-bottom: 8px;">Export all saved tool presets to paste into next semester's workbook.</span>
+          <span class="sub-label" style="margin-bottom: 8px;">Copy presets between courses or semesters via Google Drive (<code>Workbook Tools Presets.json</code>).</span>
 
-          <div class="btn-row" style="margin-bottom: 7px;">
-            <button type="button" class="btn" id="cfg-exportBtn" onclick="cfgExportPresets()">Export Presets</button>
-            <button type="button" class="btn" id="cfg-copyJsonBtn" onclick="cfgCopyPresetsJson()">Copy JSON</button>
+          <div class="btn-row" style="margin-bottom: 6px;">
+            <button type="button" class="btn btn-primary" id="cfg-driveSaveBtn" onclick="cfgSavePresetsToDrive()">Save to Drive</button>
+            <button type="button" class="btn" id="cfg-driveLoadBtn" onclick="cfgLoadPresetsFromDrive()">Load from Drive</button>
           </div>
 
-          <div class="form-group">
-            <textarea id="cfg-presetsJson" class="json-box" rows="5" placeholder="Click &quot;Export Presets&quot; or paste exported preset JSON here..."></textarea>
-          </div>
-
-          <label class="checkbox-label" style="margin-bottom: 8px;">
-            <input type="checkbox" id="cfg-replacePresets"> Replace existing presets (unchecked merges)
+          <label class="checkbox-label" style="margin-bottom: 4px;">
+            <input type="checkbox" id="cfg-replacePresets">
+            <span>Replace existing presets (unchecked merges)</span>
           </label>
 
-          <button type="button" class="btn btn-primary btn-full" id="cfg-importBtn" onclick="cfgImportPresets()">Import Presets</button>
           <div id="cfg-presetStatus" class="status-box" style="margin-top: 8px; margin-bottom: 0;"></div>
+
+          <details class="template-inline-drawer" style="margin-top: 8px;">
+            <summary>Manual JSON Export / Import&#x2026;</summary>
+            <div class="btn-row" style="margin-bottom: 6px;">
+              <button type="button" class="btn" id="cfg-exportBtn" onclick="cfgExportPresets()">Export JSON</button>
+              <button type="button" class="btn" id="cfg-copyJsonBtn" onclick="cfgCopyPresetsJson()">Copy JSON</button>
+            </div>
+            <div class="form-group">
+              <textarea id="cfg-presetsJson" class="json-box" rows="4" placeholder="Click &quot;Export JSON&quot; or paste exported preset JSON here..."></textarea>
+            </div>
+            <button type="button" class="btn btn-full" id="cfg-importBtn" onclick="cfgImportPresets()">Import JSON</button>
+          </details>
         </div>
       </div>
     </div>
@@ -738,7 +746,7 @@
             </select>
             <button type="button" class="preset-btn" id="gen-presetSaveBtn" title="Update selected preset" disabled>Save</button>
             <button type="button" class="preset-btn" id="gen-presetNewBtn" title="Save as new preset">+</button>
-            <button type="button" class="preset-btn" id="gen-presetRenameBtn" title="Edit name or sharing" disabled>&#x270E;</button>
+            <button type="button" class="preset-btn" id="gen-presetRenameBtn" title="Rename selected preset" disabled>&#x270E;</button>
             <button type="button" class="preset-btn danger" id="gen-presetDelBtn" title="Delete selected preset" disabled>&#x2715;</button>
           </div>
           <div class="preset-new-row" id="gen-presetNewRow" style="display: none;">
@@ -747,10 +755,6 @@
               <button type="button" class="preset-btn primary" id="gen-presetConfirmNewBtn">Add</button>
               <button type="button" class="preset-btn" id="gen-presetCancelNewBtn">Cancel</button>
             </div>
-            <label class="checkbox-label" id="gen-presetSharedWrap" style="margin-top: 0;">
-              <input type="checkbox" id="gen-presetShared">
-              <span>Share across all courses (Google Drive)</span>
-            </label>
           </div>
         </div>
 
@@ -888,7 +892,7 @@
             </select>
             <button type="button" class="preset-btn" id="fb-presetSaveBtn" title="Update selected preset" disabled>Save</button>
             <button type="button" class="preset-btn" id="fb-presetNewBtn" title="Save as new preset">+</button>
-            <button type="button" class="preset-btn" id="fb-presetRenameBtn" title="Edit name or sharing" disabled>&#x270E;</button>
+            <button type="button" class="preset-btn" id="fb-presetRenameBtn" title="Rename selected preset" disabled>&#x270E;</button>
             <button type="button" class="preset-btn danger" id="fb-presetDelBtn" title="Delete selected preset" disabled>&#x2715;</button>
           </div>
           <div class="preset-new-row" id="fb-presetNewRow" style="display: none;">
@@ -897,10 +901,6 @@
               <button type="button" class="preset-btn primary" id="fb-presetConfirmNewBtn">Add</button>
               <button type="button" class="preset-btn" id="fb-presetCancelNewBtn">Cancel</button>
             </div>
-            <label class="checkbox-label" id="fb-presetSharedWrap" style="margin-top: 0;">
-              <input type="checkbox" id="fb-presetShared">
-              <span>Share across all courses (Google Drive)</span>
-            </label>
           </div>
         </div>
 
@@ -1066,7 +1066,7 @@
             </select>
             <button type="button" class="preset-btn" id="cs-presetSaveBtn" title="Update selected preset" disabled>Save</button>
             <button type="button" class="preset-btn" id="cs-presetNewBtn" title="Save as new preset">+</button>
-            <button type="button" class="preset-btn" id="cs-presetRenameBtn" title="Edit name or sharing" disabled>&#x270E;</button>
+            <button type="button" class="preset-btn" id="cs-presetRenameBtn" title="Rename selected preset" disabled>&#x270E;</button>
             <button type="button" class="preset-btn danger" id="cs-presetDelBtn" title="Delete selected preset" disabled>&#x2715;</button>
           </div>
           <div class="preset-new-row" id="cs-presetNewRow" style="display: none;">
@@ -1075,10 +1075,6 @@
               <button type="button" class="preset-btn primary" id="cs-presetConfirmNewBtn">Add</button>
               <button type="button" class="preset-btn" id="cs-presetCancelNewBtn">Cancel</button>
             </div>
-            <label class="checkbox-label" id="cs-presetSharedWrap" style="margin-top: 0;">
-              <input type="checkbox" id="cs-presetShared">
-              <span>Share across all courses (Google Drive)</span>
-            </label>
           </div>
         </div>
 
@@ -1168,7 +1164,7 @@
             </select>
             <button type="button" class="preset-btn" id="em-presetSaveBtn" title="Update selected preset" disabled>Save</button>
             <button type="button" class="preset-btn" id="em-presetNewBtn" title="Save as new preset">+</button>
-            <button type="button" class="preset-btn" id="em-presetRenameBtn" title="Edit name or sharing" disabled>&#x270E;</button>
+            <button type="button" class="preset-btn" id="em-presetRenameBtn" title="Rename selected preset" disabled>&#x270E;</button>
             <button type="button" class="preset-btn danger" id="em-presetDelBtn" title="Delete selected preset" disabled>&#x2715;</button>
           </div>
           <div class="preset-new-row" id="em-presetNewRow" style="display: none;">
@@ -1177,10 +1173,6 @@
               <button type="button" class="preset-btn primary" id="em-presetConfirmNewBtn">Add</button>
               <button type="button" class="preset-btn" id="em-presetCancelNewBtn">Cancel</button>
             </div>
-            <label class="checkbox-label" id="em-presetSharedWrap" style="margin-top: 0;">
-              <input type="checkbox" id="em-presetShared">
-              <span>Share across all courses (Google Drive)</span>
-            </label>
           </div>
         </div>
 
@@ -1451,7 +1443,7 @@ Here is a summary of what I currently have recorded for your work in the course.
             </select>
             <button type="button" class="preset-btn" id="col-presetSaveBtn" title="Update selected preset" disabled>Save</button>
             <button type="button" class="preset-btn" id="col-presetNewBtn" title="Save as new preset">+</button>
-            <button type="button" class="preset-btn" id="col-presetRenameBtn" title="Edit name or sharing" disabled>&#x270E;</button>
+            <button type="button" class="preset-btn" id="col-presetRenameBtn" title="Rename selected preset" disabled>&#x270E;</button>
             <button type="button" class="preset-btn danger" id="col-presetDelBtn" title="Delete selected preset" disabled>&#x2715;</button>
           </div>
           <div class="preset-new-row" id="col-presetNewRow" style="display: none;">
@@ -1460,10 +1452,6 @@ Here is a summary of what I currently have recorded for your work in the course.
               <button type="button" class="preset-btn primary" id="col-presetConfirmNewBtn">Add</button>
               <button type="button" class="preset-btn" id="col-presetCancelNewBtn">Cancel</button>
             </div>
-            <label class="checkbox-label" id="col-presetSharedWrap" style="margin-top: 0;">
-              <input type="checkbox" id="col-presetShared">
-              <span>Share across all courses (Google Drive)</span>
-            </label>
           </div>
         </div>
 
@@ -2048,6 +2036,51 @@ Here is a summary of what I currently have recorded for your work in the course.
         }
       }
 
+      async function cfgSavePresetsToDrive() {
+        const replaceExisting = document.getElementById('cfg-replacePresets').checked;
+        const status = document.getElementById('cfg-presetStatus');
+        const btn = document.getElementById('cfg-driveSaveBtn');
+        if (replaceExisting && !confirm('Replace ALL presets in your Google Drive file with this workbook\'s presets?')) {
+          return;
+        }
+        btn.disabled = true;
+        status.innerHTML = '<span style="color:#1a73e8;">Saving presets to Google Drive...</span>';
+
+        try {
+          const res = await callBackend('savePresetsToDrive', { replaceExisting });
+          status.innerHTML =
+            `<span style="color:#137333;"><strong>Saved ${res.savedCount} preset(s) to Drive!</strong> ` +
+            `(${res.totalInDrive} total across ${res.toolsCount} tool(s) in ${escapeHtml(res.fileName)})</span>`;
+        } catch (err) {
+          status.innerHTML = '<span style="color:#d93025;">Error: ' + escapeHtml(err.message) + '</span>';
+        } finally {
+          btn.disabled = false;
+        }
+      }
+
+      async function cfgLoadPresetsFromDrive() {
+        const replaceExisting = document.getElementById('cfg-replacePresets').checked;
+        const status = document.getElementById('cfg-presetStatus');
+        const btn = document.getElementById('cfg-driveLoadBtn');
+        if (replaceExisting && !confirm('Replace ALL existing presets in this workbook with the ones from Google Drive?')) {
+          return;
+        }
+        btn.disabled = true;
+        status.innerHTML = '<span style="color:#1a73e8;">Loading presets from Google Drive...</span>';
+
+        try {
+          const res = await callBackend('loadPresetsFromDrive', { replaceExisting });
+          presetState = res.allPresets || presetState;
+          presetRenderAll();
+          status.innerHTML =
+            `<span style="color:#137333;"><strong>Loaded ${res.importedCount} preset(s)</strong> across ${res.toolsCount} tool(s) into this workbook!</span>`;
+        } catch (err) {
+          status.innerHTML = '<span style="color:#d93025;">Error: ' + escapeHtml(err.message) + '</span>';
+        } finally {
+          btn.disabled = false;
+        }
+      }
+
       async function cfgExportPresets() {
         const status = document.getElementById('cfg-presetStatus');
         const btn = document.getElementById('cfg-exportBtn');
@@ -2121,11 +2154,11 @@ Here is a summary of what I currently have recorded for your work in the course.
       // ==================== NAMED PRESETS ENGINE (ALL 5 TABS) ====================
       const PRESET_TOOLS = ['generator', 'feedback', 'copysheet', 'email', 'collect'];
       let presetState = {
-        generator: { activePreset: '', activeScope: '', presets: {}, sharedPresets: {} },
-        feedback: { activePreset: '', activeScope: '', presets: {}, sharedPresets: {} },
-        copysheet: { activePreset: '', activeScope: '', presets: {}, sharedPresets: {} },
-        email: { activePreset: '', activeScope: '', presets: {}, sharedPresets: {} },
-        collect: { activePreset: '', activeScope: '', presets: {}, sharedPresets: {} }
+        generator: { activePreset: '', presets: {} },
+        feedback: { activePreset: '', presets: {} },
+        copysheet: { activePreset: '', presets: {} },
+        email: { activePreset: '', presets: {} },
+        collect: { activePreset: '', presets: {} }
       };
       const presetIsApplying = {};
       const presetRowMode = {};
@@ -2139,18 +2172,6 @@ Here is a summary of what I currently have recorded for your work in the course.
           collect: { prefix: 'col', hasTemplate: true, collect: colCollectOptions, apply: colApplyConfig }
         };
         return adapters[tool];
-      }
-
-      function getPresetBucket(state, scope) {
-        if (!state) return {};
-        return scope === 'shared' ? (state.sharedPresets || {}) : (state.presets || {});
-      }
-
-      function parsePresetOptionValue(raw) {
-        const str = String(raw || '');
-        if (str.startsWith('shared::')) return { scope: 'shared', name: str.slice(8) };
-        if (str.startsWith('local::')) return { scope: 'local', name: str.slice(7) };
-        return { scope: '', name: '' };
       }
 
       function stableStringify(val) {
@@ -2184,10 +2205,8 @@ Here is a summary of what I currently have recorded for your work in the course.
         const adapter = getPresetAdapter(tool);
         if (!adapter) return;
         const p = adapter.prefix;
-        const state = presetState[tool] || { activePreset: '', activeScope: '', presets: {}, sharedPresets: {} };
-        const localNames = Object.keys(state.presets || {});
-        const sharedNames = Object.keys(state.sharedPresets || {});
-        const hasAny = localNames.length > 0 || sharedNames.length > 0;
+        const state = presetState[tool] || { activePreset: '', presets: {} };
+        const names = Object.keys(state.presets || {});
         const selectEl = document.getElementById(p + '-presetSelect');
         const renameBtn = document.getElementById(p + '-presetRenameBtn');
         const delBtn = document.getElementById(p + '-presetDelBtn');
@@ -2195,38 +2214,17 @@ Here is a summary of what I currently have recorded for your work in the course.
         selectEl.innerHTML = '';
         const defaultOpt = document.createElement('option');
         defaultOpt.value = '';
-        defaultOpt.text = hasAny ? '— Select preset —' : 'No saved presets yet';
+        defaultOpt.text = names.length ? '— Select preset —' : 'No saved presets yet';
         selectEl.appendChild(defaultOpt);
 
-        if (sharedNames.length > 0) {
-          const grp = document.createElement('optgroup');
-          grp.label = 'Shared (All Courses)';
-          sharedNames.forEach(name => {
-            const opt = document.createElement('option');
-            opt.value = 'shared::' + name;
-            opt.text = name;
-            grp.appendChild(opt);
-          });
-          selectEl.appendChild(grp);
-        }
+        names.forEach(name => {
+          const opt = document.createElement('option');
+          opt.value = name;
+          opt.text = name;
+          selectEl.appendChild(opt);
+        });
 
-        if (localNames.length > 0) {
-          const grp = document.createElement('optgroup');
-          grp.label = 'This Workbook';
-          localNames.forEach(name => {
-            const opt = document.createElement('option');
-            opt.value = 'local::' + name;
-            opt.text = name;
-            grp.appendChild(opt);
-          });
-          selectEl.appendChild(grp);
-        }
-
-        const activeScope = state.activeScope === 'shared' ? 'shared' : 'local';
-        const activeBucket = getPresetBucket(state, activeScope);
-        const activeVal =
-          state.activePreset && activeBucket[state.activePreset] ? `${activeScope}::${state.activePreset}` : '';
-        selectEl.value = activeVal;
+        selectEl.value = state.activePreset && state.presets[state.activePreset] ? state.activePreset : '';
         renameBtn.disabled = !selectEl.value;
         delBtn.disabled = !selectEl.value;
         presetUpdateDirtyState(tool);
@@ -2242,11 +2240,9 @@ Here is a summary of what I currently have recorded for your work in the course.
         if (!adapter) return;
         const p = adapter.prefix;
         const saveBtn = document.getElementById(p + '-presetSaveBtn');
-        const state = presetState[tool] || { activePreset: '', activeScope: '', presets: {}, sharedPresets: {} };
+        const state = presetState[tool] || { activePreset: '', presets: {} };
         const activeName = state.activePreset;
-        const activeScope = state.activeScope === 'shared' ? 'shared' : 'local';
-        const bucket = getPresetBucket(state, activeScope);
-        const savedEntry = activeName && bucket ? bucket[activeName] : null;
+        const savedEntry = activeName && state.presets ? state.presets[activeName] : null;
 
         if (!savedEntry) {
           saveBtn.disabled = true;
@@ -2268,14 +2264,12 @@ Here is a summary of what I currently have recorded for your work in the course.
         const adapter = getPresetAdapter(tool);
         if (!adapter) return;
         const selectEl = document.getElementById(adapter.prefix + '-presetSelect');
-        const parsed = parsePresetOptionValue(selectEl.value);
-        const state = presetState[tool] || { activePreset: '', activeScope: '', presets: {}, sharedPresets: {} };
-        const bucket = getPresetBucket(state, parsed.scope);
+        const name = selectEl.value;
+        const state = presetState[tool] || { activePreset: '', presets: {} };
 
-        if (!parsed.name || !bucket[parsed.name]) {
+        if (!name || !state.presets || !state.presets[name]) {
           state.activePreset = '';
-          state.activeScope = '';
-          callBackend('setActiveToolPreset', { tool, name: '', scope: 'local' }).catch(() => {});
+          callBackend('setActiveToolPreset', { tool, name: '' }).catch(() => {});
           presetRenderBar(tool);
           return;
         }
@@ -2283,10 +2277,9 @@ Here is a summary of what I currently have recorded for your work in the course.
         presetIsApplying[tool] = true;
         selectEl.disabled = true;
         try {
-          state.activePreset = parsed.name;
-          state.activeScope = parsed.scope;
-          callBackend('setActiveToolPreset', { tool, name: parsed.name, scope: parsed.scope }).catch(() => {});
-          await adapter.apply(bucket[parsed.name].config || {});
+          state.activePreset = name;
+          callBackend('setActiveToolPreset', { tool, name }).catch(() => {});
+          await adapter.apply(state.presets[name].config || {});
         } finally {
           presetIsApplying[tool] = false;
           selectEl.disabled = false;
@@ -2297,9 +2290,8 @@ Here is a summary of what I currently have recorded for your work in the course.
       async function presetSaveActive(tool) {
         const adapter = getPresetAdapter(tool);
         if (!adapter) return;
-        const state = presetState[tool] || { activePreset: '', activeScope: '', presets: {}, sharedPresets: {} };
+        const state = presetState[tool] || { activePreset: '', presets: {} };
         const activeName = state.activePreset;
-        const activeScope = state.activeScope === 'shared' ? 'shared' : 'local';
         if (!activeName) return;
 
         const saveBtn = document.getElementById(adapter.prefix + '-presetSaveBtn');
@@ -2307,13 +2299,8 @@ Here is a summary of what I currently have recorded for your work in the course.
         saveBtn.textContent = '...';
         try {
           const config = normalizePresetConfig(tool, adapter.collect());
-          const res = await callBackend('saveToolPreset', { tool, name: activeName, scope: activeScope, config });
-          presetState[tool] = {
-            activePreset: res.activePreset,
-            activeScope: res.activeScope,
-            presets: res.presets,
-            sharedPresets: res.sharedPresets
-          };
+          const res = await callBackend('saveToolPreset', { tool, name: activeName, config });
+          presetState[tool] = { activePreset: res.activePreset, presets: res.presets };
           presetRenderBar(tool);
         } catch (err) {
           alert('Failed to save preset: ' + err.message);
@@ -2328,9 +2315,7 @@ Here is a summary of what I currently have recorded for your work in the course.
         const row = document.getElementById(p + '-presetNewRow');
         const input = document.getElementById(p + '-presetNewName');
         const confirmBtn = document.getElementById(p + '-presetConfirmNewBtn');
-        const sharedWrap = document.getElementById(p + '-presetSharedWrap');
-        const sharedCb = document.getElementById(p + '-presetShared');
-        const state = presetState[tool] || { activePreset: '', activeScope: '', presets: {}, sharedPresets: {} };
+        const state = presetState[tool] || { activePreset: '', presets: {} };
 
         if (mode === 'rename' && !state.activePreset) return;
 
@@ -2341,9 +2326,7 @@ Here is a summary of what I currently have recorded for your work in the course.
         }
 
         presetRowMode[tool] = mode;
-        confirmBtn.textContent = mode === 'rename' ? 'Update' : 'Add';
-        sharedWrap.style.display = 'flex';
-        sharedCb.checked = mode === 'rename' ? state.activeScope === 'shared' : true;
+        confirmBtn.textContent = mode === 'rename' ? 'Rename' : 'Add';
         row.style.display = 'flex';
         input.value = mode === 'rename' ? state.activePreset : '';
         input.focus();
@@ -2371,65 +2354,42 @@ Here is a summary of what I currently have recorded for your work in the course.
           return;
         }
 
-        const state = presetState[tool] || { activePreset: '', activeScope: '', presets: {}, sharedPresets: {} };
+        const state = presetState[tool] || { activePreset: '', presets: {} };
+        const existing = state.presets || {};
         const isRename = presetRowMode[tool] === 'rename';
 
         if (isRename) {
           const oldName = state.activePreset;
-          const oldScope = state.activeScope === 'shared' ? 'shared' : 'local';
-          const newScope = document.getElementById(p + '-presetShared').checked ? 'shared' : 'local';
-          const targetBucket = getPresetBucket(state, newScope);
-          if (!oldName || (name === oldName && newScope === oldScope)) {
+          if (!oldName || name === oldName) {
             presetCloseNewRow(tool);
             return;
           }
-          if (
-            targetBucket[name] &&
-            !confirm(`Overwrite existing ${newScope === 'shared' ? 'shared ' : ''}preset "${name}"?`)
-          ) {
+          if (existing[name] && !confirm(`Overwrite existing preset "${name}"?`)) {
             return;
           }
           confirmBtn.disabled = true;
           try {
-            const res = await callBackend('renameToolPreset', {
-              tool,
-              oldName,
-              newName: name,
-              scope: oldScope,
-              newScope
-            });
-            presetState[tool] = {
-              activePreset: res.activePreset,
-              activeScope: res.activeScope,
-              presets: res.presets,
-              sharedPresets: res.sharedPresets
-            };
+            const res = await callBackend('renameToolPreset', { tool, oldName, newName: name });
+            presetState[tool] = { activePreset: res.activePreset, presets: res.presets };
             presetCloseNewRow(tool);
             presetRenderBar(tool);
           } catch (err) {
-            alert('Failed to update preset: ' + err.message);
+            alert('Failed to rename preset: ' + err.message);
           } finally {
             confirmBtn.disabled = false;
           }
           return;
         }
 
-        const scope = document.getElementById(p + '-presetShared').checked ? 'shared' : 'local';
-        const bucket = getPresetBucket(state, scope);
-        if (bucket[name] && !confirm(`Overwrite existing ${scope === 'shared' ? 'shared ' : ''}preset "${name}"?`)) {
+        if (existing[name] && !confirm(`Overwrite existing preset "${name}"?`)) {
           return;
         }
 
         confirmBtn.disabled = true;
         try {
           const config = normalizePresetConfig(tool, adapter.collect());
-          const res = await callBackend('saveToolPreset', { tool, name, scope, config });
-          presetState[tool] = {
-            activePreset: res.activePreset,
-            activeScope: res.activeScope,
-            presets: res.presets,
-            sharedPresets: res.sharedPresets
-          };
+          const res = await callBackend('saveToolPreset', { tool, name, config });
+          presetState[tool] = { activePreset: res.activePreset, presets: res.presets };
           presetCloseNewRow(tool);
           presetRenderBar(tool);
         } catch (err) {
@@ -2442,26 +2402,16 @@ Here is a summary of what I currently have recorded for your work in the course.
       async function presetDeleteActive(tool) {
         const adapter = getPresetAdapter(tool);
         if (!adapter) return;
-        const state = presetState[tool] || { activePreset: '', activeScope: '', presets: {}, sharedPresets: {} };
+        const state = presetState[tool] || { activePreset: '', presets: {} };
         const name = state.activePreset;
-        const scope = state.activeScope === 'shared' ? 'shared' : 'local';
         if (!name) return;
-        const msg =
-          scope === 'shared'
-            ? `Delete shared preset "${name}" from all courses?`
-            : `Delete preset "${name}"?`;
-        if (!confirm(msg)) return;
+        if (!confirm(`Delete preset "${name}"?`)) return;
 
         const delBtn = document.getElementById(adapter.prefix + '-presetDelBtn');
         delBtn.disabled = true;
         try {
-          const res = await callBackend('deleteToolPreset', { tool, name, scope });
-          presetState[tool] = {
-            activePreset: res.activePreset,
-            activeScope: res.activeScope,
-            presets: res.presets,
-            sharedPresets: res.sharedPresets
-          };
+          const res = await callBackend('deleteToolPreset', { tool, name });
+          presetState[tool] = { activePreset: res.activePreset, presets: res.presets };
           presetRenderBar(tool);
         } catch (err) {
           alert('Failed to delete preset: ' + err.message);

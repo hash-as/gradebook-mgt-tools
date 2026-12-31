@@ -93,8 +93,6 @@ test('ToolsSidebar.html DOM IDs are unique and every getElementById and callBack
     'presetNewName',
     'presetConfirmNewBtn',
     'presetCancelNewBtn',
-    'presetSharedWrap',
-    'presetShared',
   ];
   for (const prefix of ['gen', 'fb', 'cs', 'em', 'col']) {
     for (const suffix of presetSuffixes) {

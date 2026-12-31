@@ -838,7 +838,7 @@ test('PresetManager saves, lists, switches, deletes, exports, and imports preset
   assert.ok(replaced.allPresets.email.presets['HW + Checkpoints']);
 });
 
-test('PresetManager stores Shared presets in Google Drive (_Institution-Mac > Scripts > Workbook Tools) across workbooks', () => {
+test('PresetManager transfers presets across workbooks via Google Drive (_Institution-Mac > Scripts > Workbook Tools)', () => {
   const iterOf = arr => {
     let idx = 0;
     return { hasNext: () => idx < arr.length, next: () => arr[idx++] };
@@ -846,13 +846,13 @@ test('PresetManager stores Shared presets in Google Drive (_Institution-Mac > Sc
 
   let createdFolderParent = '';
   let createdFolderName = '';
-  let sharedFileContent = null;
+  let driveFileContent = null;
 
   const makeMockFile = () => ({
     isTrashed: () => false,
-    getBlob: () => ({ getDataAsString: () => sharedFileContent || '' }),
+    getBlob: () => ({ getDataAsString: () => driveFileContent || '' }),
     setContent: txt => {
-      sharedFileContent = txt;
+      driveFileContent = txt;
     },
   });
 
@@ -864,7 +864,7 @@ test('PresetManager stores Shared presets in Google Drive (_Institution-Mac > Sc
       createdFolderName = name;
       return {
         createFile: (_fn, content) => {
-          sharedFileContent = content;
+          driveFileContent = content;
           return makeMockFile();
         },
       };
@@ -877,13 +877,13 @@ test('PresetManager stores Shared presets in Google Drive (_Institution-Mac > Sc
   };
 
   const mockDrive = {
-    getFilesByName: () => iterOf(sharedFileContent !== null ? [makeMockFile()] : []),
+    getFilesByName: () => iterOf(driveFileContent !== null ? [makeMockFile()] : []),
     getRootFolder: () => ({
       getFoldersByName: name => iterOf(name === '_Institution-Mac' ? [instFolder] : []),
       createFolder: name => {
         createdFolderParent = 'ROOT';
         createdFolderName = name;
-        return { createFile: (_fn, content) => ((sharedFileContent = content), makeMockFile()) };
+        return { createFile: (_fn, content) => ((driveFileContent = content), makeMockFile()) };
       },
     }),
   };
@@ -903,64 +903,43 @@ test('PresetManager stores Shared presets in Google Drive (_Institution-Mac > Sc
     });
   };
 
-  // Workbook A saves a Shared preset -> creates Workbook Tools inside _Institution-Mac > Scripts
+  // Workbook A saves local preset and exports it to Google Drive
   const wbA = makeWorkbookCtx();
-  const saved = plain(
-    wbA.saveToolPreset({
-      tool: 'email',
-      name: 'EoS Reminder',
-      scope: 'shared',
-      config: { subject: 'Book your EoS Check-In', emailStyle: 'minimal' },
-    })
-  );
+  wbA.saveToolPreset({
+    tool: 'email',
+    name: 'EoS Reminder',
+    config: { subject: 'Book your EoS Check-In', emailStyle: 'minimal' },
+  });
+  const savedA = plain(wbA.savePresetsToDrive({ replaceExisting: false }));
   assert.equal(createdFolderParent, 'Scripts');
   assert.equal(createdFolderName, 'Workbook Tools');
-  assert.equal(saved.activePreset, 'EoS Reminder');
-  assert.equal(saved.activeScope, 'shared');
+  assert.equal(savedA.savedCount, 1);
+  assert.equal(savedA.totalInDrive, 1);
 
-  // Workbook B (completely separate DocumentProperties) automatically sees the Shared preset!
+  // Workbook B saves a different preset and merges it into Drive without losing Course A's preset
   const wbB = makeWorkbookCtx();
-  const loadedB = plain(wbB.getAllToolPresets());
-  assert.ok(loadedB.email.sharedPresets['EoS Reminder']);
-  assert.equal(loadedB.email.sharedPresets['EoS Reminder'].config.subject, 'Book your EoS Check-In');
+  wbB.saveToolPreset({
+    tool: 'feedback',
+    name: 'Weekly Planning',
+    config: { targetSheetName: 'Weekly Plan' },
+  });
+  const savedB = plain(wbB.savePresetsToDrive({ replaceExisting: false }));
+  assert.equal(savedB.totalInDrive, 2);
 
-  // Rename and delete in Workbook B propagate back to Drive
-  const renamed = plain(
-    wbB.renameToolPreset({ tool: 'email', oldName: 'EoS Reminder', newName: 'EoS Check-In Reminder', scope: 'shared' })
-  );
-  assert.ok(renamed.sharedPresets['EoS Check-In Reminder']);
-  assert.equal(renamed.sharedPresets['EoS Reminder'], undefined);
+  // Workbook C loads both presets from Drive as independent local copies
+  const wbC = makeWorkbookCtx();
+  const loadedC = plain(wbC.loadPresetsFromDrive({ replaceExisting: false }));
+  assert.equal(loadedC.importedCount, 2);
+  assert.equal(loadedC.allPresets.email.presets['EoS Reminder'].config.subject, 'Book your EoS Check-In');
+  assert.equal(loadedC.allPresets.feedback.presets['Weekly Planning'].config.targetSheetName, 'Weekly Plan');
 
-  // Select preset in Workbook B, then move Shared -> Local and back Local -> Shared cleanly
-  wbB.setActiveToolPreset({ tool: 'email', name: 'EoS Check-In Reminder', scope: 'shared' });
-  const movedToLocal = plain(
-    wbB.renameToolPreset({
-      tool: 'email',
-      oldName: 'EoS Check-In Reminder',
-      newName: 'EoS Check-In Reminder',
-      scope: 'shared',
-      newScope: 'local',
-    })
-  );
-  assert.equal(movedToLocal.activeScope, 'local');
-  assert.ok(movedToLocal.presets['EoS Check-In Reminder']);
-  assert.equal(movedToLocal.sharedPresets['EoS Check-In Reminder'], undefined);
-
-  const movedBackToShared = plain(
-    wbB.renameToolPreset({
-      tool: 'email',
-      oldName: 'EoS Check-In Reminder',
-      newName: 'EoS Check-In Reminder',
-      scope: 'local',
-      newScope: 'shared',
-    })
-  );
-  assert.equal(movedBackToShared.activeScope, 'shared');
-  assert.ok(movedBackToShared.sharedPresets['EoS Check-In Reminder']);
-  assert.equal(movedBackToShared.presets['EoS Check-In Reminder'], undefined);
-
-  const afterDel = plain(wbB.deleteToolPreset({ tool: 'email', name: 'EoS Check-In Reminder', scope: 'shared' }));
-  assert.deepEqual(Object.keys(afterDel.sharedPresets), []);
+  // Editing in Workbook C does NOT affect Workbook A
+  wbC.saveToolPreset({
+    tool: 'email',
+    name: 'EoS Reminder',
+    config: { subject: 'COMP 225 Check-In', emailStyle: 'card' },
+  });
+  assert.equal(plain(wbA.getAllToolPresets()).email.presets['EoS Reminder'].config.subject, 'Book your EoS Check-In');
 });
 
 test('CalendarManager matches primary calendar bookings, notes multiples, and clears canceled/unbooked rows', () => {
