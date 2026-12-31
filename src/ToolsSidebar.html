@@ -1624,6 +1624,10 @@ Here is a summary of what I currently have recorded for your work in the course.
               <label for="cal-destCol">Booking Col <span class="help-tip" tabindex="0" data-tip="Writes the latest appointment date/time here (and adds a cell note if a student booked multiple times). Canceled or unbooked rows are left blank so you can filter them in Email.">?</span></label>
               <select id="cal-destCol"><option value="">(Choose column)</option></select>
             </div>
+            <label class="checkbox-label">
+              <input type="checkbox" id="cal-nameFallback" checked>
+              <span>Match by name if student used a personal email</span>
+            </label>
           </div>
 
           <div id="cal-previewArea" class="preview-box" style="display: none;"></div>
@@ -4194,6 +4198,7 @@ Here is a summary of what I currently have recorded for your work in the course.
           calTitleMatchMode: document.getElementById('cal-titleMatchMode').value,
           calStartDate: document.getElementById('cal-startDate').value,
           calEndDate: document.getElementById('cal-endDate').value,
+          calNameFallback: document.getElementById('cal-nameFallback').checked,
           destCol: document.getElementById('col-destCol').value,
           lastModifiedCol: document.getElementById('col-lastModCol').value,
           dateCol: document.getElementById('col-dateCol').value,
@@ -4280,6 +4285,8 @@ Here is a summary of what I currently have recorded for your work in the course.
         document.getElementById('cal-titleMatchMode').value = cfg.calTitleMatchMode || 'starts_with';
         document.getElementById('cal-startDate').value = cfg.calStartDate || calDefaultDateStr(-7);
         document.getElementById('cal-endDate').value = cfg.calEndDate || calDefaultDateStr(21);
+        document.getElementById('cal-nameFallback').checked =
+          cfg.calNameFallback !== undefined ? cfg.calNameFallback : true;
         document.getElementById('col-filterOp').value = cfg.filterOp || 'is';
         document.getElementById('col-filterValue').value = cfg.filterValue || '';
         colSwitchSubMode(cfg.collectMode || 'workbooks');
@@ -4318,6 +4325,7 @@ Here is a summary of what I currently have recorded for your work in the course.
           titleMatchMode: document.getElementById('cal-titleMatchMode').value,
           startDate: document.getElementById('cal-startDate').value,
           endDate: document.getElementById('cal-endDate').value,
+          enableNameFallback: document.getElementById('cal-nameFallback').checked,
           filterCol: document.getElementById('col-filterCol').value,
           filterOp: document.getElementById('col-filterOp').value,
           filterValue: document.getElementById('col-filterValue').value.trim()
@@ -4378,6 +4386,29 @@ Here is a summary of what I currently have recorded for your work in the course.
             `<br><span style="color:#b06000;"><strong>Multiple bookings (${res.multiple.length}):</strong></span><br>` +
               res.multiple
                 .map(m => `• ${escapeHtml(m.name)}: ${m.allSlots.map(escapeHtml).join(', ')}`)
+                .join('<br>')
+          );
+        }
+
+        if (res.nameMatched && res.nameMatched.length > 0) {
+          parts.push(
+            `<br><span style="color:#1a73e8;"><strong>Matched by name (${res.nameMatched.length}):</strong></span><br>` +
+              res.nameMatched
+                .map(n => `• ${escapeHtml(n.name)} (via ${escapeHtml((n.bookedEmails || []).join(', '))})`)
+                .join('<br>')
+          );
+        }
+
+        if (res.unmatchedEvents && res.unmatchedEvents.length > 0) {
+          parts.push(
+            `<br><span style="color:#b06000;"><strong>Unmatched calendar events (${res.unmatchedEvents.length}):</strong></span><br>` +
+              res.unmatchedEvents
+                .map(
+                  ev =>
+                    `• ${escapeHtml(ev.title)} — ${escapeHtml(ev.slot)} (${escapeHtml(
+                      (ev.guestEmails || []).join(', ')
+                    )})`
+                )
                 .join('<br>')
           );
         }

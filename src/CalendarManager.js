@@ -35,6 +35,8 @@ function previewCalendarBookings(options) {
     bookedCount: scan.booked.length,
     multipleCount: scan.multiple.length,
     unbookedCount: scan.unbooked.length,
+    nameMatchedCount: scan.nameMatched.length,
+    unmatchedEventsCount: scan.unmatchedEvents.length,
     skippedFilter: scan.skippedFilter,
     matchedEventsCount: scan.matchedEventsCount,
     booked: scan.booked.map(r => ({
@@ -44,6 +46,7 @@ function previewCalendarBookings(options) {
       count: r.count,
       cellValue: r.cellValue,
       allSlots: r.allSlots,
+      matchedByName: r.matchedByName,
     })),
     multiple: scan.multiple.map(r => ({
       row: r.row,
@@ -53,6 +56,13 @@ function previewCalendarBookings(options) {
       cellValue: r.cellValue,
       allSlots: r.allSlots,
     })),
+    nameMatched: scan.nameMatched.map(r => ({
+      row: r.row,
+      name: r.name,
+      cellValue: r.cellValue,
+      bookedEmails: r.nameMatchedEmails,
+    })),
+    unmatchedEvents: scan.unmatchedEvents,
     unbooked: scan.unbooked.map(r => ({
       row: r.row,
       name: r.name,
@@ -96,6 +106,8 @@ function syncCalendarBookings(options) {
     bookedCount: scan.booked.length,
     multipleCount: scan.multiple.length,
     unbookedCount: scan.unbooked.length,
+    nameMatchedCount: scan.nameMatched.length,
+    unmatchedEventsCount: scan.unmatchedEvents.length,
     skippedFilter: scan.skippedFilter,
     matchedEventsCount: scan.matchedEventsCount,
     multiple: scan.multiple.map(r => ({
@@ -104,6 +116,13 @@ function syncCalendarBookings(options) {
       count: r.count,
       allSlots: r.allSlots,
     })),
+    nameMatched: scan.nameMatched.map(r => ({
+      row: r.row,
+      name: r.name,
+      cellValue: r.cellValue,
+      bookedEmails: r.nameMatchedEmails,
+    })),
+    unmatchedEvents: scan.unmatchedEvents,
     unbooked: scan.unbooked.map(r => ({
       row: r.row,
       name: r.name,
@@ -130,6 +149,47 @@ function parseCalendarDateBound_(dateStr, isEndOfDay) {
 
 function formatBookingSlot_(dateObj) {
   return Utilities.formatDate(dateObj, Session.getScriptTimeZone(), 'EEE M/d h:mm a');
+}
+
+/**
+ * Tokenizes text into normalized lowercase word tokens (stripping punctuation & accents)
+ * for safe first+last name fallback matching against calendar event titles.
+ */
+function tokenizeNameText_(text) {
+  const normalized = String(text || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+  return normalized ? normalized.split(/\s+/) : [];
+}
+
+/**
+ * Builds unique `{ first, last }` token pairs from a roster name (covering both
+ * legal name and preferred name in `(...)` or `/`).
+ */
+function buildStudentNameVariants_(rawName) {
+  const raw = String(rawName || '').trim();
+  if (!raw) return [];
+
+  const seen = {};
+  const variants = [];
+  const addFullName = fullName => {
+    const tokens = tokenizeNameText_(fullName);
+    if (tokens.length < 2) return;
+    const first = tokens[0];
+    const last = tokens[tokens.length - 1];
+    const key = `${first}|${last}`;
+    if (!seen[key]) {
+      seen[key] = true;
+      variants.push({ first: first, last: last });
+    }
+  };
+
+  addFullName(parseStudentName_(raw, true).displayName);
+  addFullName(parseStudentName_(raw, false).displayName);
+  return variants;
 }
 
 function scanCalendarBookings_(options) {
@@ -160,18 +220,19 @@ function scanCalendarBookings_(options) {
   const endRow = opts.endRow ? Math.min(lastRow, parseInt(opts.endRow, 10)) : lastRow;
 
   const matchMode = opts.titleMatchMode === 'contains' ? 'contains' : 'starts_with';
+  const enableNameFallback = opts.enableNameFallback !== false;
   const needle = titleFilter.toLowerCase();
 
+  // 1. Collect all matching calendar events with active (non-declined) guests
   const calendar = CalendarApp.getDefaultCalendar();
-  const events = calendar.getEvents(startDate, endDate) || [];
-  const bookingsByEmail = {};
-  let matchedEventsCount = 0;
+  const rawEvents = calendar.getEvents(startDate, endDate) || [];
+  const matchingEvents = [];
 
   const declinedStatus =
     typeof CalendarApp !== 'undefined' && CalendarApp.GuestStatus ? CalendarApp.GuestStatus.NO : 'NO';
 
-  for (let i = 0; i < events.length; i++) {
-    const ev = events[i];
+  for (let i = 0; i < rawEvents.length; i++) {
+    const ev = rawEvents[i];
     const title = String(ev.getTitle() || '').trim();
     const titleLower = title.toLowerCase();
     const matches =
@@ -190,21 +251,20 @@ function scanCalendarBookings_(options) {
     }
 
     if (activeGuests.length === 0) continue;
-    matchedEventsCount++;
 
     const startTime = ev.getStartTime();
-    const startMs = startTime.getTime();
-    const slotLabel = formatBookingSlot_(startTime);
-
-    activeGuests.forEach(email => {
-      if (!bookingsByEmail[email]) bookingsByEmail[email] = [];
-      bookingsByEmail[email].push({ ms: startMs, label: slotLabel, title: title });
+    matchingEvents.push({
+      ms: startTime.getTime(),
+      label: formatBookingSlot_(startTime),
+      title: title,
+      titleTokens: tokenizeNameText_(title),
+      guestEmails: activeGuests,
+      matched: false,
     });
   }
 
-  Object.keys(bookingsByEmail).forEach(email => {
-    bookingsByEmail[email].sort((a, b) => a.ms - b.ms);
-  });
+  matchingEvents.sort((a, b) => a.ms - b.ms);
+  const matchedEventsCount = matchingEvents.length;
 
   if (startRow > endRow || endRow < 1 || lastCol < 1) {
     return {
@@ -214,17 +274,21 @@ function scanCalendarBookings_(options) {
       rows: [],
       booked: [],
       multiple: [],
+      nameMatched: [],
+      unmatchedEvents: matchingEvents.map(ev => ({
+        title: ev.title,
+        slot: ev.label,
+        guestEmails: ev.guestEmails,
+      })),
       unbooked: [],
     };
   }
 
+  // 2. Read eligible student rows
   const numRows = endRow - startRow + 1;
   const data = sheet.getRange(startRow, 1, numRows, lastCol).getDisplayValues();
-
-  const rows = [];
-  const booked = [];
-  const multiple = [];
-  const unbooked = [];
+  const students = [];
+  const studentByEmail = {};
   let skippedFilter = 0;
 
   for (let i = 0; i < data.length; i++) {
@@ -241,35 +305,114 @@ function scanCalendarBookings_(options) {
     }
 
     const emailKey = email.toLowerCase();
-    const slots = bookingsByEmail[emailKey] || [];
-    const displayName = rawName || email;
+    const stu = {
+      row: rowNum,
+      name: rawName || email,
+      email: email,
+      emailKey: emailKey,
+      nameVariants: buildStudentNameVariants_(rawName),
+      slots: [],
+    };
+    students.push(stu);
+    if (!studentByEmail[emailKey]) studentByEmail[emailKey] = [];
+    studentByEmail[emailKey].push(stu);
+  }
+
+  // 3. Pass 1: Exact guest email match
+  matchingEvents.forEach(ev => {
+    ev.guestEmails.forEach(gEmail => {
+      const targets = studentByEmail[gEmail];
+      if (targets && targets.length > 0) {
+        ev.matched = true;
+        targets.forEach(stu => {
+          stu.slots.push({
+            ms: ev.ms,
+            label: ev.label,
+            title: ev.title,
+            matchType: 'email',
+            guestEmail: gEmail,
+          });
+        });
+      }
+    });
+  });
+
+  // 4. Pass 2: Unambiguous first+last name fallback for remaining unmatched events
+  if (enableNameFallback) {
+    matchingEvents.forEach(ev => {
+      if (ev.matched) return;
+      const tokenSet = {};
+      ev.titleTokens.forEach(t => (tokenSet[t] = true));
+
+      const candidates = students.filter(stu =>
+        stu.nameVariants.some(v => tokenSet[v.first] && tokenSet[v.last])
+      );
+
+      if (candidates.length === 1) {
+        ev.matched = true;
+        candidates[0].slots.push({
+          ms: ev.ms,
+          label: ev.label,
+          title: ev.title,
+          matchType: 'name',
+          guestEmail: ev.guestEmails[0] || '',
+        });
+      }
+    });
+  }
+
+  // 5. Build final row entries + unmatched events safety list
+  const rows = [];
+  const booked = [];
+  const multiple = [];
+  const nameMatched = [];
+  const unbooked = [];
+
+  students.forEach(stu => {
+    stu.slots.sort((a, b) => a.ms - b.ms);
+    const slots = stu.slots;
+    const allSlots = slots.map(s => s.label);
+    const nameMatchedEmails = [];
+    slots.forEach(s => {
+      if (s.matchType === 'name' && s.guestEmail && nameMatchedEmails.indexOf(s.guestEmail) === -1) {
+        nameMatchedEmails.push(s.guestEmail);
+      }
+    });
+    const matchedByName = nameMatchedEmails.length > 0;
 
     let cellValue = '';
     let note = '';
-    const allSlots = slots.map(s => s.label);
 
     if (slots.length === 1) {
       cellValue = slots[0].label;
+      if (slots[0].matchType === 'name') {
+        note = `Matched by name (booked via ${slots[0].guestEmail})`;
+      }
     } else if (slots.length > 1) {
       const latest = slots[slots.length - 1];
       const extraCount = slots.length - 1;
       cellValue = `${latest.label} (+${extraCount})`;
       const noteLines = [`All matching bookings (${slots.length}):`];
       slots.forEach((s, idx) => {
-        const tag = idx === slots.length - 1 ? ' (latest)' : '';
-        noteLines.push(`• ${s.label}${tag}`);
+        const tags = [];
+        if (idx === slots.length - 1) tags.push('latest');
+        if (s.matchType === 'name' && s.guestEmail) tags.push(`via ${s.guestEmail}`);
+        const suffix = tags.length ? ` (${tags.join(', ')})` : '';
+        noteLines.push(`• ${s.label}${suffix}`);
       });
       note = noteLines.join('\n');
     }
 
     const entry = {
-      row: rowNum,
-      name: displayName,
-      email: email,
+      row: stu.row,
+      name: stu.name,
+      email: stu.email,
       count: slots.length,
       cellValue: cellValue,
       note: note,
       allSlots: allSlots,
+      matchedByName: matchedByName,
+      nameMatchedEmails: nameMatchedEmails,
     };
 
     rows.push(entry);
@@ -278,8 +421,17 @@ function scanCalendarBookings_(options) {
     } else {
       booked.push(entry);
       if (slots.length > 1) multiple.push(entry);
+      if (matchedByName) nameMatched.push(entry);
     }
-  }
+  });
+
+  const unmatchedEvents = matchingEvents
+    .filter(ev => !ev.matched)
+    .map(ev => ({
+      title: ev.title,
+      slot: ev.label,
+      guestEmails: ev.guestEmails,
+    }));
 
   return {
     sheet: sheet,
@@ -288,6 +440,8 @@ function scanCalendarBookings_(options) {
     rows: rows,
     booked: booked,
     multiple: multiple,
+    nameMatched: nameMatched,
+    unmatchedEvents: unmatchedEvents,
     unbooked: unbooked,
   };
 }

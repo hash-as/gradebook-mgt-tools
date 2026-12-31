@@ -957,3 +957,67 @@ test('CalendarManager matches primary calendar bookings, notes multiples, and cl
   assert.equal(filteredSheet._data[1][2], '12-15 14:30');
   assert.equal(filteredSheet._data[2][2], 'Keep untouched');
 });
+
+test('CalendarManager falls back to unambiguous preferred/legal name matching for personal emails and surfaces unmatched events', () => {
+  const sheet = createMockSheet('Roster', [
+    ['Name', 'Email', 'EoS Check-In'],
+    ['Jonathan (Jon) Doe', 'jdoe@macalester.edu', ''],
+    ['Maya Lin', 'mlin@macalester.edu', ''],
+  ]);
+
+  const makeEvent = (title, isoStart, email) => ({
+    getTitle: () => title,
+    getStartTime: () => new Date(isoStart),
+    getGuestList: () => [{ getEmail: () => email, getGuestStatus: () => 'YES' }],
+  });
+
+  const mockEvents = [
+    // Jon booked using his personal Gmail + preferred name in title
+    makeEvent('EoS Check In (Jon Doe)', '2026-12-16T15:00:00Z', 'jondoe99@gmail.com'),
+    // Someone booked with initials only and a personal email -> cannot auto-match safely
+    makeEvent('EoS Check In (ML)', '2026-12-17T11:00:00Z', 'mystery@gmail.com'),
+  ];
+
+  const ctx = loadContext(['Utils.js', 'CalendarManager.js'], {
+    SpreadsheetApp: {
+      getActiveSpreadsheet: () => ({
+        getSheetByName: () => sheet,
+        getActiveSheet: () => sheet,
+      }),
+    },
+    CalendarApp: {
+      GuestStatus: { YES: 'YES', NO: 'NO' },
+      getDefaultCalendar: () => ({ getEvents: () => mockEvents }),
+    },
+    Utilities: { formatDate: d => d.toISOString().slice(5, 16).replace('T', ' ') },
+    Session: { getScriptTimeZone: () => 'UTC' },
+  });
+
+  const res = plain(
+    ctx.syncCalendarBookings({
+      sheetName: 'Roster',
+      headerRow: 1,
+      nameCol: 'A',
+      emailCol: 'B',
+      destCol: 'C',
+      titleFilter: 'EoS Check In',
+      startDate: '2026-12-01',
+      endDate: '2026-12-20',
+      enableNameFallback: true,
+    })
+  );
+
+  assert.equal(res.bookedCount, 1);
+  assert.equal(res.nameMatchedCount, 1);
+  assert.equal(res.nameMatched[0].name, 'Jonathan (Jon) Doe');
+  assert.deepEqual(res.nameMatched[0].bookedEmails, ['jondoe99@gmail.com']);
+  assert.equal(sheet._data[1][2], '12-16 15:00');
+  assert.equal(sheet._notes['2,3'], 'Matched by name (booked via jondoe99@gmail.com)');
+
+  // Unmatched event surfaced safely instead of silently dropped
+  assert.equal(res.unmatchedEventsCount, 1);
+  assert.equal(res.unmatchedEvents[0].title, 'EoS Check In (ML)');
+  assert.deepEqual(res.unmatchedEvents[0].guestEmails, ['mystery@gmail.com']);
+  assert.equal(res.unbookedCount, 1);
+  assert.equal(res.unbooked[0].name, 'Maya Lin');
+});
