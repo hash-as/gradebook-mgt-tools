@@ -940,8 +940,183 @@ function applyEmailPlaceholders_(text, student, headers) {
 }
 
 /**
- * Renders message text into HTML paragraphs, optionally styling standalone `{{Column}}`
- * blocks as shaded left-accent callout boxes when `calloutStyle` is enabled.
+ * Renders inline Markdown formatting (`**bold**`, `*italic*`, `~~strike~~`, `` `code` ``,
+ * and `[label](https://...)` links) into safe, email-client-compatible inline HTML.
+ * Escapes all raw HTML first so student text like `Nice <work>!` is never treated as markup.
+ */
+function renderMarkdownInlineHtml_(text) {
+  const codeTokens = [];
+  // Extract inline `code` spans first so Markdown markers inside them are left untouched
+  let working = String(text || '').replace(/`([^`\r\n]+)`/g, (_m, code) => {
+    const idx = codeTokens.length;
+    codeTokens.push(
+      `<code style="background:#f1f3f4;padding:1px 4px;border-radius:3px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12.5px;">${escapeHtml_(
+        code
+      )}</code>`
+    );
+    return `\u0000CODE${idx}\u0000`;
+  });
+
+  // Extract [label](url) links before escaping so & in URLs is escaped cleanly once
+  const linkTokens = [];
+  working = working.replace(/\[([^\]\r\n]+)\]\((https?:\/\/[^\s)]+|mailto:[^\s)]+)\)/g, (_m, label, url) => {
+    const idx = linkTokens.length;
+    linkTokens.push({ label: label, url: url });
+    return `\u0000LINK${idx}\u0000`;
+  });
+
+  let html = escapeHtml_(working);
+
+  // Bold + italic, bold, italic, strikethrough
+  html = html.replace(/\*\*\*([^\s*](?:[^*]*?[^\s*])?)\*\*\*/g, '<strong><em>$1</em></strong>');
+  html = html.replace(/\*\*([^\s*](?:[^*]*?[^\s*])?)\*\*/g, '<strong>$1</strong>');
+  html = html.replace(/(^|[\s(>])__([^\s_](?:[^_]*?[^\s_])?)__(?=$|[\s.,;:!?<)])/g, '$1<strong>$2</strong>');
+  html = html.replace(/\*([^\s*](?:[^*]*?[^\s*])?)\*/g, '<em>$1</em>');
+  html = html.replace(/(^|[\s(>])_([^\s_](?:[^_]*?[^\s_])?)_(?=$|[\s.,;:!?<)])/g, '$1<em>$2</em>');
+  html = html.replace(/~~([^\s~](?:[^~]*?[^\s~])?)~~/g, '<s>$1</s>');
+
+  // Restore links (allowing inline bold/italic inside the link label too)
+  html = html.replace(/\u0000LINK(\d+)\u0000/g, (_m, idxStr) => {
+    const link = linkTokens[Number(idxStr)];
+    if (!link) return '';
+    const inner = renderMarkdownInlineHtml_(link.label);
+    return `<a href="${escapeHtml_(link.url)}" target="_blank" style="color:#1a73e8;text-decoration:underline;">${inner}</a>`;
+  });
+
+  // Restore code spans
+  html = html.replace(/\u0000CODE(\d+)\u0000/g, (_m, idxStr) => codeTokens[Number(idxStr)] || '');
+
+  return html;
+}
+
+/**
+ * Renders a Markdown text block (supporting headings, bullet/numbered lists,
+ * blockquotes, horizontal rules, and paragraphs) into inline-styled HTML.
+ */
+function renderMarkdownBlockHtml_(blockText, opts) {
+  const compact = Boolean(opts && opts.compact);
+  const lines = String(blockText || '').split(/\r?\n/);
+  const nodes = [];
+  let i = 0;
+
+  while (i < lines.length) {
+    const line = lines[i];
+    const trimmed = line.trim();
+    if (!trimmed) {
+      i++;
+      continue;
+    }
+
+    // Horizontal rule
+    if (/^(?:---+|\*\*\*+|___+)$/.test(trimmed)) {
+      nodes.push({ type: 'hr' });
+      i++;
+      continue;
+    }
+
+    // Heading (#, ##, ###)
+    const headingMatch = trimmed.match(/^(#{1,3})\s+(.+)$/);
+    if (headingMatch) {
+      nodes.push({ type: 'heading', level: headingMatch[1].length, text: headingMatch[2].trim() });
+      i++;
+      continue;
+    }
+
+    // Unordered list (- item, * item, • item)
+    if (/^(?:[-*•])\s+/.test(trimmed)) {
+      const items = [];
+      while (i < lines.length && /^(?:[-*•])\s+/.test(lines[i].trim())) {
+        items.push(lines[i].trim().replace(/^(?:[-*•])\s+/, ''));
+        i++;
+      }
+      nodes.push({ type: 'ul', items: items });
+      continue;
+    }
+
+    // Ordered list (1. item, 2. item)
+    if (/^\d+\.\s+/.test(trimmed)) {
+      const items = [];
+      while (i < lines.length && /^\d+\.\s+/.test(lines[i].trim())) {
+        items.push(lines[i].trim().replace(/^\d+\.\s+/, ''));
+        i++;
+      }
+      nodes.push({ type: 'ol', items: items });
+      continue;
+    }
+
+    // Blockquote (> line)
+    if (/^>\s?/.test(trimmed)) {
+      const quoteLines = [];
+      while (i < lines.length && /^>\s?/.test(lines[i].trim())) {
+        quoteLines.push(lines[i].trim().replace(/^>\s?/, ''));
+        i++;
+      }
+      nodes.push({ type: 'quote', lines: quoteLines });
+      continue;
+    }
+
+    // Regular paragraph (consume until next block syntax)
+    const paraLines = [];
+    while (i < lines.length) {
+      const cur = lines[i].trim();
+      if (
+        !cur ||
+        /^(?:---+|\*\*\*+|___+)$/.test(cur) ||
+        /^#{1,3}\s+/.test(cur) ||
+        /^(?:[-*•])\s+/.test(cur) ||
+        /^\d+\.\s+/.test(cur) ||
+        /^>\s?/.test(cur)
+      ) {
+        break;
+      }
+      paraLines.push(cur);
+      i++;
+    }
+    if (paraLines.length > 0) {
+      nodes.push({ type: 'p', lines: paraLines });
+    }
+  }
+
+  return nodes
+    .map((node, idx) => {
+      const isLast = idx === nodes.length - 1;
+      const mb = compact && isLast ? '0' : compact ? '8px' : '12px';
+
+      if (node.type === 'hr') {
+        return `<hr style="border:none;border-top:1px solid #dadce0;margin:14px 0;">`;
+      }
+      if (node.type === 'heading') {
+        const sizes = { 1: '17px', 2: '15.5px', 3: '14.5px' };
+        const tag = node.level === 1 ? 'h2' : node.level === 2 ? 'h3' : 'h4';
+        return `<${tag} style="margin:0 0 ${compact && isLast ? '0' : '8px'} 0;font-size:${sizes[node.level]};font-weight:700;color:#1f3a5f;line-height:1.3;">${renderMarkdownInlineHtml_(
+          node.text
+        )}</${tag}>`;
+      }
+      if (node.type === 'ul' || node.type === 'ol') {
+        const tag = node.type;
+        const itemsHtml = node.items
+          .map(
+            (it, itemIdx) =>
+              `<li style="margin:0 0 ${itemIdx < node.items.length - 1 ? '4px' : '0'} 0;">${renderMarkdownInlineHtml_(
+                it
+              )}</li>`
+          )
+          .join('');
+        return `<${tag} style="margin:0 0 ${mb} 0;padding-left:20px;">${itemsHtml}</${tag}>`;
+      }
+      if (node.type === 'quote') {
+        const inner = node.lines.map(renderMarkdownInlineHtml_).join('<br>');
+        return `<blockquote style="margin:0 0 ${mb} 0;padding:8px 12px;border-left:3px solid #dadce0;color:#5f6368;background:#f8f9fa;border-radius:0 4px 4px 0;">${inner}</blockquote>`;
+      }
+      const paraHtml = node.lines.map(renderMarkdownInlineHtml_).join('<br>');
+      return `<p style="margin:0 0 ${mb} 0;">${paraHtml}</p>`;
+    })
+    .join('');
+}
+
+/**
+ * Renders message text (with Markdown support) into HTML blocks, optionally styling
+ * standalone `{{Column}}` blocks as shaded left-accent callout boxes when `calloutStyle` is enabled.
  */
 function renderMessageBlocksHtml_(rawText, student, headers, calloutStyle) {
   const trimmed = String(rawText || '').trim();
@@ -960,12 +1135,9 @@ function renderMessageBlocksHtml_(rawText, student, headers, calloutStyle) {
         if (idx !== -1 && student && Array.isArray(student.rowValues)) {
           const cellVal = String(student.rowValues[idx] || '').trim();
           if (!cellVal) return ''; // Omit empty callout card cleanly
-          const innerHtml = cellVal
-            .split(/\r?\n\r?\n+/)
-            .map((p, i, arr) => {
-              const margin = i < arr.length - 1 ? '0 0 8px 0' : '0';
-              return `<p style="margin:${margin};">${escapeHtml_(p.trim()).replace(/\r?\n/g, '<br>')}</p>`;
-            })
+          const cellBlocks = cellVal.split(/\r?\n\r?\n+/).filter(p => p.trim());
+          const innerHtml = cellBlocks
+            .map((p, i, arr) => renderMarkdownBlockHtml_(p.trim(), { compact: i === arr.length - 1 }))
             .join('');
           return `<div style="background:#f4f7fb;border:1px solid #d2e3fc;border-left:4px solid #1f3a5f;border-radius:0 6px 6px 0;padding:12px 16px;margin:14px 0;color:#202124;font-size:14px;line-height:1.55;">${innerHtml}</div>`;
         }
@@ -973,7 +1145,7 @@ function renderMessageBlocksHtml_(rawText, student, headers, calloutStyle) {
 
       const resolved = applyEmailPlaceholders_(cleanBlock, student, headers).trim();
       if (!resolved) return '';
-      return `<p style="margin:0 0 12px 0;">${escapeHtml_(resolved).replace(/\r?\n/g, '<br>')}</p>`;
+      return renderMarkdownBlockHtml_(resolved, { compact: false });
     })
     .filter(Boolean)
     .join('');

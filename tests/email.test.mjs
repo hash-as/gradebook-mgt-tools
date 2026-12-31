@@ -235,3 +235,59 @@ test('no-table emails resolve {{Column}} placeholders and style standalone block
   assert.ok(!plainRes.htmlBody.includes('border-left:4px solid #1f3a5f'));
   assert.ok(plainRes.htmlBody.includes('Strong explanation of base cases.'));
 });
+
+test('Email body renders Markdown (bold, italic, links, headings, lists, quotes, code) safely', () => {
+  const ctx = loadEmailContext();
+  const headers = ['Name', 'Email', 'Notes'];
+  const student = {
+    row: 2,
+    name: 'Maya Lin',
+    firstName: 'Maya',
+    email: 'maya@school.edu',
+    rowValues: ['Maya Lin', 'maya@school.edu', '**Great progress** on `lab_2`!'],
+  };
+
+  const payload = ctx.buildEmailPayloads_(
+    student,
+    [],
+    headers,
+    {
+      subject: 'Check-in',
+      introText: [
+        'Hi **<FirstName>**,',
+        '',
+        '## Next Steps',
+        '- Review [the rubric](https://example.com/rubric?a=1&b=2)',
+        '- Revise *Checkpoint 2* and `my_func`',
+        '',
+        '1. First item',
+        '2. Second item',
+        '',
+        '> Office hours are Tue/Thu 2–4pm',
+        '',
+        '{{Notes}}',
+      ].join('\n'),
+      closingText: 'Best,\n*Prof. Smith*',
+      calloutStyle: true,
+    },
+    { isTest: false }
+  );
+
+  assert.ok(payload.htmlBody.includes('Hi <strong>Maya</strong>,'));
+  assert.ok(payload.htmlBody.includes('<h3 ') && payload.htmlBody.includes('Next Steps</h3>'));
+  assert.ok(payload.htmlBody.includes('<ul '));
+  assert.ok(
+    payload.htmlBody.includes(
+      '<a href="https://example.com/rubric?a=1&amp;b=2" target="_blank" style="color:#1a73e8;text-decoration:underline;">the rubric</a>'
+    )
+  );
+  assert.ok(payload.htmlBody.includes('<em>Checkpoint 2</em>'));
+  assert.ok(payload.htmlBody.includes('>my_func</code>'));
+  assert.ok(payload.htmlBody.includes('<ol ') && payload.htmlBody.includes('First item</li>'));
+  assert.ok(payload.htmlBody.includes('<blockquote ') && payload.htmlBody.includes('Office hours are Tue/Thu 2–4pm'));
+  // Markdown inside standalone {{Notes}} callout box
+  assert.ok(payload.htmlBody.includes('<strong>Great progress</strong>'));
+  assert.ok(payload.htmlBody.includes('>lab_2</code>'));
+  // Markdown in closing text
+  assert.ok(payload.htmlBody.includes('<em>Prof. Smith</em>'));
+});
