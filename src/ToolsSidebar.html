@@ -4368,7 +4368,7 @@ Here is a summary of what I currently have recorded for your work in the course.
         }
       }
 
-      function calRenderPreviewBox(res) {
+      function calRenderPreviewBox(res, { isAfterSync = false } = {}) {
         const pDiv = document.getElementById('cal-previewArea');
         pDiv.style.display = 'block';
         pDiv.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -4378,8 +4378,44 @@ Here is a summary of what I currently have recorded for your work in the course.
         parts.push(
           `<strong>${res.bookedCount} Booked</strong> · <strong style="color:${
             res.unbookedCount > 0 ? '#c5221f' : '#137333'
-          };">${res.unbookedCount} Not Booked</strong> <span style="color:#5f6368;">(${res.matchedEventsCount} calendar events${escapeHtml(skipFilterNote)})</span>`
+          };">${res.unbookedCount} Not Booked</strong> <span style="color:#5f6368;">(${res.matchedEventsCount} events${escapeHtml(skipFilterNote)})</span>`
         );
+
+        if (isAfterSync) {
+          parts.push('<span style="color:#137333;">&#x2713; Sheet is now synced with Calendar.</span>');
+        } else if (res.hasDestCol) {
+          if (res.changesCount === 0) {
+            parts.push('<span style="color:#137333;">&#x2713; Sheet is already up to date (0 changes needed).</span>');
+          } else {
+            const diffBits = [];
+            if (res.newCount > 0) diffBits.push(`${res.newCount} new`);
+            if (res.changedCount > 0) diffBits.push(`${res.changedCount} updated`);
+            if (res.clearedCount > 0) diffBits.push(`${res.clearedCount} to clear`);
+            parts.push(
+              `<span style="color:#1a73e8;"><strong>Pending sync:</strong> ${diffBits.join(', ')} — click Sync Bookings to write.</span>`
+            );
+          }
+        } else {
+          parts.push('<span style="color:#b06000;">Select a Booking Col above to compare &amp; sync with the sheet.</span>');
+        }
+
+        if (res.booked && res.booked.length > 0) {
+          const stateBadge = b => {
+            if (b.syncState === 'synced') return ' <span style="color:#137333;">[synced]</span>';
+            if (b.syncState === 'new') return ' <span style="color:#1a73e8;">[new]</span>';
+            if (b.syncState === 'changed') return ' <span style="color:#b06000;">[updated]</span>';
+            return '';
+          };
+          parts.push(
+            `<br><strong>Booked (${res.booked.length}):</strong><br>` +
+              res.booked
+                .map(b => {
+                  const nameTag = b.matchedByName ? ' <span style="color:#1a73e8;">[name]</span>' : '';
+                  return `• ${escapeHtml(b.name)}: ${escapeHtml(b.cellValue)}${stateBadge(b)}${nameTag}`;
+                })
+                .join('<br>')
+          );
+        }
 
         if (res.multiple && res.multiple.length > 0) {
           parts.push(
@@ -4416,7 +4452,15 @@ Here is a summary of what I currently have recorded for your work in the course.
         if (res.unbooked && res.unbooked.length > 0) {
           parts.push(
             `<br><strong>Not booked yet (${res.unbooked.length}):</strong><br>` +
-              res.unbooked.map(u => `• Row ${u.row}: ${escapeHtml(u.name)}`).join('<br>')
+              res.unbooked
+                .map(u => {
+                  const clearTag =
+                    u.syncState === 'cleared'
+                      ? ` <span style="color:#c5221f;">[will clear "${escapeHtml(u.currentVal)}"]</span>`
+                      : '';
+                  return `• Row ${u.row}: ${escapeHtml(u.name)}${clearTag}`;
+                })
+                .join('<br>')
           );
         } else {
           parts.push('<br><span style="color:#137333;">Everyone in range has booked!</span>');
@@ -4437,7 +4481,7 @@ Here is a summary of what I currently have recorded for your work in the course.
 
         try {
           const res = await callBackend('previewCalendarBookings', opts);
-          calRenderPreviewBox(res);
+          calRenderPreviewBox(res, { isAfterSync: false });
           calUpdateEmailHandoff(res.unbookedCount);
         } catch (err) {
           pDiv.innerHTML = '<span style="color:#d93025;">Error: ' + escapeHtml(err.message) + '</span>';
@@ -4455,7 +4499,7 @@ Here is a summary of what I currently have recorded for your work in the course.
 
           try {
             const res = await callBackend('syncCalendarBookings', opts);
-            calRenderPreviewBox(res);
+            calRenderPreviewBox(res, { isAfterSync: true });
             calUpdateEmailHandoff(res.unbookedCount);
             const multiNote = res.multipleCount > 0 ? ` (${res.multipleCount} with multiple—details in cell notes)` : '';
             statusDiv.innerHTML =

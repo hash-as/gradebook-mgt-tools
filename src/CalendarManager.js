@@ -39,12 +39,20 @@ function previewCalendarBookings(options) {
     unmatchedEventsCount: scan.unmatchedEvents.length,
     skippedFilter: scan.skippedFilter,
     matchedEventsCount: scan.matchedEventsCount,
+    hasDestCol: scan.hasDestCol,
+    changesCount: scan.changesCount,
+    newCount: scan.newCount,
+    changedCount: scan.changedCount,
+    clearedCount: scan.clearedCount,
+    alreadySyncedCount: scan.alreadySyncedCount,
     booked: scan.booked.map(r => ({
       row: r.row,
       name: r.name,
       email: r.email,
       count: r.count,
       cellValue: r.cellValue,
+      currentVal: r.currentVal,
+      syncState: r.syncState,
       allSlots: r.allSlots,
       matchedByName: r.matchedByName,
     })),
@@ -67,6 +75,8 @@ function previewCalendarBookings(options) {
       row: r.row,
       name: r.name,
       email: r.email,
+      currentVal: r.currentVal,
+      syncState: r.syncState,
     })),
   };
 }
@@ -110,6 +120,23 @@ function syncCalendarBookings(options) {
     unmatchedEventsCount: scan.unmatchedEvents.length,
     skippedFilter: scan.skippedFilter,
     matchedEventsCount: scan.matchedEventsCount,
+    hasDestCol: scan.hasDestCol,
+    changesCount: scan.changesCount,
+    newCount: scan.newCount,
+    changedCount: scan.changedCount,
+    clearedCount: scan.clearedCount,
+    alreadySyncedCount: scan.alreadySyncedCount,
+    booked: scan.booked.map(r => ({
+      row: r.row,
+      name: r.name,
+      email: r.email,
+      count: r.count,
+      cellValue: r.cellValue,
+      currentVal: r.cellValue,
+      syncState: 'synced',
+      allSlots: r.allSlots,
+      matchedByName: r.matchedByName,
+    })),
     multiple: scan.multiple.map(r => ({
       row: r.row,
       name: r.name,
@@ -127,6 +154,8 @@ function syncCalendarBookings(options) {
       row: r.row,
       name: r.name,
       email: r.email,
+      currentVal: '',
+      syncState: 'synced',
     })),
   };
 }
@@ -212,6 +241,7 @@ function scanCalendarBookings_(options) {
   const emailColIdx = letterToColumn(opts.emailCol);
   if (!emailColIdx) throw new Error('Please select a valid Email Column.');
   const nameColIdx = opts.nameCol ? letterToColumn(opts.nameCol) : 0;
+  const destColIdx = opts.destCol ? letterToColumn(opts.destCol) : 0;
 
   const headerRow = Math.max(1, parseInt(opts.headerRow, 10) || 1);
   const lastRow = sheet.getLastRow();
@@ -271,6 +301,12 @@ function scanCalendarBookings_(options) {
       sheet: sheet,
       matchedEventsCount: matchedEventsCount,
       skippedFilter: 0,
+      hasDestCol: destColIdx > 0,
+      changesCount: 0,
+      newCount: 0,
+      changedCount: 0,
+      clearedCount: 0,
+      alreadySyncedCount: 0,
       rows: [],
       booked: [],
       multiple: [],
@@ -305,11 +341,14 @@ function scanCalendarBookings_(options) {
     }
 
     const emailKey = email.toLowerCase();
+    const currentDestVal =
+      destColIdx && destColIdx <= rowValues.length ? String(rowValues[destColIdx - 1] || '').trim() : '';
     const stu = {
       row: rowNum,
       name: rawName || email,
       email: email,
       emailKey: emailKey,
+      currentDestVal: currentDestVal,
       nameVariants: buildStudentNameVariants_(rawName),
       slots: [],
     };
@@ -367,6 +406,10 @@ function scanCalendarBookings_(options) {
   const multiple = [];
   const nameMatched = [];
   const unbooked = [];
+  let newCount = 0;
+  let changedCount = 0;
+  let clearedCount = 0;
+  let alreadySyncedCount = 0;
 
   students.forEach(stu => {
     stu.slots.sort((a, b) => a.ms - b.ms);
@@ -403,12 +446,32 @@ function scanCalendarBookings_(options) {
       note = noteLines.join('\n');
     }
 
+    let syncState = 'unknown';
+    if (destColIdx > 0) {
+      const cur = stu.currentDestVal;
+      if (cur === cellValue) {
+        syncState = 'synced';
+        alreadySyncedCount++;
+      } else if (!cur && cellValue) {
+        syncState = 'new';
+        newCount++;
+      } else if (cur && !cellValue) {
+        syncState = 'cleared';
+        clearedCount++;
+      } else {
+        syncState = 'changed';
+        changedCount++;
+      }
+    }
+
     const entry = {
       row: stu.row,
       name: stu.name,
       email: stu.email,
       count: slots.length,
       cellValue: cellValue,
+      currentVal: stu.currentDestVal,
+      syncState: syncState,
       note: note,
       allSlots: allSlots,
       matchedByName: matchedByName,
@@ -437,6 +500,12 @@ function scanCalendarBookings_(options) {
     sheet: sheet,
     matchedEventsCount: matchedEventsCount,
     skippedFilter: skippedFilter,
+    hasDestCol: destColIdx > 0,
+    changesCount: newCount + changedCount + clearedCount,
+    newCount: newCount,
+    changedCount: changedCount,
+    clearedCount: clearedCount,
+    alreadySyncedCount: alreadySyncedCount,
     rows: rows,
     booked: booked,
     multiple: multiple,

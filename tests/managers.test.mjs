@@ -904,13 +904,23 @@ test('CalendarManager matches primary calendar bookings, notes multiples, and cl
   assert.equal(prev.bookedCount, 2);
   assert.equal(prev.multipleCount, 1);
   assert.equal(prev.unbookedCount, 1);
+  assert.equal(prev.changesCount, 3);
+  assert.equal(prev.newCount, 1); // Bob
+  assert.equal(prev.changedCount, 1); // Alice ("Old slot" -> "12-15 14:30")
+  assert.equal(prev.clearedCount, 1); // Cara ("Mon 12/14 1:00 PM" -> "")
   assert.equal(prev.unbooked[0].name, 'Cara Diaz');
+  assert.equal(prev.unbooked[0].syncState, 'cleared');
   assert.equal(prev.multiple[0].name, 'Bob Patel');
   assert.deepEqual(prev.multiple[0].allSlots, ['12-14 10:00', '12-18 16:00']);
 
   const synced = plain(ctx.syncCalendarBookings(opts));
   assert.equal(synced.bookedCount, 2);
   assert.equal(synced.unbookedCount, 1);
+
+  // Re-previewing after sync reports 0 pending changes (already up to date)
+  const postPrev = plain(ctx.previewCalendarBookings(opts));
+  assert.equal(postPrev.changesCount, 0);
+  assert.equal(postPrev.booked[0].syncState, 'synced');
 
   // Alice: single booking written, stale note cleared
   assert.equal(sheet._data[1][2], '12-15 14:30');
