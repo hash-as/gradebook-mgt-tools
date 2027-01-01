@@ -2452,4 +2452,34 @@ test('ReviewManager resolves/creates weekly columns, pulls multi-cell answers, s
   // 5. Quick comments persist
   const qcRes = plain(ctx.saveQuickComments({ comments: ['Great job!', 'Add timeline'] }));
   assert.deepEqual(qcRes.comments, ['Great job!', 'Add timeline']);
+
+  // 6. Template metadata loader + safe prefix matching ("Week 1" must NOT match "Week 10: ...")
+  const tplTab = createMockSheet('Reflections', [
+    ['Week', 'Look Back: Reflection', 'Look Forward: Plan', 'Note (for Instructor Use)'],
+    ['[Example]', 'ex1', 'ex2', ''],
+    ['Week 10: 11/9-11/15', 'w10 ref', 'w10 plan', ''],
+    ['Week 1: 9/7-9/13', 'w1 ref', 'w1 plan', ''],
+  ]);
+  const tplCtx = loadContext(['Utils.js', 'ReviewManager.js'], {
+    SpreadsheetApp: {
+      openById: () => ({
+        getName: () => 'Student Template',
+        getSheets: () => [tplTab],
+        getSheetByName: () => tplTab,
+      }),
+    },
+  });
+  const meta = plain(tplCtx.getReviewTemplateTabMetadata({ templateId: '1TPL_WB_ID_0000000001' }));
+  assert.equal(meta.hasTemplate, true);
+  assert.equal(meta.columns.length, 4);
+  assert.equal(meta.columns[1].header, 'Look Back: Reflection');
+  assert.deepEqual(meta.rowLabels, ['[Example]', 'Week 10: 11/9-11/15', 'Week 1: 9/7-9/13']);
+
+  const matchedW1 = tplCtx.findStudentMatchedRow_(
+    { getSheetByName: () => tplTab, getSheets: () => [tplTab] },
+    'Reflections',
+    'A',
+    'Week 1'
+  );
+  assert.equal(matchedW1.matchedRow, 4); // Matched Week 1: 9/7-9/13, NOT Week 10!
 });

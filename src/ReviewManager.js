@@ -58,22 +58,93 @@ function saveQuickComments(payload) {
   return { comments: cleaned };
 }
 
+/* ==================== TEMPLATE WORKBOOK METADATA ==================== */
+
+/**
+ * Loads tab names, column headers, and row labels from the Student Template Workbook
+ * so the Review tab can populate dropdowns instead of requiring manual typing.
+ */
+function getReviewTemplateTabMetadata(payload) {
+  const opts = payload || {};
+  let rawTpl = String(opts.templateId || '').trim();
+  if (!rawTpl && typeof getCourseDefaults === 'function') {
+    const defs = getCourseDefaults();
+    rawTpl = String((defs && defs.templateId) || '').trim();
+  }
+  if (!rawTpl) {
+    return { hasTemplate: false, tabs: [], selectedTab: '', columns: [], rowLabels: [] };
+  }
+
+  const tplId = extractId_(rawTpl);
+  const tplSs = SpreadsheetApp.openById(tplId);
+  const sheets = tplSs.getSheets() || [];
+  const tabs = sheets.map(s => ({ id: s.getSheetId(), name: s.getName() }));
+
+  const requestedTab = String(opts.studentSheetName || '').trim();
+  let targetSh = requestedTab
+    ? sheets.find(s => s.getName().trim().toLowerCase() === requestedTab.toLowerCase())
+    : null;
+  if (!targetSh && sheets.length > 0) targetSh = sheets[0];
+
+  if (!targetSh) {
+    return { hasTemplate: true, tabs: tabs, selectedTab: '', columns: [], rowLabels: [] };
+  }
+
+  const headerRow = Math.max(1, parseInt(opts.templateHeaderRow, 10) || 1);
+  const lastCol = targetSh.getLastColumn();
+  const columns = [];
+  if (lastCol >= 1 && headerRow <= targetSh.getMaxRows()) {
+    const hdrVals = targetSh.getRange(headerRow, 1, 1, lastCol).getDisplayValues()[0];
+    for (let c = 0; c < hdrVals.length; c++) {
+      const letter = columnToLetter_(c + 1);
+      const header = String(hdrVals[c] || '').trim();
+      columns.push({ letter: letter, header: header || `Column ${letter}` });
+    }
+  }
+
+  const matchColLetter = String(opts.matchCol || 'A').trim().toUpperCase() || 'A';
+  const matchColIdx = letterToColumn(matchColLetter);
+  const lastRow = targetSh.getLastRow();
+  const rowLabels = [];
+  const seen = new Set();
+  if (lastRow > headerRow && matchColIdx <= Math.max(lastCol, matchColIdx)) {
+    const vals = targetSh.getRange(headerRow + 1, matchColIdx, lastRow - headerRow, 1).getDisplayValues();
+    for (let r = 0; r < vals.length; r++) {
+      const v = String(vals[r][0] || '').trim();
+      if (v && !seen.has(v.toLowerCase())) {
+        seen.add(v.toLowerCase());
+        rowLabels.push(v);
+      }
+    }
+  }
+
+  return {
+    hasTemplate: true,
+    templateName: tplSs.getName(),
+    tabs: tabs,
+    selectedTab: targetSh.getName(),
+    columns: columns,
+    rowLabels: rowLabels,
+  };
+}
+
 /* ==================== COLUMN RESOLUTION ==================== */
 
-function applyWeekPattern_(pattern, weekLabel) {
+function applyWeekPattern_(pattern, prefixOrWeek) {
   const pat = String(pattern || '').trim();
-  const wk = String(weekLabel || '').trim();
+  const wk = String(prefixOrWeek || '').trim();
   if (!pat) return '';
-  return pat.replace(/\{\{\s*week\s*\}\}/gi, wk).replace(/\s+/g, ' ').trim();
+  return pat.replace(/\{\{\s*(?:week|prefix)\s*\}\}/gi, wk).replace(/\s+/g, ' ').trim();
 }
 
 /**
  * Resolves (and optionally creates) the weekly Pull, Feedback, and Date Pushed columns
- * on the master sheet based on either explicit column letters or {{Week}} header patterns.
+ * on the master sheet based on either explicit column letters or {{Week}}/{{Prefix}} header patterns.
  */
 function resolveReviewColumns_(masterSheet, config, createMissing) {
   const headerRow = Math.max(1, parseInt(config.headerRow, 10) || 1);
   const weekLabel = String(config.weekLabel || '').trim();
+  const masterPrefix = String(config.masterPrefix || '').trim() || weekLabel;
   const lastCol = Math.max(masterSheet.getLastColumn(), 1);
   const existingHeaders =
     masterSheet.getLastColumn() >= 1
@@ -102,7 +173,7 @@ function resolveReviewColumns_(masterSheet, config, createMissing) {
       };
     }
 
-    const desiredHeader = applyWeekPattern_(headerPattern, weekLabel);
+    const desiredHeader = applyWeekPattern_(headerPattern, masterPrefix);
     if (!desiredHeader) return null;
 
     const existingIdx = headerIndexByLower[desiredHeader.toLowerCase()];
@@ -301,9 +372,23 @@ function findStudentMatchedRow_(studentSs, studentSheetName, matchCol, matchLabe
   const needle = String(matchLabel || '').trim().toLowerCase();
   const colVals = sh.getRange(1, matchColIdx, lastRow, 1).getDisplayValues();
 
+  // Pass 1: Exact case-insensitive match
   for (let r = 0; r < colVals.length; r++) {
     if (String(colVals[r][0] || '').trim().toLowerCase() === needle) {
       return { sheet: sh, matchedRow: r + 1 };
+    }
+  }
+  // Pass 2: Safe prefix match (e.g. "Week 7" matches "Week 7: 10/19-10/25", but "Week 1" won't match "Week 10")
+  if (needle) {
+    const shortNeedle = needle.split(':')[0].trim();
+    for (let r = 0; r < colVals.length; r++) {
+      const cellLower = String(colVals[r][0] || '').trim().toLowerCase();
+      if (cellLower.startsWith(needle) && (cellLower.length === needle.length || /[:\s\-–—(]/.test(cellLower.charAt(needle.length)))) {
+        return { sheet: sh, matchedRow: r + 1 };
+      }
+      if (shortNeedle && shortNeedle !== needle && cellLower.split(':')[0].trim() === shortNeedle) {
+        return { sheet: sh, matchedRow: r + 1 };
+      }
     }
   }
   return { sheet: sh, error: `Row "${matchLabel}" not found in col ${matchCol || 'A'} of "${sh.getName()}".` };

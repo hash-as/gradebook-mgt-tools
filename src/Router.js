@@ -111,6 +111,7 @@ const ACTION_REGISTRY = {
   getSavedReviewSettings: () => getSavedReviewSettings(),
   saveReviewSettings: (payload) => saveReviewSettings(payload),
   saveQuickComments: (payload) => saveQuickComments(payload),
+  getReviewTemplateTabMetadata: (payload) => getReviewTemplateTabMetadata(payload),
   ensureReviewColumns: (payload) => ensureReviewColumns(payload),
   previewReviewTargets: (payload) => previewReviewTargets(payload),
   pullReviewSingleStudent: (payload) => pullReviewSingleStudent(payload),
