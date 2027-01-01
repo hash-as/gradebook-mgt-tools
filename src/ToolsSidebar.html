@@ -718,9 +718,54 @@
         pointer-events: none;
         display: none;
       }
+      #sidebarLoadingOverlay {
+        position: fixed;
+        inset: 0;
+        z-index: 9998;
+        background: rgba(248, 249, 250, 0.96);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        padding: 24px;
+        text-align: center;
+        transition: opacity 0.18s ease;
+      }
+      #sidebarLoadingOverlay.hidden {
+        opacity: 0;
+        pointer-events: none;
+      }
+      .loader-spinner {
+        width: 28px;
+        height: 28px;
+        border: 3px solid #dce6f7;
+        border-top-color: #1a73e8;
+        border-radius: 50%;
+        animation: wbSpin 0.75s linear infinite;
+      }
+      @keyframes wbSpin {
+        to { transform: rotate(360deg); }
+      }
+      .loader-title {
+        font-size: 13px;
+        font-weight: 600;
+        color: #202124;
+      }
+      .loader-sub {
+        font-size: 11px;
+        color: #5f6368;
+      }
     </style>
   </head>
   <body>
+    <!-- ==================== INITIAL LOADING OVERLAY ==================== -->
+    <div id="sidebarLoadingOverlay" role="status" aria-live="polite">
+      <div class="loader-spinner"></div>
+      <div class="loader-title">Loading Workbook Tools&#x2026;</div>
+      <div class="loader-sub" id="sidebarLoadingSub">Reading sheets, settings &amp; presets</div>
+    </div>
+
     <!-- ==================== TOP NAVIGATION BAR ==================== -->
     <div class="topbar">
       <button class="tab-btn active" data-tab="generator" onclick="switchTab('generator')">Generate</button>
@@ -5465,12 +5510,38 @@ Here is a summary of what I currently have recorded for your work in the course.
         document.addEventListener('scroll', hideTip, true);
       }
 
+      function showSidebarLoader(subText) {
+        const overlay = document.getElementById('sidebarLoadingOverlay');
+        const sub = document.getElementById('sidebarLoadingSub');
+        if (!overlay) return;
+        if (sub && subText) sub.textContent = subText;
+        overlay.style.display = 'flex';
+        overlay.classList.remove('hidden');
+      }
+
+      function hideSidebarLoader() {
+        const overlay = document.getElementById('sidebarLoadingOverlay');
+        if (!overlay) return;
+        overlay.classList.add('hidden');
+        setTimeout(() => {
+          if (overlay.classList.contains('hidden')) {
+            overlay.style.display = 'none';
+          }
+        }, 200);
+      }
+
       async function initAllTabs() {
-        Object.keys(sheetHeadersCache).forEach(k => delete sheetHeadersCache[k]);
-        await Promise.all([cfgInit(), presetInitAll()]);
-        await Promise.all([genInit(), fbInit(), csInit(), emInit(), colInit()]);
-        updateAllSummaryBadges();
-        presetRenderAll();
+        showSidebarLoader('Reading sheets, settings & presets');
+        try {
+          Object.keys(sheetHeadersCache).forEach(k => delete sheetHeadersCache[k]);
+          await Promise.all([cfgInit(), presetInitAll()]);
+          showSidebarLoader('Loading columns for all tabs');
+          await Promise.all([genInit(), fbInit(), csInit(), emInit(), colInit()]);
+          updateAllSummaryBadges();
+          presetRenderAll();
+        } finally {
+          hideSidebarLoader();
+        }
       }
 
       window.addEventListener('DOMContentLoaded', () => {
