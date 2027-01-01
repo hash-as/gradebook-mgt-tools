@@ -235,7 +235,10 @@ function syncSheetsBetweenWorkbooks(payload) {
       if (existingDest) updatedCount++;
       else createdCount++;
     } else if (res && res.errors && res.errors.length) {
-      errors.push.apply(errors, res.errors);
+      errors.push.apply(
+        errors,
+        res.errors.map(msg => `"${srcName}": ${String(msg).replace(/^Row \d+:\s*/i, '')}`)
+      );
     }
   });
 

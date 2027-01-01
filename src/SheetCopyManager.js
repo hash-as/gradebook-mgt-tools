@@ -303,104 +303,149 @@ function copySingleSheetIntoOpenWorkbook_(templateSheet, studentSs, originalName
       .find(s => s.getSheetId() === targetGid || s.getName() === originalName);
 
     if (existingSheet) {
-      // OVERWRITE MODE: Make it 100% identical while preserving existing GID
-      existingSheet.setName(originalName);
+      // OVERWRITE MODE: Try in-place overwrite first (preserves existing GID),
+      // with automatic fallback to native tab replace if Sheets rejects in-place copy
+      // (e.g. tabs containing Google Sheets Tables, Pivot Tables, or complex merges).
+      let tempSheet = null;
+      try {
+        existingSheet.setName(originalName);
 
-      // Remove stale filter, conditional format rules, and alternating-color bandings
-      const oldFilter = existingSheet.getFilter();
-      if (oldFilter) oldFilter.remove();
-      existingSheet.clearConditionalFormatRules();
-      existingSheet.getBandings().forEach(b => b.remove());
-      existingSheet.clear();
+        // Remove stale filter, conditional format rules, bandings, merges, and validations
+        const oldFilter = existingSheet.getFilter();
+        if (oldFilter) oldFilter.remove();
+        existingSheet.clearConditionalFormatRules();
+        existingSheet.getBandings().forEach(b => b.remove());
+        const existingFullRange = existingSheet.getRange(
+          1,
+          1,
+          Math.max(1, existingSheet.getMaxRows()),
+          Math.max(1, existingSheet.getMaxColumns())
+        );
+        if (typeof existingFullRange.breakApart === 'function') existingFullRange.breakApart();
+        if (typeof existingFullRange.clearDataValidations === 'function') existingFullRange.clearDataValidations();
+        existingSheet.clear();
 
-      existingSheet.showRows(1, existingSheet.getMaxRows());
-      existingSheet.showColumns(1, existingSheet.getMaxColumns());
+        existingSheet.showRows(1, existingSheet.getMaxRows());
+        existingSheet.showColumns(1, existingSheet.getMaxColumns());
 
-      const tempSheet = templateSheet.copyTo(studentSs);
+        tempSheet = templateSheet.copyTo(studentSs);
 
-      // 1. Sync exact dimensions
-      const maxRows = tempSheet.getMaxRows();
-      const maxCols = tempSheet.getMaxColumns();
+        // 1. Sync exact dimensions
+        const maxRows = tempSheet.getMaxRows();
+        const maxCols = tempSheet.getMaxColumns();
 
-      const curCols = existingSheet.getMaxColumns();
-      if (curCols < maxCols) existingSheet.insertColumnsAfter(curCols, maxCols - curCols);
-      else if (curCols > maxCols) existingSheet.deleteColumns(maxCols + 1, curCols - maxCols);
+        const curCols = existingSheet.getMaxColumns();
+        if (curCols < maxCols) existingSheet.insertColumnsAfter(curCols, maxCols - curCols);
+        else if (curCols > maxCols) existingSheet.deleteColumns(maxCols + 1, curCols - maxCols);
 
-      const curRows = existingSheet.getMaxRows();
-      if (curRows < maxRows) existingSheet.insertRowsAfter(curRows, maxRows - curRows);
-      else if (curRows > maxRows) existingSheet.deleteRows(maxRows + 1, curRows - maxRows);
+        const curRows = existingSheet.getMaxRows();
+        if (curRows < maxRows) existingSheet.insertRowsAfter(curRows, maxRows - curRows);
+        else if (curRows > maxRows) existingSheet.deleteRows(maxRows + 1, curRows - maxRows);
 
-      // 2. Sync view (frozen rows/cols, gridlines, tab color)
-      existingSheet.setFrozenRows(tempSheet.getFrozenRows());
-      existingSheet.setFrozenColumns(tempSheet.getFrozenColumns());
-      existingSheet.setHiddenGridlines(tempSheet.hasHiddenGridlines());
-      syncTabColor_(templateSheet, existingSheet);
+        // 2. Sync view (frozen rows/cols, gridlines, tab color)
+        existingSheet.setFrozenRows(tempSheet.getFrozenRows());
+        existingSheet.setFrozenColumns(tempSheet.getFrozenColumns());
+        existingSheet.setHiddenGridlines(tempSheet.hasHiddenGridlines());
+        syncTabColor_(templateSheet, existingSheet);
 
-      // 3. Copy all data, formats, data validations, and merges
-      tempSheet.getRange(1, 1, maxRows, maxCols).copyTo(existingSheet.getRange(1, 1));
+        // 3. Copy all data, formats, data validations, and merges
+        tempSheet.getRange(1, 1, maxRows, maxCols).copyTo(existingSheet.getRange(1, 1));
 
-      // 4. Re-apply conditional formatting rules & basic filter from template
-      copyConditionalFormatting_(tempSheet, existingSheet);
-      const templateFilter = tempSheet.getFilter();
-      if (templateFilter) {
+        // 4. Re-apply conditional formatting rules & basic filter from template
+        copyConditionalFormatting_(tempSheet, existingSheet);
+        const templateFilter = tempSheet.getFilter();
+        if (templateFilter) {
+          try {
+            existingSheet.getRange(templateFilter.getRange().getA1Notation()).createFilter();
+          } catch (e) {}
+        }
+
+        // 5. Copy column widths & batch hidden columns
+        let startHiddenCol = -1;
+        for (let c = 1; c <= maxCols; c++) {
+          existingSheet.setColumnWidth(c, tempSheet.getColumnWidth(c));
+          if (tempSheet.isColumnHiddenByUser(c)) {
+            if (startHiddenCol === -1) startHiddenCol = c;
+          } else if (startHiddenCol !== -1) {
+            existingSheet.hideColumns(startHiddenCol, c - startHiddenCol);
+            startHiddenCol = -1;
+          }
+        }
+        if (startHiddenCol !== -1) {
+          existingSheet.hideColumns(startHiddenCol, maxCols - startHiddenCol + 1);
+        }
+
+        // 6. Reset row heights to default in one call, then copy custom row heights
+        if (maxRows > 0) {
+          existingSheet.setRowHeights(1, maxRows, 21);
+        }
+        const maxDataRow = tempSheet.getLastRow();
+        for (let i = 1; i <= maxDataRow; i++) {
+          const h = tempSheet.getRowHeight(i);
+          if (h !== 21) existingSheet.setRowHeight(i, h);
+        }
+
+        // 7. Copy hidden rows (batched)
+        let startHidden = -1;
+        for (let i = 1; i <= maxRows; i++) {
+          if (tempSheet.isRowHiddenByUser(i)) {
+            if (startHidden === -1) startHidden = i;
+          } else if (startHidden !== -1) {
+            existingSheet.hideRows(startHidden, i - startHidden);
+            startHidden = -1;
+          }
+        }
+        if (startHidden !== -1) {
+          existingSheet.hideRows(startHidden, maxRows - startHidden + 1);
+        }
+
+        // 8. Cleanup temp sheet
+        studentSs.deleteSheet(tempSheet);
+        tempSheet = null;
+
+        // 9. Clone protections
+        copyProtections(templateSheet, existingSheet);
+
+        if (options.makeVisible) existingSheet.showSheet();
+        if (targetPos > 0 && typeof studentSs.setActiveSheet === 'function' && typeof studentSs.moveActiveSheet === 'function') {
+          try {
+            studentSs.setActiveSheet(existingSheet);
+            studentSs.moveActiveSheet(targetPos);
+          } catch (e) {}
+        }
+        return { success: 1, errors: [] };
+      } catch (inPlaceErr) {
+        // Fallback: native tab replace (handles Google Sheets Tables, Pivot Tables, Charts, etc.)
         try {
-          existingSheet.getRange(templateFilter.getRange().getA1Notation()).createFilter();
-        } catch (e) {}
-      }
-
-      // 5. Copy column widths & batch hidden columns
-      let startHiddenCol = -1;
-      for (let c = 1; c <= maxCols; c++) {
-        existingSheet.setColumnWidth(c, tempSheet.getColumnWidth(c));
-        if (tempSheet.isColumnHiddenByUser(c)) {
-          if (startHiddenCol === -1) startHiddenCol = c;
-        } else if (startHiddenCol !== -1) {
-          existingSheet.hideColumns(startHiddenCol, c - startHiddenCol);
-          startHiddenCol = -1;
+          const replacement = tempSheet || templateSheet.copyTo(studentSs);
+          tempSheet = null;
+          const oldPos = typeof existingSheet.getIndex === 'function' ? existingSheet.getIndex() : 0;
+          if (studentSs.getSheets().length > 1) {
+            studentSs.deleteSheet(existingSheet);
+          } else {
+            // Cannot delete the only sheet; rename existing temporarily first
+            existingSheet.setName(`${originalName} (old ${Date.now()})`);
+          }
+          replacement.setName(originalName);
+          copyProtections(templateSheet, replacement);
+          if (options.makeVisible) replacement.showSheet();
+          const finalPos = targetPos > 0 ? targetPos : oldPos;
+          if (finalPos > 0 && typeof studentSs.setActiveSheet === 'function' && typeof studentSs.moveActiveSheet === 'function') {
+            try {
+              studentSs.setActiveSheet(replacement);
+              studentSs.moveActiveSheet(finalPos);
+            } catch (e) {}
+          }
+          return { success: 1, errors: [] };
+        } catch (fallbackErr) {
+          if (tempSheet) {
+            try {
+              studentSs.deleteSheet(tempSheet);
+            } catch (e) {}
+          }
+          throw inPlaceErr;
         }
       }
-      if (startHiddenCol !== -1) {
-        existingSheet.hideColumns(startHiddenCol, maxCols - startHiddenCol + 1);
-      }
-
-      // 6. Reset row heights to default in one call, then copy custom row heights
-      if (maxRows > 0) {
-        existingSheet.setRowHeights(1, maxRows, 21);
-      }
-      const maxDataRow = tempSheet.getLastRow();
-      for (let i = 1; i <= maxDataRow; i++) {
-        const h = tempSheet.getRowHeight(i);
-        if (h !== 21) existingSheet.setRowHeight(i, h);
-      }
-
-      // 7. Copy hidden rows (batched)
-      let startHidden = -1;
-      for (let i = 1; i <= maxRows; i++) {
-        if (tempSheet.isRowHiddenByUser(i)) {
-          if (startHidden === -1) startHidden = i;
-        } else if (startHidden !== -1) {
-          existingSheet.hideRows(startHidden, i - startHidden);
-          startHidden = -1;
-        }
-      }
-      if (startHidden !== -1) {
-        existingSheet.hideRows(startHidden, maxRows - startHidden + 1);
-      }
-
-      // 8. Cleanup temp sheet
-      studentSs.deleteSheet(tempSheet);
-
-      // 9. Clone protections
-      copyProtections(templateSheet, existingSheet);
-
-      if (options.makeVisible) existingSheet.showSheet();
-      if (targetPos > 0 && typeof studentSs.setActiveSheet === 'function' && typeof studentSs.moveActiveSheet === 'function') {
-        try {
-          studentSs.setActiveSheet(existingSheet);
-          studentSs.moveActiveSheet(targetPos);
-        } catch (e) {}
-      }
-      return { success: 1, errors: [] };
     }
 
     // NOT FOUND MODE: Create as a brand-new sheet if allowed
