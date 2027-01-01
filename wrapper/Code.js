@@ -30,3 +30,10 @@ function openToolsPanel() {
 function runAction(action, payload) {
   return WorkbookLib.runAction(action, payload);
 }
+
+/**
+ * Time-driven trigger entry point for scheduled daily auto-reminders.
+ */
+function runScheduledReminders() {
+  return WorkbookLib.runAction('runScheduledReminders');
+}

@@ -53,6 +53,7 @@ function previewProgressEmails(options) {
     skippedInvalid: scan.skippedInvalid,
     skippedFilter: scan.skippedFilter,
     skippedNoThread: scan.skippedNoThread || 0,
+    skippedMaxReminders: scan.skippedMaxReminders || 0,
     missingThreads: scan.missingThreads || [],
     remainingQuota: getRemainingEmailQuota_(),
     sectionSummaries: scan.sections.map(sec => ({
@@ -262,6 +263,11 @@ function sendSingleProgressEmail(options) {
 
   const isReplyMode = options.emailMode === 'reply';
   const existingDate = dateColIdx ? String(rowValues[dateColIdx - 1] || '').trim() : '';
+  const maxReminders = parseInt(options.maxReminders, 10) || 0;
+
+  if (maxReminders > 0 && dateColIdx && countRemindersSent_(existingDate) >= maxReminders) {
+    return { success: 0, skipped: 1, errors: [] };
+  }
 
   if (options.skipAlreadySent && dateColIdx) {
     if (isReplyMode) {
@@ -451,6 +457,7 @@ function scanEmailRecipients_(options) {
   const selectedRowSet = getSelectedRowSet_(sheet, options);
 
   const isReplyMode = options.emailMode === 'reply';
+  const maxReminders = parseInt(options.maxReminders, 10) || 0;
   const recipients = [];
   const missingThreads = [];
   let skippedSent = 0;
@@ -459,6 +466,7 @@ function scanEmailRecipients_(options) {
   let skippedInvalid = 0;
   let skippedFilter = 0;
   let skippedNoThread = 0;
+  let skippedMaxReminders = 0;
   const usePreferred = options.usePreferredName !== false;
 
   for (let i = 0; i < data.length; i++) {
@@ -478,6 +486,11 @@ function scanEmailRecipients_(options) {
 
     if (!isValidEmail_(email)) {
       skippedInvalid++;
+      continue;
+    }
+
+    if (maxReminders > 0 && dateColIdx && countRemindersSent_(dateSent) >= maxReminders) {
+      skippedMaxReminders++;
       continue;
     }
 
@@ -558,6 +571,7 @@ function scanEmailRecipients_(options) {
     skippedInvalid: skippedInvalid,
     skippedFilter: skippedFilter,
     skippedNoThread: skippedNoThread,
+    skippedMaxReminders: skippedMaxReminders,
   };
 }
 
@@ -793,6 +807,16 @@ function sendOrDraftThreadReply_(thread, studentEmail, recipientTo, subject, tex
 }
 
 /**
+ * Counts how many reminders/replies have already been logged in a Date Sent cell.
+ */
+function countRemindersSent_(dateSentVal) {
+  const prev = String(dateSentVal || '').trim();
+  if (!prev) return 0;
+  const matches = prev.match(/(?:^|\n|\|\s*)(?:draft\s+)?(?:reminder\s*\d*|reply)\s*:/gi) || [];
+  return matches.length;
+}
+
+/**
  * Formats Date Sent when logging a follow-up reminder, preserving prior timestamps
  * and stacking auto-numbered reminders with line breaks:
  *   12/20 9:00 AM
@@ -801,8 +825,7 @@ function sendOrDraftThreadReply_(thread, studentEmail, recipientTo, subject, tex
  */
 function formatDateSentWithReply_(existingVal, isDraft, timestamp) {
   const prev = String(existingVal || '').trim();
-  const existingMatches = prev.match(/(?:^|\n|\|\s*)(?:draft\s+)?(?:reminder\s*\d*|reply)\s*:/gi) || [];
-  const nextNum = existingMatches.length + 1;
+  const nextNum = countRemindersSent_(prev) + 1;
   const prefix = isDraft ? `Draft Reminder ${nextNum}` : `Reminder ${nextNum}`;
   const newLine = `${prefix}: ${timestamp}`;
   return prev ? `${prev}\n${newLine}` : newLine;

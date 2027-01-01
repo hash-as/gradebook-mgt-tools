@@ -1727,3 +1727,144 @@ test('EmailManager Follow-up Reply stacks numbered compact reminders, skips remi
   assert.equal(bobRes.success, 0);
   assert.ok(bobRes.errors[0].includes('No prior sent email found'));
 });
+
+test('ScheduleManager saves/triggers daily schedule, respects maxReminders & stopDate, runs dry-run, and sends Daily Summary Email', () => {
+  const sheet = createMockSheet('Roster', [
+    ['Name', 'Email', 'Date Sent', 'Booking'],
+    ['Alice Chen', 'alice@school.edu', '12/20 9:00 AM', ''],
+    ['Bob Patel', 'bob@school.edu', '12/20 9:00 AM\nReminder 1: 12/25 9:00 AM\nReminder 2: 12/28 9:00 AM', ''],
+  ]);
+
+  const store = {};
+  const triggers = [];
+  const summaryEmails = [];
+  const studentEmails = [];
+
+  const ctx = loadContext(['Utils.js', 'PresetManager.js', 'EmailManager.js', 'ScheduleManager.js'], {
+    PropertiesService: {
+      getDocumentProperties: () => ({
+        getProperties: () => Object.assign({}, store),
+        getProperty: k => (Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null),
+        setProperty: (k, v) => (store[k] = String(v)),
+        deleteProperty: k => delete store[k],
+      }),
+    },
+    ScriptApp: {
+      getProjectTriggers: () => triggers.slice(),
+      deleteTrigger: t => {
+        const i = triggers.indexOf(t);
+        if (i !== -1) triggers.splice(i, 1);
+      },
+      newTrigger: fn => ({
+        timeBased: () => ({
+          everyDays: () => ({
+            atHour: hour => ({
+              create: () => {
+                const trig = { getHandlerFunction: () => fn, hour };
+                triggers.push(trig);
+                return trig;
+              },
+            }),
+          }),
+        }),
+      }),
+    },
+    SpreadsheetApp: {
+      getActiveSpreadsheet: () => ({
+        getName: () => 'COMP 123 Spring 2027',
+        getSheetByName: () => sheet,
+        getActiveSheet: () => sheet,
+      }),
+    },
+    GmailApp: {
+      search: () => [],
+      sendEmail: (to, subject, body, opts) => {
+        if (String(to).includes('prof@school.edu')) summaryEmails.push({ to, subject, body, opts });
+        else studentEmails.push({ to, subject, body, opts });
+      },
+    },
+    MailApp: { getRemainingDailyQuota: () => 100 },
+    Utilities: {
+      formatDate: (_d, _tz, fmt) => {
+        if (fmt === 'yyyy-MM-dd') return '2027-01-01';
+        if (fmt === 'u') return '5'; // Friday
+        if (fmt === 'M/d') return '1/1';
+        if (fmt === 'MM/dd/yyyy') return '01/01/2027';
+        return '1/1 9:00 AM';
+      },
+    },
+    Session: {
+      getScriptTimeZone: () => 'UTC',
+      getActiveUser: () => ({ getEmail: () => 'prof@school.edu' }),
+    },
+  });
+
+  // Save an Email preset (new email mode with Booking is blank filter)
+  ctx.saveToolPreset({
+    tool: 'email',
+    name: 'Booking Reminder',
+    config: {
+      emailMode: 'new',
+      sheetName: 'Roster',
+      headerRow: 1,
+      nameCol: 'A',
+      emailCol: 'B',
+      dateCol: 'C',
+      filterCol: 'D',
+      filterOp: 'is_blank',
+      subject: 'Book your Check-In',
+      introText: 'Hi <FirstName>, please book your check-in!',
+    },
+  });
+
+  // 1. Save & enable daily schedule with maxReminders = 2 and stopDate = 2027-01-10
+  const saved = plain(
+    ctx.saveScheduledRemindersConfig({
+      enabled: true,
+      runHour: 9,
+      summaryEmail: 'prof@school.edu',
+      jobs: [
+        {
+          id: 'job_1',
+          emailPresetName: 'Booking Reminder',
+          maxReminders: 2,
+          stopDate: '2027-01-10',
+          weekdaysOnly: true,
+          autoStopWhenEmpty: true,
+          active: true,
+        },
+        {
+          id: 'job_expired',
+          emailPresetName: 'Booking Reminder',
+          maxReminders: 2,
+          stopDate: '2026-12-31',
+          active: true,
+        },
+      ],
+    })
+  );
+  assert.equal(saved.triggerActive, true);
+  assert.equal(triggers.length, 1);
+
+  // 2. Dry Run sends [DRY RUN] summary email to prof, sends 0 emails to students, skips Bob (maxReminders = 2)
+  //    Wait: in new-email mode Alice has Date Sent='12/20 9:00 AM' so let's clear Alice's Date Sent to test eligibility
+  sheet._data[1][2] = '';
+  const dry = plain(ctx.runScheduledReminders({ dryRun: true }));
+  assert.equal(dry.dryRun, true);
+  assert.equal(studentEmails.length, 0);
+  assert.equal(summaryEmails.length, 1);
+  assert.ok(summaryEmails[0].subject.startsWith('[DRY RUN] Daily Reminder Summary'));
+  assert.equal(dry.results[0].wouldSendCount, 1);
+  assert.deepEqual(dry.results[0].recipientNames, ['Alice Chen']);
+  assert.equal(dry.results[0].skippedMaxReminders, 1); // Bob hit 2 reminders
+  assert.equal(dry.results[1].status, 'stopped_date'); // job_expired past stopDate
+
+  // 3. Live Run sends email to Alice, auto-pauses job_expired, and sends live Daily Summary Email
+  const live = plain(ctx.runScheduledReminders({ dryRun: false }));
+  assert.equal(studentEmails.length, 1);
+  assert.equal(live.results[0].sentCount, 1);
+  assert.equal(summaryEmails.length, 2);
+  assert.ok(summaryEmails[1].subject.startsWith('Daily Reminder Summary'));
+  const postState = plain(ctx.getScheduledRemindersState());
+  assert.equal(postState.config.jobs[1].active, false); // expired job auto-paused
+});

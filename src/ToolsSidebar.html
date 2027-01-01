@@ -1707,6 +1707,50 @@ Here is a summary of what I currently have recorded for your work in the course.
           </div>
         </details>
 
+        <details class="collapse-card" id="em-scheduleCard">
+          <summary>
+            <span class="sum-left"><span class="sum-chevron">&#x25B8;</span> Daily Auto-Reminders</span>
+            <span id="sch-meta" class="sum-meta">Off</span>
+          </summary>
+          <div class="collapse-body">
+            <span class="sub-label" style="margin-bottom: 8px;">Run saved Email preset(s) once per day automatically (with optional Calendar Bookings pre-sync) and email yourself a daily summary.</span>
+            <div class="row-flex form-group">
+              <div style="flex: 1;">
+                <label for="sch-runHour">Run Time</label>
+                <select id="sch-runHour">
+                  <option value="6">6:00 AM</option>
+                  <option value="7">7:00 AM</option>
+                  <option value="8">8:00 AM</option>
+                  <option value="9" selected>9:00 AM</option>
+                  <option value="10">10:00 AM</option>
+                  <option value="11">11:00 AM</option>
+                  <option value="12">12:00 PM</option>
+                  <option value="13">1:00 PM</option>
+                  <option value="14">2:00 PM</option>
+                  <option value="15">3:00 PM</option>
+                  <option value="16">4:00 PM</option>
+                  <option value="17">5:00 PM</option>
+                  <option value="18">6:00 PM</option>
+                </select>
+              </div>
+              <div style="flex: 1.7;">
+                <label for="sch-summaryEmail">Daily Summary To</label>
+                <input type="email" id="sch-summaryEmail" placeholder="your.email@school.edu">
+              </div>
+            </div>
+
+            <div id="sch-jobsList" style="margin-bottom: 6px;"></div>
+            <button type="button" class="btn-dashed" style="margin-bottom: 8px;" onclick="schAddJob()">+ Add Scheduled Reminder</button>
+
+            <div class="btn-row" style="margin-bottom: 6px;">
+              <button type="button" class="btn btn-primary" id="sch-saveEnableBtn" onclick="schSaveSchedule(true)">Enable Daily Schedule</button>
+              <button type="button" class="btn" id="sch-pauseBtn" onclick="schSaveSchedule(false)" style="display: none;">Pause</button>
+            </div>
+            <button type="button" class="btn btn-full" id="sch-dryRunBtn" onclick="schRunDryTest()">Test Run (Dry Run + Summary Email)</button>
+            <div id="sch-status" class="status-box" style="margin-top: 8px; margin-bottom: 0;"></div>
+          </div>
+        </details>
+
         <div id="em-previewArea" class="preview-box" style="display: none;"></div>
       </div>
 
@@ -4766,6 +4810,305 @@ Here is a summary of what I currently have recorded for your work in the course.
         });
       }
 
+      // ==================== DAILY AUTO-REMINDERS (SCHEDULE) ====================
+      let schState = { config: { enabled: false, runHour: 9, summaryEmail: '', jobs: [] }, triggerActive: false };
+
+      function schFormatHour(h) {
+        const n = parseInt(h, 10) || 0;
+        if (n === 0) return '12 AM';
+        if (n < 12) return `${n} AM`;
+        if (n === 12) return '12 PM';
+        return `${n - 12} PM`;
+      }
+
+      function schUpdateMeta() {
+        const meta = document.getElementById('sch-meta');
+        const pauseBtn = document.getElementById('sch-pauseBtn');
+        const saveBtn = document.getElementById('sch-saveEnableBtn');
+        const cfg = (schState && schState.config) || {};
+        const activeCount = (cfg.jobs || []).filter(j => j && j.active).length;
+
+        if (schState && schState.triggerActive && cfg.enabled && activeCount > 0) {
+          meta.textContent = `Active (${activeCount}) · ${schFormatHour(cfg.runHour)}`;
+          meta.style.color = '#137333';
+          pauseBtn.style.display = 'inline-block';
+          saveBtn.textContent = 'Update Schedule';
+        } else {
+          meta.textContent = (cfg.jobs || []).length > 0 ? 'Paused' : 'Off';
+          meta.style.color = '#5f6368';
+          pauseBtn.style.display = 'none';
+          saveBtn.textContent = 'Enable Daily Schedule';
+        }
+      }
+
+      function schRenderJobs() {
+        const container = document.getElementById('sch-jobsList');
+        container.innerHTML = '';
+        const jobs = (schState && schState.config && schState.config.jobs) || [];
+        const emailNames = Object.keys((presetsStore.email && presetsStore.email.presets) || {});
+        const collectNames = Object.keys((presetsStore.collect && presetsStore.collect.presets) || {});
+
+        if (jobs.length === 0) {
+          container.innerHTML =
+            '<div class="empty-tables-hint">No scheduled reminders yet. Save an Email preset first, then click <strong>+ Add Scheduled Reminder</strong>.</div>';
+          return;
+        }
+
+        jobs.forEach((job, idx) => {
+          const card = document.createElement('div');
+          card.className = 'table-section-card js-sch-job';
+          card.dataset.jobId = job.id || `job_${idx}`;
+          card.style.padding = '8px';
+
+          const topRow = document.createElement('div');
+          topRow.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px;';
+          const activeLbl = document.createElement('label');
+          activeLbl.className = 'checkbox-label';
+          activeLbl.style.marginTop = '0';
+          const activeCb = document.createElement('input');
+          activeCb.type = 'checkbox';
+          activeCb.className = 'js-sch-active';
+          activeCb.checked = job.active !== false;
+          const activeTxt = document.createElement('span');
+          activeTxt.style.fontWeight = '600';
+          activeTxt.textContent = `Reminder Job #${idx + 1}`;
+          activeLbl.appendChild(activeCb);
+          activeLbl.appendChild(activeTxt);
+
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'map-del';
+          delBtn.textContent = '✕';
+          delBtn.title = 'Remove job';
+          delBtn.onclick = () => {
+            schState.config.jobs.splice(idx, 1);
+            schRenderJobs();
+          };
+          topRow.appendChild(activeLbl);
+          topRow.appendChild(delBtn);
+          card.appendChild(topRow);
+
+          // Email Preset selector
+          const emWrap = document.createElement('div');
+          emWrap.className = 'form-inline';
+          emWrap.innerHTML = '<label>Email Preset</label>';
+          const emSel = document.createElement('select');
+          emSel.className = 'js-sch-emPreset';
+          const emBlank = document.createElement('option');
+          emBlank.value = '';
+          emBlank.text = emailNames.length ? '-- Pick Email preset --' : '(Save an Email preset first)';
+          emSel.appendChild(emBlank);
+          emailNames.forEach(n => {
+            const opt = document.createElement('option');
+            opt.value = n;
+            opt.text = n;
+            emSel.appendChild(opt);
+          });
+          if (job.emailPresetName && !emailNames.includes(job.emailPresetName)) {
+            const missingOpt = document.createElement('option');
+            missingOpt.value = job.emailPresetName;
+            missingOpt.text = `${job.emailPresetName} (missing)`;
+            emSel.appendChild(missingOpt);
+          }
+          emSel.value = job.emailPresetName || '';
+          emWrap.appendChild(emSel);
+          card.appendChild(emWrap);
+
+          // Optional Calendar Preset selector
+          const calWrap = document.createElement('div');
+          calWrap.className = 'form-inline';
+          calWrap.innerHTML = '<label>Pre-Sync Cal</label>';
+          const calSel = document.createElement('select');
+          calSel.className = 'js-sch-calPreset';
+          const calBlank = document.createElement('option');
+          calBlank.value = '';
+          calBlank.text = '(None — skip calendar sync)';
+          calSel.appendChild(calBlank);
+          collectNames.forEach(n => {
+            const opt = document.createElement('option');
+            opt.value = n;
+            opt.text = n;
+            calSel.appendChild(opt);
+          });
+          if (job.calendarPresetName && !collectNames.includes(job.calendarPresetName)) {
+            const missingCal = document.createElement('option');
+            missingCal.value = job.calendarPresetName;
+            missingCal.text = `${job.calendarPresetName} (missing)`;
+            calSel.appendChild(missingCal);
+          }
+          calSel.value = job.calendarPresetName || '';
+          calWrap.appendChild(calSel);
+          card.appendChild(calWrap);
+
+          // Max reminders + Stop Date
+          const limitsRow = document.createElement('div');
+          limitsRow.className = 'row-flex form-group';
+          limitsRow.style.marginTop = '5px';
+
+          const maxDiv = document.createElement('div');
+          maxDiv.style.flex = '1';
+          maxDiv.innerHTML = '<span class="sub-label">Max Reminders</span>';
+          const maxInput = document.createElement('input');
+          maxInput.type = 'number';
+          maxInput.min = '0';
+          maxInput.className = 'js-sch-max';
+          maxInput.value = job.maxReminders !== undefined ? String(job.maxReminders) : '3';
+          maxInput.title = '0 = unlimited';
+          maxDiv.appendChild(maxInput);
+
+          const stopDiv = document.createElement('div');
+          stopDiv.style.flex = '1.4';
+          stopDiv.innerHTML = '<span class="sub-label">Stop Date</span>';
+          const stopInput = document.createElement('input');
+          stopInput.type = 'date';
+          stopInput.className = 'js-sch-stopDate';
+          stopInput.value = job.stopDate || calDefaultDateStr(14);
+          stopDiv.appendChild(stopInput);
+
+          limitsRow.appendChild(maxDiv);
+          limitsRow.appendChild(stopDiv);
+          card.appendChild(limitsRow);
+
+          // Checkboxes
+          const wkLbl = document.createElement('label');
+          wkLbl.className = 'checkbox-label';
+          wkLbl.innerHTML = '<input type="checkbox" class="js-sch-weekdays"><span>Weekdays only (Mon–Fri)</span>';
+          wkLbl.querySelector('input').checked = job.weekdaysOnly !== false;
+          card.appendChild(wkLbl);
+
+          const emptyLbl = document.createElement('label');
+          emptyLbl.className = 'checkbox-label';
+          emptyLbl.innerHTML = '<input type="checkbox" class="js-sch-autoStop"><span>Auto-stop when 0 students remain</span>';
+          emptyLbl.querySelector('input').checked = job.autoStopWhenEmpty !== false;
+          card.appendChild(emptyLbl);
+
+          if (job.lastStatus) {
+            const st = document.createElement('div');
+            st.style.cssText = 'font-size:10.5px;color:#5f6368;margin-top:5px;';
+            st.textContent = `Last run${job.lastRunAt ? ` (${job.lastRunAt})` : ''}: ${job.lastStatus}`;
+            card.appendChild(st);
+          }
+
+          container.appendChild(card);
+        });
+      }
+
+      function schCollectJobsFromDom() {
+        return Array.from(document.querySelectorAll('#sch-jobsList .js-sch-job')).map((card, idx) => ({
+          id: card.dataset.jobId || `job_${Date.now()}_${idx}`,
+          active: card.querySelector('.js-sch-active').checked,
+          emailPresetName: card.querySelector('.js-sch-emPreset').value,
+          calendarPresetName: card.querySelector('.js-sch-calPreset').value,
+          maxReminders: parseInt(card.querySelector('.js-sch-max').value, 10) || 0,
+          stopDate: card.querySelector('.js-sch-stopDate').value,
+          weekdaysOnly: card.querySelector('.js-sch-weekdays').checked,
+          autoStopWhenEmpty: card.querySelector('.js-sch-autoStop').checked
+        }));
+      }
+
+      function schAddJob() {
+        const cur = schCollectJobsFromDom();
+        const activeEmPreset = (presetsStore.email && presetsStore.email.activePreset) || '';
+        const emailNames = Object.keys((presetsStore.email && presetsStore.email.presets) || {});
+        cur.push({
+          id: `job_${Date.now()}`,
+          active: true,
+          emailPresetName: activeEmPreset || emailNames[0] || '',
+          calendarPresetName: '',
+          maxReminders: 3,
+          stopDate: calDefaultDateStr(14),
+          weekdaysOnly: true,
+          autoStopWhenEmpty: true
+        });
+        schState.config.jobs = cur;
+        schRenderJobs();
+      }
+
+      async function schInit() {
+        try {
+          const res = await callBackend('getScheduledRemindersState');
+          if (res && res.config) {
+            schState = res;
+            document.getElementById('sch-runHour').value = String(res.config.runHour !== undefined ? res.config.runHour : 9);
+            document.getElementById('sch-summaryEmail').value = res.config.summaryEmail || res.userEmail || '';
+            schRenderJobs();
+            schUpdateMeta();
+          }
+        } catch (err) {}
+      }
+
+      async function schSaveSchedule(enable) {
+        const jobs = schCollectJobsFromDom();
+        if (enable && jobs.filter(j => j.active && j.emailPresetName).length === 0) {
+          return alert('Add at least one active Scheduled Reminder with an Email Preset selected.');
+        }
+        const statusDiv = document.getElementById('sch-status');
+        statusDiv.innerHTML = '<span style="color:#1a73e8;">Updating schedule…</span>';
+        try {
+          const res = await callBackend('saveScheduledRemindersConfig', {
+            enabled: Boolean(enable),
+            runHour: parseInt(document.getElementById('sch-runHour').value, 10) || 9,
+            summaryEmail: document.getElementById('sch-summaryEmail').value.trim(),
+            jobs: jobs
+          });
+          schState = res;
+          schRenderJobs();
+          schUpdateMeta();
+          statusDiv.innerHTML = res.triggerActive
+            ? `<span style="color:#137333;"><strong>Daily schedule active!</strong> Runs daily around ${schFormatHour(res.config.runHour)}.</span>`
+            : '<span style="color:#5f6368;">Daily schedule paused (no active trigger).</span>';
+        } catch (err) {
+          statusDiv.innerHTML = '<span style="color:#d93025;">Error: ' + escapeHtml(err.message) + '</span>';
+        }
+      }
+
+      async function schRunDryTest() {
+        const jobs = schCollectJobsFromDom();
+        if (jobs.filter(j => j.emailPresetName).length === 0) {
+          return alert('Add at least one Scheduled Reminder with an Email Preset first.');
+        }
+        const statusDiv = document.getElementById('sch-status');
+        const btn = document.getElementById('sch-dryRunBtn');
+        btn.disabled = true;
+        statusDiv.innerHTML = '<span style="color:#1a73e8;">Saving jobs & running dry-run simulation…</span>';
+
+        try {
+          // Persist latest job edits without changing trigger enabled state
+          const saved = await callBackend('saveScheduledRemindersConfig', {
+            enabled: Boolean(schState && schState.config && schState.config.enabled),
+            runHour: parseInt(document.getElementById('sch-runHour').value, 10) || 9,
+            summaryEmail: document.getElementById('sch-summaryEmail').value.trim(),
+            jobs: jobs
+          });
+          schState = saved;
+
+          const res = await callBackend('runScheduledReminders', {
+            dryRun: true,
+            summaryEmail: document.getElementById('sch-summaryEmail').value.trim()
+          });
+          const lines = (res.results || []).map(r => {
+            const cal = r.calendarSummary ? `<br>&nbsp;&nbsp;<span style="color:#1a73e8;">${escapeHtml(r.calendarSummary)}</span>` : '';
+            const who =
+              r.recipientNames && r.recipientNames.length > 0
+                ? `<br>&nbsp;&nbsp;Would email: ${r.recipientNames.map(escapeHtml).join(', ')}`
+                : '';
+            const errs =
+              r.errors && r.errors.length > 0
+                ? `<br>&nbsp;&nbsp;<span style="color:#d93025;">Errors: ${r.errors.map(escapeHtml).join('; ')}</span>`
+                : '';
+            return `• <strong>${escapeHtml(r.emailPresetName)}</strong>: ${escapeHtml(r.note)}${cal}${who}${errs}`;
+          });
+          const mailNote = res.summarySent
+            ? `<div style="color:#137333;margin-top:4px;">&#x2713; [DRY RUN] Summary email sent to ${escapeHtml(res.summaryEmail)}.</div>`
+            : '';
+          statusDiv.innerHTML = `<strong>Dry Run Complete</strong> (no student emails sent):<br>${lines.join('<br>')}${mailNote}`;
+        } catch (err) {
+          statusDiv.innerHTML = '<span style="color:#d93025;">Error: ' + escapeHtml(err.message) + '</span>';
+        } finally {
+          btn.disabled = false;
+        }
+      }
+
       // ==================== TAB 5: COLLECT (WORKBOOKS & CALENDAR BOOKINGS) ====================
       let colCurrentMode = 'workbooks';
       let colLoadedColumns = [];
@@ -5545,6 +5888,7 @@ Here is a summary of what I currently have recorded for your work in the course.
           await Promise.all([genInit(), fbInit(), csInit(), emInit(), colInit()]);
           updateAllSummaryBadges();
           presetRenderAll();
+          await schInit();
         } finally {
           hideSidebarLoader();
         }
@@ -5677,6 +6021,7 @@ Here is a summary of what I currently have recorded for your work in the course.
         document.querySelectorAll('#tab-email input, #tab-email select, #tab-email textarea').forEach(el => {
           if (
             !el.closest('.preset-wrap') &&
+            !el.closest('#em-scheduleCard') &&
             el.id !== 'em-sheetName' &&
             el.id !== 'em-headerRow' &&
             el.id !== 'em-saveAsDraft' &&

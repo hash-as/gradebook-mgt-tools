@@ -13,7 +13,7 @@ Google Apps Script tools for managing course workbooks in Google Sheets (designe
   - **"Send Only If" 2-condition `AND` filter & Selected rows only** — filter on one or two conditions (e.g. `Need to Meet is Yes` **AND** `Booking Col is blank`), or run on highlighted rows only
   - Preferred-name extraction from `(...)` or `/` (pronoun-safe) and formatted RFC 5322 Gmail `To` display names
   - Optional status/percentage highlight badges (built-in or custom rules) and direct Action Button (from student column URL/ID or fixed URL)
-  - **Follow-up Reply mode** — Find each student's most recent prior sent email matching a subject/keyword within a search window and reply directly inside the same Gmail thread using your full Minimal/Card email styling (or save as Gmail Draft replies), stacking auto-numbered compact timestamps (`Reminder 1: 1/1 9:12 AM`, `Reminder 2: ...`) on separate lines in **Date Sent Col** with *"Skip students already reminded today"* safety
+  - **Follow-up Reply mode & Daily Auto-Reminders** — Find each student's most recent prior sent email matching a subject/keyword within a search window and reply directly inside the same Gmail thread (using Gmail Advanced Service with `threadId`, `In-Reply-To`, and `References`) with your full Minimal/Card email styling, stacking auto-numbered compact timestamps (`Reminder 1: 1/1 9:12 AM`, `Reminder 2: ...`) in **Date Sent Col**; optionally schedule saved Email presets (with optional **Calendar Bookings** pre-sync) to run once per day automatically with **Max Reminders**, **Stop Date**, **Weekdays only**, **Auto-stop when 0 remain**, **`Test Run (Dry Run)`**, and a consolidated **Daily Summary Email** to you
   - Interactive in-Sheets HTML Email Preview modal (showing To, CC, Reply-To, Subject) with **"Send Test for This Student"**, random-student test copy, Draft vs. Sent tracking, and live quota refresh
 - **Collect (Student Workbooks, Health Check & Calendar Bookings)** — Two modes in one tab (both supporting **"Check Only If"** and **Selected rows only**):
   - **Workbooks**: Pull **one or multiple cells/rows in a single workbook open** (reflections, self-assessments, revision requests), pull Drive **Last Modified** timestamps, or run a **Workbook Health Check** (verifying link validity, student Drive access, and flagging workbooks inactive for *N* days).
@@ -26,7 +26,7 @@ Google Apps Script tools for managing course workbooks in Google Sheets (designe
 
 This repository uses a **Standalone Apps Script Library + Set-and-Forget Thin Wrapper** pattern:
 
-- **`src/`** — Core standalone Apps Script library (`Utils.js`, `CourseConfigManager.js`, `PresetManager.js`, `CalendarManager.js`, `Router.js`, `*Manager.js`, `ToolsSidebar.html`, `EmailPreviewModal.html`, `PresetHubModal.html`), developed locally and pushed directly via [`clasp`](https://github.com/google/clasp).
+- **`src/`** — Core standalone Apps Script library (`Utils.js`, `CourseConfigManager.js`, `PresetManager.js`, `CalendarManager.js`, `ScheduleManager.js`, `Router.js`, `*Manager.js`, `ToolsSidebar.html`, `EmailPreviewModal.html`, `PresetHubModal.html`), developed locally and pushed directly via [`clasp`](https://github.com/google/clasp).
 - **`wrapper/`** — A permanent ~15-line bound script (`Code.js`) and manifest template attached once to each course workbook. It creates the **Workbook Tools → Open Tools Panel** menu and delegates all actions through `WorkbookLib.runAction()`.
 - **`scripts/attach.mjs`** — One-command CLI to attach the wrapper to any existing spreadsheet, update an existing bound script, batch-update multiple workbooks from a local manifest, or generate a brand-new pre-wired template sheet.
 - **`tests/`** — Automated Node (`node:test`) unit & syntax tests (also run automatically via GitHub Actions CI).
@@ -36,7 +36,7 @@ This repository uses a **Standalone Apps Script Library + Set-and-Forget Thin Wr
 ## Adding to a Course Workbook Spreadsheet
 
 ### Option A: One-Click Template Copy (Easiest for New Semesters)
-Start a new course workbook pre-wired with **Workbook Tools** (pinned to Library v41):
+Start a new course workbook pre-wired with **Workbook Tools** (pinned to Library v42):
 
 - **Make a copy:** https://docs.google.com/spreadsheets/d/1xqCC0nzxvQ7SKAVyfAV7H_vDeJsnpzDYNPuQup0LQYA/copy
 
@@ -45,7 +45,7 @@ Start a new course workbook pre-wired with **Workbook Tools** (pinned to Library
 To generate your own pre-wired template spreadsheet from this repo:
 
 ```bash
-npm run create-sheet -- --title "Workbook Template" --version 41
+npm run create-sheet -- --title "Workbook Template" --version 42
 ```
 
 ### Option B: One-Command Attach (or Batch Upgrade Multiple Workbooks)

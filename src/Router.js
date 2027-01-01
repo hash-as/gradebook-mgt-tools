@@ -90,6 +90,11 @@ const ACTION_REGISTRY = {
   saveCalendarSettings: (payload) => saveCalendarSettings(payload),
   previewCalendarBookings: (payload) => previewCalendarBookings(payload),
   syncCalendarBookings: (payload) => syncCalendarBookings(payload),
+
+  // Scheduled Daily Auto-Reminders (ScheduleManager.js)
+  getScheduledRemindersState: () => getScheduledRemindersState(),
+  saveScheduledRemindersConfig: (payload) => saveScheduledRemindersConfig(payload),
+  runScheduledReminders: (payload) => runScheduledReminders(payload),
 };
 
 /**
