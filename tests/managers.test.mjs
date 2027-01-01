@@ -1609,10 +1609,11 @@ test('EmailManager Follow-up Reply stacks numbered compact reminders, skips remi
   ]);
 
   const repliesSent = [];
-  const directEmailsSent = [];
+  const gmailApiSent = [];
   const makeThread = (id, subj, lastFrom) => {
     const lastMsg = {
       getFrom: () => lastFrom,
+      getHeader: name => (name.toLowerCase() === 'message-id' ? '<orig-msg-123@mail.gmail.com>' : ''),
       reply: (body, opts) => repliesSent.push({ id, body, opts }),
       createDraftReply: () => {},
     };
@@ -1627,7 +1628,7 @@ test('EmailManager Follow-up Reply stacks numbered compact reminders, skips remi
       createDraftReply: () => {},
     };
   };
-  // Instructor sent the last message to Alice -> must email Alice directly with "Re: Book your EoS Check-In"
+  // Instructor sent the last message to Alice -> must use Gmail API with threadId + In-Reply-To + To: Alice
   const aliceThread = makeThread('thr_alice_1', 'Book your EoS Check-In', 'Prof <prof@school.edu>');
 
   const ctx = loadContext(['Utils.js', 'EmailManager.js'], {
@@ -1640,11 +1641,21 @@ test('EmailManager Follow-up Reply stacks numbered compact reminders, skips remi
     GmailApp: {
       search: query => (query.includes('to:alice@school.edu') ? [aliceThread] : []),
       getThreadById: id => (id === 'thr_alice_1' ? aliceThread : null),
-      sendEmail: (to, subject, body, opts) => directEmailsSent.push({ to, subject, body, opts }),
+      sendEmail: () => {},
       createDraft: () => {},
+    },
+    Gmail: {
+      Users: {
+        Messages: { send: (res, userId) => gmailApiSent.push({ res, userId }) },
+        Drafts: { create: () => {} },
+      },
     },
     MailApp: { getRemainingDailyQuota: () => 100 },
     Utilities: {
+      Charset: { UTF_8: 'UTF_8' },
+      base64Encode: str => Buffer.from(String(str), 'utf8').toString('base64'),
+      base64EncodeWebSafe: str =>
+        Buffer.from(String(str), 'utf8').toString('base64').replace(/\+/g, '-').replace(/\//g, '_'),
       formatDate: (_d, _tz, fmt) => {
         if (fmt === 'M/d') return '1/1';
         if (fmt === 'MM/dd/yyyy') return '01/01/2027';
@@ -1696,9 +1707,16 @@ test('EmailManager Follow-up Reply stacks numbered compact reminders, skips remi
   assert.equal(sendRes.success, 1);
   assert.equal(sendRes.replied, true);
   assert.equal(repliesSent.length, 0);
-  assert.equal(directEmailsSent.length, 1);
-  assert.equal(directEmailsSent[0].to, '"Alice Chen" <alice@school.edu>');
-  assert.equal(directEmailsSent[0].subject, 'Re: Book your EoS Check-In');
+  assert.equal(gmailApiSent.length, 1);
+  assert.equal(gmailApiSent[0].userId, 'me');
+  assert.equal(gmailApiSent[0].res.threadId, 'thr_alice_1');
+  const decodedMime = Buffer.from(
+    gmailApiSent[0].res.raw.replace(/-/g, '+').replace(/_/g, '/'),
+    'base64'
+  ).toString('utf8');
+  assert.ok(decodedMime.includes('To: "Alice Chen" <alice@school.edu>'));
+  assert.ok(decodedMime.includes('In-Reply-To: <orig-msg-123@mail.gmail.com>'));
+  assert.ok(decodedMime.includes('References: <orig-msg-123@mail.gmail.com>'));
   assert.equal(
     sheet._data[1][2],
     '12/20 9:00 AM\nReminder 1: 12/28 10:15 AM\nReminder 2: 1/1 9:15 AM'

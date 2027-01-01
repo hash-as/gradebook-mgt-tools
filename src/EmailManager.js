@@ -660,21 +660,70 @@ function hasReminderSentToday_(dateSentVal, dateObj) {
 }
 
 /**
+ * Builds an RFC 2822 MIME `multipart/alternative` message with proper `In-Reply-To`
+ * and `References` headers so Gmail guarantees in-thread grouping even when the
+ * instructor sent the previous message in the thread.
+ */
+function buildThreadedReplyMime_({ recipientTo, subject, textBody, htmlBody, mailOptions, inReplyTo, references }) {
+  const opts = mailOptions || {};
+  const boundary = `wb_reply_${Date.now()}_${Math.floor(Math.random() * 1e6)}`;
+  const encodeHeader = str => `=?UTF-8?B?${Utilities.base64Encode(String(str || ''), Utilities.Charset.UTF_8)}?=`;
+  const encodeBody = str => Utilities.base64Encode(String(str || ''), Utilities.Charset.UTF_8);
+
+  const headers = ['MIME-Version: 1.0'];
+  if (opts.name) {
+    const myEmail = getCurrentUserEmail_();
+    if (myEmail) {
+      headers.push(`From: ${formatRecipientAddress_(opts.name, myEmail)}`);
+    }
+  }
+  headers.push(`To: ${recipientTo}`);
+  if (opts.cc) headers.push(`Cc: ${opts.cc}`);
+  if (opts.replyTo) headers.push(`Reply-To: ${opts.replyTo}`);
+  headers.push(`Subject: ${encodeHeader(subject)}`);
+  if (inReplyTo) headers.push(`In-Reply-To: ${inReplyTo}`);
+  if (references) headers.push(`References: ${references}`);
+  headers.push(`Content-Type: multipart/alternative; boundary="${boundary}"`);
+
+  const parts = [
+    headers.join('\r\n'),
+    '',
+    `--${boundary}`,
+    'Content-Type: text/plain; charset="UTF-8"',
+    'Content-Transfer-Encoding: base64',
+    '',
+    encodeBody(textBody),
+    '',
+    `--${boundary}`,
+    'Content-Type: text/html; charset="UTF-8"',
+    'Content-Transfer-Encoding: base64',
+    '',
+    encodeBody(htmlBody || textBody),
+    '',
+    `--${boundary}--`,
+  ];
+
+  return parts.join('\r\n');
+}
+
+/**
  * Sends (or drafts) a follow-up reply to a student's existing thread safely:
- * - If the student sent the last message, uses native `lastMessage.reply()` / `createDraftReply()`.
- * - If the instructor sent the last message (so `thread.reply()` would email the instructor!),
- *   sends explicitly to `recipientTo` with `Re: <original subject>` so it always reaches the
- *   student and threads cleanly into the same Gmail conversation.
+ * 1. If the student sent the last message, uses native `lastMessage.reply()` / `createDraftReply()`.
+ * 2. If the instructor sent the last message (so `thread.reply()` would email the instructor!),
+ *    uses the Gmail Advanced Service (`Gmail.Users.Messages.send` / `Drafts.create`) with
+ *    `threadId`, `In-Reply-To`, and `References` so it always goes to the student AND stays
+ *    inside the exact same Gmail conversation chain.
  */
 function sendOrDraftThreadReply_(thread, studentEmail, recipientTo, subject, textBody, mailOptions, saveAsDraft) {
   const targetEmail = String(studentEmail || '').trim().toLowerCase();
+  let lastMsg = null;
   let lastMsgFromStudent = null;
 
   try {
     if (thread && typeof thread.getMessages === 'function') {
       const msgs = thread.getMessages() || [];
       if (msgs.length > 0) {
-        const lastMsg = msgs[msgs.length - 1];
+        lastMsg = msgs[msgs.length - 1];
         const fromStr = String((typeof lastMsg.getFrom === 'function' ? lastMsg.getFrom() : '') || '').toLowerCase();
         if (targetEmail && fromStr.indexOf(targetEmail) !== -1) {
           lastMsgFromStudent = lastMsg;
@@ -692,7 +741,50 @@ function sendOrDraftThreadReply_(thread, studentEmail, recipientTo, subject, tex
     return;
   }
 
-  // Instructor sent the last message: send explicitly to the student with "Re: <original subject>"
+  // Instructor sent the last message: use Gmail API with threadId + In-Reply-To + References
+  const threadId = thread && typeof thread.getId === 'function' ? thread.getId() : '';
+  const hasGmailApi =
+    typeof Gmail !== 'undefined' &&
+    Gmail &&
+    Gmail.Users &&
+    ((saveAsDraft && Gmail.Users.Drafts && typeof Gmail.Users.Drafts.create === 'function') ||
+      (!saveAsDraft && Gmail.Users.Messages && typeof Gmail.Users.Messages.send === 'function'));
+
+  if (threadId && hasGmailApi) {
+    let origMsgId = '';
+    let origRefs = '';
+    try {
+      if (lastMsg && typeof lastMsg.getHeader === 'function') {
+        origMsgId = String(lastMsg.getHeader('Message-ID') || lastMsg.getHeader('Message-Id') || '').trim();
+        origRefs = String(lastMsg.getHeader('References') || '').trim();
+      }
+    } catch (e) {}
+
+    const refParts = [];
+    if (origRefs) refParts.push(origRefs);
+    if (origMsgId && (!origRefs || origRefs.indexOf(origMsgId) === -1)) refParts.push(origMsgId);
+    const references = refParts.join(' ').trim();
+
+    const rawMime = buildThreadedReplyMime_({
+      recipientTo: recipientTo,
+      subject: subject,
+      textBody: textBody,
+      htmlBody: (mailOptions && mailOptions.htmlBody) || textBody,
+      mailOptions: mailOptions,
+      inReplyTo: origMsgId,
+      references: references,
+    });
+    const encodedRaw = Utilities.base64EncodeWebSafe(rawMime, Utilities.Charset.UTF_8).replace(/=+$/, '');
+
+    if (saveAsDraft) {
+      Gmail.Users.Drafts.create({ message: { raw: encodedRaw, threadId: threadId } }, 'me');
+    } else {
+      Gmail.Users.Messages.send({ raw: encodedRaw, threadId: threadId }, 'me');
+    }
+    return;
+  }
+
+  // Graceful fallback if Gmail Advanced Service is not enabled
   if (saveAsDraft) {
     GmailApp.createDraft(recipientTo, subject, textBody, mailOptions);
   } else {
