@@ -722,49 +722,172 @@
         position: fixed;
         inset: 0;
         z-index: 9998;
-        background: rgba(248, 249, 250, 0.96);
+        background: linear-gradient(160deg, #f3f7fe 0%, #ffffff 55%, #edf3fd 100%);
         display: flex;
         flex-direction: column;
         align-items: center;
         justify-content: center;
-        gap: 10px;
         padding: 24px;
         text-align: center;
-        transition: opacity 0.18s ease;
+        transition: opacity 0.24s ease, transform 0.24s ease;
       }
       #sidebarLoadingOverlay.hidden {
         opacity: 0;
+        transform: scale(0.985);
         pointer-events: none;
       }
-      .loader-spinner {
-        width: 28px;
-        height: 28px;
-        border: 3px solid #dce6f7;
-        border-top-color: #1a73e8;
-        border-radius: 50%;
-        animation: wbSpin 0.75s linear infinite;
+      .loader-card {
+        width: 100%;
+        max-width: 244px;
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 14px;
+        padding: 22px 18px 18px;
+        box-shadow: 0 10px 28px rgba(31, 58, 95, 0.08);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
       }
-      @keyframes wbSpin {
-        to { transform: rotate(360deg); }
+      .loader-icon-wrap {
+        position: relative;
+        width: 52px;
+        height: 52px;
+        border-radius: 14px;
+        background: linear-gradient(135deg, #1f3a5f 0%, #1a73e8 100%);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin-bottom: 13px;
+        box-shadow: 0 6px 16px rgba(26, 115, 232, 0.28);
+        animation: wbFloat 2.2s ease-in-out infinite;
+      }
+      .loader-icon-wrap::after {
+        content: '';
+        position: absolute;
+        inset: -5px;
+        border-radius: 18px;
+        border: 2px solid rgba(26, 115, 232, 0.28);
+        animation: wbPulse 1.9s ease-out infinite;
+      }
+      @keyframes wbFloat {
+        0%, 100% { transform: translateY(0px); }
+        50% { transform: translateY(-4px); }
+      }
+      @keyframes wbPulse {
+        0% { transform: scale(0.92); opacity: 0.75; }
+        100% { transform: scale(1.18); opacity: 0; }
       }
       .loader-title {
-        font-size: 13px;
-        font-weight: 600;
-        color: #202124;
+        font-size: 14px;
+        font-weight: 700;
+        color: #0f172a;
+        letter-spacing: -0.2px;
+        margin-bottom: 3px;
       }
       .loader-sub {
         font-size: 11px;
-        color: #5f6368;
+        color: #64748b;
+        margin-bottom: 13px;
+      }
+      .loader-bar-track {
+        width: 100%;
+        height: 5px;
+        border-radius: 99px;
+        background: #e8f0fe;
+        overflow: hidden;
+        margin-bottom: 12px;
+        position: relative;
+      }
+      .loader-bar-fill {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        width: 45%;
+        border-radius: 99px;
+        background: linear-gradient(90deg, #1a73e8, #4f9cf9, #1f3a5f);
+        animation: wbSlide 1.25s ease-in-out infinite;
+      }
+      @keyframes wbSlide {
+        0% { left: -45%; }
+        100% { left: 105%; }
+      }
+      .loader-steps {
+        width: 100%;
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+        text-align: left;
+      }
+      .loader-step {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        font-size: 11px;
+        color: #64748b;
+        padding: 4px 8px;
+        border-radius: 7px;
+        background: #f8fafc;
+        transition: background 0.2s ease, color 0.2s ease;
+      }
+      .loader-step.active {
+        background: #eef4ff;
+        color: #174ea6;
+        font-weight: 600;
+      }
+      .loader-step.done {
+        background: #e6f4ea;
+        color: #137333;
+        font-weight: 600;
+      }
+      .loader-step-dot {
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 9px;
+        font-weight: 700;
+        background: #e2e8f0;
+        color: #64748b;
+        flex-shrink: 0;
+      }
+      .loader-step.active .loader-step-dot {
+        background: #1a73e8;
+        color: #ffffff;
+      }
+      .loader-step.done .loader-step-dot {
+        background: #137333;
+        color: #ffffff;
       }
     </style>
   </head>
   <body>
     <!-- ==================== INITIAL LOADING OVERLAY ==================== -->
     <div id="sidebarLoadingOverlay" role="status" aria-live="polite">
-      <div class="loader-spinner"></div>
-      <div class="loader-title">Loading Workbook Tools&#x2026;</div>
-      <div class="loader-sub" id="sidebarLoadingSub">Reading sheets, settings &amp; presets</div>
-      <button type="button" class="mini-btn subtle" id="sidebarLoaderDismissBtn" style="display: none; margin-top: 6px;" onclick="hideSidebarLoader()">Dismiss</button>
+      <div class="loader-card">
+        <div class="loader-icon-wrap" aria-hidden="true">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="18" height="18" rx="2.5"></rect>
+            <line x1="3" y1="9" x2="21" y2="9"></line>
+            <line x1="9" y1="21" x2="9" y2="9"></line>
+          </svg>
+        </div>
+        <div class="loader-title">Workbook Tools</div>
+        <div class="loader-sub" id="sidebarLoadingSub">Preparing your workspace&#x2026;</div>
+        <div class="loader-bar-track"><div class="loader-bar-fill"></div></div>
+        <div class="loader-steps">
+          <div class="loader-step active" id="loaderStep1">
+            <span class="loader-step-dot" id="loaderStep1Dot">1</span>
+            <span>Sheets, settings &amp; presets</span>
+          </div>
+          <div class="loader-step" id="loaderStep2">
+            <span class="loader-step-dot" id="loaderStep2Dot">2</span>
+            <span>Columns &amp; tab layouts</span>
+          </div>
+        </div>
+        <button type="button" class="mini-btn subtle" id="sidebarLoaderDismissBtn" style="display: none; margin-top: 10px;" onclick="hideSidebarLoader()">Dismiss</button>
+      </div>
     </div>
 
     <!-- ==================== TOP NAVIGATION BAR ==================== -->
@@ -5944,18 +6067,46 @@ Here is a summary of what I currently have recorded for your work in the course.
         }, 180);
       }
 
+      function setLoaderStep(stepNum) {
+        const s1 = document.getElementById('loaderStep1');
+        const s2 = document.getElementById('loaderStep2');
+        const d1 = document.getElementById('loaderStep1Dot');
+        const d2 = document.getElementById('loaderStep2Dot');
+        if (!s1 || !s2) return;
+        if (stepNum <= 1) {
+          s1.className = 'loader-step active';
+          d1.textContent = '1';
+          s2.className = 'loader-step';
+          d2.textContent = '2';
+        } else if (stepNum === 2) {
+          s1.className = 'loader-step done';
+          d1.textContent = '✓';
+          s2.className = 'loader-step active';
+          d2.textContent = '2';
+        } else {
+          s1.className = 'loader-step done';
+          d1.textContent = '✓';
+          s2.className = 'loader-step done';
+          d2.textContent = '✓';
+        }
+      }
+
       async function initAllTabs() {
-        showSidebarLoader('Reading sheets, settings & presets');
+        showSidebarLoader('Preparing your workspace…');
+        setLoaderStep(1);
         try {
           Object.keys(sheetHeadersCache).forEach(k => delete sheetHeadersCache[k]);
           await Promise.allSettled([cfgInit(), presetInitAll()]);
-          showSidebarLoader('Loading columns for all tabs');
+          setLoaderStep(2);
+          showSidebarLoader('Loading columns for all tabs…');
           await Promise.allSettled([genInit(), fbInit(), csInit(), emInit(), colInit()]);
           try { updateAllSummaryBadges(); } catch (e) {}
           try { presetRenderAll(); } catch (e) {}
           try { emPopulatePreSyncCalDropdown(); } catch (e) {}
+          setLoaderStep(3);
+          showSidebarLoader('Ready!');
         } finally {
-          hideSidebarLoader();
+          setTimeout(hideSidebarLoader, 140);
         }
         // Load Daily Auto-Reminders state in the background so trigger checks never block the UI
         schInit().catch(() => {});
