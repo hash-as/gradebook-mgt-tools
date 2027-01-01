@@ -278,7 +278,39 @@ function syncSheetsBetweenWorkbooks(payload) {
  * while preserving all student data rows below `headerRows`.
  */
 function syncSheetLayoutOnly_(srcSheet, destSheet, destSs, headerRows, opts, targetPos) {
-  const tempSheet = srcSheet.copyTo(destSs);
+  let tempSheet = null;
+  try {
+    tempSheet = srcSheet.copyTo(destSs);
+  } catch (e) {
+    // Fallback when cross-spreadsheet sheet.copyTo() crashes: sync header rows & view directly via batched API
+    const srcMaxCols = Math.max(1, srcSheet.getLastColumn());
+    const curCols = destSheet.getMaxColumns();
+    if (curCols < srcMaxCols) destSheet.insertColumnsAfter(curCols, srcMaxCols - curCols);
+    const effectiveHeaderRows = Math.min(headerRows, Math.max(1, srcSheet.getMaxRows()));
+    if (destSheet.getMaxRows() < effectiveHeaderRows) {
+      destSheet.insertRowsAfter(destSheet.getMaxRows(), effectiveHeaderRows - destSheet.getMaxRows());
+    }
+    const srcHdr = srcSheet.getRange(1, 1, effectiveHeaderRows, srcMaxCols);
+    const dstHdr = destSheet.getRange(1, 1, effectiveHeaderRows, srcMaxCols);
+    const vals = srcHdr.getValues();
+    const fms = srcHdr.getFormulas();
+    dstHdr.setValues(vals.map((row, r) => row.map((v, c) => (fms[r] && fms[r][c] ? fms[r][c] : v))));
+    try { dstHdr.setBackgrounds(srcHdr.getBackgrounds()); } catch (err) {}
+    try { dstHdr.setFontColors(srcHdr.getFontColors()); } catch (err) {}
+    try { dstHdr.setFontWeights(srcHdr.getFontWeights()); } catch (err) {}
+    try { dstHdr.setHorizontalAlignments(srcHdr.getHorizontalAlignments()); } catch (err) {}
+    for (let c = 1; c <= srcMaxCols; c++) {
+      try { destSheet.setColumnWidth(c, srcSheet.getColumnWidth(c)); } catch (err) {}
+    }
+    try { destSheet.setFrozenRows(srcSheet.getFrozenRows()); } catch (err) {}
+    try { destSheet.setFrozenColumns(srcSheet.getFrozenColumns()); } catch (err) {}
+    syncTabColor_(srcSheet, destSheet);
+    if (opts && opts.makeVisible && typeof destSheet.showSheet === 'function') destSheet.showSheet();
+    if (targetPos > 0 && typeof destSs.setActiveSheet === 'function' && typeof destSs.moveActiveSheet === 'function') {
+      try { destSs.setActiveSheet(destSheet); destSs.moveActiveSheet(targetPos); } catch (err) {}
+    }
+    return;
+  }
   try {
     const srcMaxCols = tempSheet.getMaxColumns();
     const curCols = destSheet.getMaxColumns();

@@ -415,7 +415,7 @@ function copySingleSheetIntoOpenWorkbook_(templateSheet, studentSs, originalName
         }
         return { success: 1, errors: [] };
       } catch (inPlaceErr) {
-        // Fallback: native tab replace (handles Google Sheets Tables, Pivot Tables, Charts, etc.)
+        // Fallback 1: native tab replace (handles Tables/Pivot Tables when copyTo(destSs) succeeds)
         try {
           const replacement = tempSheet || templateSheet.copyTo(studentSs);
           tempSheet = null;
@@ -423,7 +423,6 @@ function copySingleSheetIntoOpenWorkbook_(templateSheet, studentSs, originalName
           if (studentSs.getSheets().length > 1) {
             studentSs.deleteSheet(existingSheet);
           } else {
-            // Cannot delete the only sheet; rename existing temporarily first
             existingSheet.setName(`${originalName} (old ${Date.now()})`);
           }
           replacement.setName(originalName);
@@ -443,24 +442,32 @@ function copySingleSheetIntoOpenWorkbook_(templateSheet, studentSs, originalName
               studentSs.deleteSheet(tempSheet);
             } catch (e) {}
           }
-          throw inPlaceErr;
+          // Fallback 2: pure batched API copy (bypasses broken cross-spreadsheet sheet.copyTo())
+          copySheetViaApiFallback_(templateSheet, studentSs, originalName, existingSheet, options, targetPos);
+          return { success: 1, errors: [] };
         }
       }
     }
 
     // NOT FOUND MODE: Create as a brand-new sheet if allowed
     if (options.allowNewSheet) {
-      const newSheet = templateSheet.copyTo(studentSs);
-      newSheet.setName(originalName);
-      copyProtections(templateSheet, newSheet);
-      if (options.makeVisible) newSheet.showSheet();
-      if (targetPos > 0 && typeof studentSs.setActiveSheet === 'function' && typeof studentSs.moveActiveSheet === 'function') {
-        try {
-          studentSs.setActiveSheet(newSheet);
-          studentSs.moveActiveSheet(targetPos);
-        } catch (e) {}
+      try {
+        const newSheet = templateSheet.copyTo(studentSs);
+        newSheet.setName(originalName);
+        copyProtections(templateSheet, newSheet);
+        if (options.makeVisible) newSheet.showSheet();
+        if (targetPos > 0 && typeof studentSs.setActiveSheet === 'function' && typeof studentSs.moveActiveSheet === 'function') {
+          try {
+            studentSs.setActiveSheet(newSheet);
+            studentSs.moveActiveSheet(targetPos);
+          } catch (e) {}
+        }
+        return { success: 1, errors: [] };
+      } catch (copyNewErr) {
+        // Fallback: pure batched API copy when Google's cross-spreadsheet sheet.copyTo() crashes
+        copySheetViaApiFallback_(templateSheet, studentSs, originalName, null, options, targetPos);
+        return { success: 1, errors: [] };
       }
-      return { success: 1, errors: [] };
     }
 
     return {
@@ -469,6 +476,116 @@ function copySingleSheetIntoOpenWorkbook_(templateSheet, studentSs, originalName
     };
   } catch (e) {
     return { success: 0, errors: [`Row ${rowNum}: Failed - ${e.message}`] };
+  }
+}
+
+/**
+ * Batched API sheet copy fallback that avoids `sheet.copyTo(destSpreadsheet)` completely.
+ * Used automatically when Google's native cross-spreadsheet `copyTo()` throws
+ * `Service Spreadsheets failed while accessing document` (e.g. on tabs with Sheets Tables,
+ * cross-sheet dropdowns, or smart chips).
+ */
+function copySheetViaApiFallback_(srcSheet, destSs, originalName, existingSheet, options, targetPos) {
+  let destSheet = existingSheet;
+  if (destSheet) {
+    destSheet.setName(originalName);
+    try {
+      const f = destSheet.getFilter();
+      if (f) f.remove();
+    } catch (e) {}
+    try { destSheet.clearConditionalFormatRules(); } catch (e) {}
+    try { destSheet.getBandings().forEach(b => b.remove()); } catch (e) {}
+    try {
+      const full = destSheet.getRange(1, 1, Math.max(1, destSheet.getMaxRows()), Math.max(1, destSheet.getMaxColumns()));
+      if (typeof full.breakApart === 'function') full.breakApart();
+      if (typeof full.clearDataValidations === 'function') full.clearDataValidations();
+    } catch (e) {}
+    destSheet.clear();
+  } else {
+    destSheet = destSs.insertSheet(originalName);
+  }
+
+  const maxRows = Math.max(1, srcSheet.getMaxRows());
+  const maxCols = Math.max(1, srcSheet.getMaxColumns());
+  const curCols = destSheet.getMaxColumns();
+  if (curCols < maxCols) destSheet.insertColumnsAfter(curCols, maxCols - curCols);
+  else if (curCols > maxCols) destSheet.deleteColumns(maxCols + 1, curCols - maxCols);
+
+  const curRows = destSheet.getMaxRows();
+  if (curRows < maxRows) destSheet.insertRowsAfter(curRows, maxRows - curRows);
+  else if (curRows > maxRows) destSheet.deleteRows(maxRows + 1, curRows - maxRows);
+
+  const lastRow = Math.max(1, srcSheet.getLastRow());
+  const lastCol = Math.max(1, srcSheet.getLastColumn());
+  const srcRange = srcSheet.getRange(1, 1, lastRow, lastCol);
+  const destRange = destSheet.getRange(1, 1, lastRow, lastCol);
+
+  // Merge formulas + literal values so formulas stay dynamic
+  const values = srcRange.getValues();
+  const formulas = srcRange.getFormulas();
+  const merged = values.map((row, r) =>
+    row.map((val, c) => (formulas[r] && formulas[r][c] ? formulas[r][c] : val))
+  );
+  destRange.setValues(merged);
+
+  // Batched visual formatting & notes
+  try { destRange.setBackgrounds(srcRange.getBackgrounds()); } catch (e) {}
+  try { destRange.setFontColors(srcRange.getFontColors()); } catch (e) {}
+  try { destRange.setFontWeights(srcRange.getFontWeights()); } catch (e) {}
+  try { destRange.setFontStyles(srcRange.getFontStyles()); } catch (e) {}
+  try { destRange.setFontSizes(srcRange.getFontSizes()); } catch (e) {}
+  try { destRange.setFontFamilies(srcRange.getFontFamilies()); } catch (e) {}
+  try { destRange.setHorizontalAlignments(srcRange.getHorizontalAlignments()); } catch (e) {}
+  try { destRange.setVerticalAlignments(srcRange.getVerticalAlignments()); } catch (e) {}
+  try { destRange.setNumberFormats(srcRange.getNumberFormats()); } catch (e) {}
+  try { destRange.setNotes(srcRange.getNotes()); } catch (e) {}
+  try {
+    if (typeof srcRange.getWrapStrategies === 'function' && typeof destRange.setWrapStrategies === 'function') {
+      destRange.setWrapStrategies(srcRange.getWrapStrategies());
+    }
+  } catch (e) {}
+
+  // Merged cells
+  try {
+    const mergedRanges = srcRange.getMergedRanges ? srcRange.getMergedRanges() : [];
+    mergedRanges.forEach(mr => {
+      try { destSheet.getRange(mr.getA1Notation()).merge(); } catch (e) {}
+    });
+  } catch (e) {}
+
+  // Data validations (skip any cross-sheet rule Google rejects)
+  try {
+    if (typeof srcRange.getDataValidations === 'function' && typeof destRange.setDataValidations === 'function') {
+      destRange.setDataValidations(srcRange.getDataValidations());
+    }
+  } catch (e) {}
+
+  // View settings, widths, heights, conditional formatting, protections
+  try { destSheet.setFrozenRows(srcSheet.getFrozenRows()); } catch (e) {}
+  try { destSheet.setFrozenColumns(srcSheet.getFrozenColumns()); } catch (e) {}
+  try { destSheet.setHiddenGridlines(srcSheet.hasHiddenGridlines()); } catch (e) {}
+  syncTabColor_(srcSheet, destSheet);
+  try { copyConditionalFormatting_(srcSheet, destSheet); } catch (e) {}
+
+  for (let c = 1; c <= lastCol; c++) {
+    try { destSheet.setColumnWidth(c, srcSheet.getColumnWidth(c)); } catch (e) {}
+  }
+  for (let r = 1; r <= lastRow; r++) {
+    try {
+      const h = srcSheet.getRowHeight(r);
+      if (h !== 21) destSheet.setRowHeight(r, h);
+    } catch (e) {}
+  }
+
+  try { copyProtections(srcSheet, destSheet); } catch (e) {}
+  if (options && options.makeVisible && typeof destSheet.showSheet === 'function') {
+    destSheet.showSheet();
+  }
+  if (targetPos > 0 && typeof destSs.setActiveSheet === 'function' && typeof destSs.moveActiveSheet === 'function') {
+    try {
+      destSs.setActiveSheet(destSheet);
+      destSs.moveActiveSheet(targetPos);
+    } catch (e) {}
   }
 }
 
