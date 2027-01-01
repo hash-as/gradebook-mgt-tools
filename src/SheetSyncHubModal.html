@@ -554,7 +554,8 @@
             <input type="checkbox" id="sync-makeVisible">
             <span>Make Visible</span>
           </label>
-          <button type="button" class="btn btn-xs" id="sync-matchOrderBtn" title="Reorder shared tabs &amp; sync tab colors in the other workbook to match this workbook" onclick="runMatchTabOrder()" disabled>Match Order &#x2192;</button>
+          <button type="button" class="btn btn-xs" id="sync-pullOrderBtn" title="Reorder shared tabs &amp; sync tab colors in this workbook to match the other workbook" onclick="runMatchTabOrder('pull')" disabled>&#x2190; Pull Order</button>
+          <button type="button" class="btn btn-xs" id="sync-matchOrderBtn" title="Reorder shared tabs &amp; sync tab colors in the other workbook to match this workbook" onclick="runMatchTabOrder('push')" disabled>Push Order &#x2192;</button>
         </div>
       </div>
 
@@ -848,27 +849,33 @@
         document.getElementById('diffOverlay').style.display = 'none';
       }
 
-      async function runMatchTabOrder() {
+      async function runMatchTabOrder(direction) {
         if (!hubData || !hubData.targetWorkbook) return;
+        const dir = direction === 'pull' ? 'pull' : 'push';
+        const srcName = dir === 'push' ? hubData.localWorkbook.name : hubData.targetWorkbook.name;
+        const dstName = dir === 'push' ? hubData.targetWorkbook.name : hubData.localWorkbook.name;
         if (
           !confirm(
-            `Reorder shared tabs and sync tab colors in "${hubData.targetWorkbook.name}" to match "${hubData.localWorkbook.name}"?`
+            `Reorder shared tabs and sync tab colors in "${dstName}" to match "${srcName}"?`
           )
         ) {
           return;
         }
-        setBusy(true, 'Matching Tab Order', `Updating "${hubData.targetWorkbook.name}"…`);
-        setStatus('Matching tab order & colors…');
+        setBusy(true, dir === 'push' ? 'Pushing Tab Order' : 'Pulling Tab Order', `Updating "${dstName}"…`);
+        setStatus(`${dir === 'push' ? 'Pushing' : 'Pulling'} tab order & colors…`);
         try {
           const res = await callBackend('syncTabOrderBetweenWorkbooks', {
-            direction: 'push',
+            direction: dir,
             targetWorkbookId: hubData.targetWorkbook.id
           });
           if (res.hubData) {
             hubData = res.hubData;
             renderHub();
           }
-          setStatus(`Matched order & tab colors for ${res.reorderedCount} shared tab(s).`, 'ok');
+          setStatus(
+            `${dir === 'push' ? 'Pushed' : 'Pulled'} order & tab colors for ${res.reorderedCount} shared tab(s) into "${dstName}".`,
+            'ok'
+          );
         } catch (err) {
           setStatus('Error: ' + err.message, 'err');
         } finally {
@@ -1118,6 +1125,7 @@
         document.getElementById('sync-openTargetBtn').disabled = isBusy || !hasTarget;
         document.getElementById('sync-unlinkBtn').disabled = isBusy || !document.getElementById('sync-wbSelect').value;
         document.getElementById('sync-targetSelAllBtn').disabled = isBusy || !hasTarget;
+        document.getElementById('sync-pullOrderBtn').disabled = isBusy || !hasTarget;
         document.getElementById('sync-matchOrderBtn').disabled = isBusy || !hasTarget;
 
         const multiBtn = document.getElementById('sync-pushMultiBtn');
