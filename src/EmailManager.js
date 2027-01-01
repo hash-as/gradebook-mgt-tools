@@ -362,11 +362,15 @@ function sendSingleProgressEmail(options) {
     }
 
     if (willReply) {
-      if (options.saveAsDraft) {
-        matchedThread.thread.createDraftReply(rendered.textBody, mailOptions);
-      } else {
-        matchedThread.thread.reply(rendered.textBody, mailOptions);
-      }
+      sendOrDraftThreadReply_(
+        matchedThread.thread,
+        email,
+        recipientTo,
+        rendered.subject,
+        rendered.textBody,
+        mailOptions,
+        Boolean(options.saveAsDraft)
+      );
       if (dateColIdx) {
         const dateCell = sheet.getRange(rowNum, dateColIdx);
         dateCell.setValue(
@@ -653,6 +657,47 @@ function getReminderSentTodayKind_(dateSentVal, dateObj) {
 
 function hasReminderSentToday_(dateSentVal, dateObj) {
   return Boolean(getReminderSentTodayKind_(dateSentVal, dateObj));
+}
+
+/**
+ * Sends (or drafts) a follow-up reply to a student's existing thread safely:
+ * - If the student sent the last message, uses native `lastMessage.reply()` / `createDraftReply()`.
+ * - If the instructor sent the last message (so `thread.reply()` would email the instructor!),
+ *   sends explicitly to `recipientTo` with `Re: <original subject>` so it always reaches the
+ *   student and threads cleanly into the same Gmail conversation.
+ */
+function sendOrDraftThreadReply_(thread, studentEmail, recipientTo, subject, textBody, mailOptions, saveAsDraft) {
+  const targetEmail = String(studentEmail || '').trim().toLowerCase();
+  let lastMsgFromStudent = null;
+
+  try {
+    if (thread && typeof thread.getMessages === 'function') {
+      const msgs = thread.getMessages() || [];
+      if (msgs.length > 0) {
+        const lastMsg = msgs[msgs.length - 1];
+        const fromStr = String((typeof lastMsg.getFrom === 'function' ? lastMsg.getFrom() : '') || '').toLowerCase();
+        if (targetEmail && fromStr.indexOf(targetEmail) !== -1) {
+          lastMsgFromStudent = lastMsg;
+        }
+      }
+    }
+  } catch (e) {}
+
+  if (lastMsgFromStudent) {
+    if (saveAsDraft) {
+      lastMsgFromStudent.createDraftReply(textBody, mailOptions);
+    } else {
+      lastMsgFromStudent.reply(textBody, mailOptions);
+    }
+    return;
+  }
+
+  // Instructor sent the last message: send explicitly to the student with "Re: <original subject>"
+  if (saveAsDraft) {
+    GmailApp.createDraft(recipientTo, subject, textBody, mailOptions);
+  } else {
+    GmailApp.sendEmail(recipientTo, subject, textBody, mailOptions);
+  }
 }
 
 /**

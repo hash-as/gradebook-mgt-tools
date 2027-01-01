@@ -1609,14 +1609,26 @@ test('EmailManager Follow-up Reply stacks numbered compact reminders, skips remi
   ]);
 
   const repliesSent = [];
-  const makeThread = (id, subj) => ({
-    getId: () => id,
-    getFirstMessageSubject: () => subj,
-    getLastMessageDate: () => new Date('2026-12-20T15:00:00Z'),
-    reply: (body, opts) => repliesSent.push({ id, body, opts }),
-    createDraftReply: () => {},
-  });
-  const aliceThread = makeThread('thr_alice_1', 'Book your EoS Check-In');
+  const directEmailsSent = [];
+  const makeThread = (id, subj, lastFrom) => {
+    const lastMsg = {
+      getFrom: () => lastFrom,
+      reply: (body, opts) => repliesSent.push({ id, body, opts }),
+      createDraftReply: () => {},
+    };
+    return {
+      getId: () => id,
+      getFirstMessageSubject: () => subj,
+      getLastMessageDate: () => new Date('2026-12-20T15:00:00Z'),
+      getMessages: () => [lastMsg],
+      reply: () => {
+        throw new Error('Should not call thread.reply() when instructor sent the last message!');
+      },
+      createDraftReply: () => {},
+    };
+  };
+  // Instructor sent the last message to Alice -> must email Alice directly with "Re: Book your EoS Check-In"
+  const aliceThread = makeThread('thr_alice_1', 'Book your EoS Check-In', 'Prof <prof@school.edu>');
 
   const ctx = loadContext(['Utils.js', 'EmailManager.js'], {
     SpreadsheetApp: {
@@ -1628,6 +1640,8 @@ test('EmailManager Follow-up Reply stacks numbered compact reminders, skips remi
     GmailApp: {
       search: query => (query.includes('to:alice@school.edu') ? [aliceThread] : []),
       getThreadById: id => (id === 'thr_alice_1' ? aliceThread : null),
+      sendEmail: (to, subject, body, opts) => directEmailsSent.push({ to, subject, body, opts }),
+      createDraft: () => {},
     },
     MailApp: { getRemainingDailyQuota: () => 100 },
     Utilities: {
@@ -1681,7 +1695,10 @@ test('EmailManager Follow-up Reply stacks numbered compact reminders, skips remi
   );
   assert.equal(sendRes.success, 1);
   assert.equal(sendRes.replied, true);
-  assert.equal(repliesSent.length, 1);
+  assert.equal(repliesSent.length, 0);
+  assert.equal(directEmailsSent.length, 1);
+  assert.equal(directEmailsSent[0].to, '"Alice Chen" <alice@school.edu>');
+  assert.equal(directEmailsSent[0].subject, 'Re: Book your EoS Check-In');
   assert.equal(
     sheet._data[1][2],
     '12/20 9:00 AM\nReminder 1: 12/28 10:15 AM\nReminder 2: 1/1 9:15 AM'
