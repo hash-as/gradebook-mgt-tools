@@ -35,7 +35,8 @@ function previewCollectTargets(options) {
   if (!idColIdx) throw new Error('A valid Workbook ID Column is required.');
 
   const nameColIdx = letterToColumn(options.studentNameCol) || 1;
-  const destColIdx = options.destCol ? letterToColumn(options.destCol) : 0;
+  const items = normalizeCollectItems_(options);
+  const destColIndices = items.map(it => letterToColumn(it.destCol)).filter(Boolean);
   const headerRow = Math.max(1, parseInt(options.headerRow, 10) || 1);
   const lastRow = rosterSheet.getLastRow();
   const lastCol = rosterSheet.getLastColumn();
@@ -49,6 +50,7 @@ function previewCollectTargets(options) {
   const numRows = endRow - startRow + 1;
   const rowsData = rosterSheet.getRange(startRow, 1, numRows, lastCol).getDisplayValues();
   const workbookIds = readColumnIds_(rosterSheet, startRow, numRows, idColIdx, rowsData);
+  const selectedRowSet = getSelectedRowSet_(rosterSheet, options);
 
   const students = [];
   let skippedExisting = 0;
@@ -56,6 +58,7 @@ function previewCollectTargets(options) {
 
   for (let i = 0; i < rowsData.length; i++) {
     const rowNum = startRow + i;
+    if (selectedRowSet && !selectedRowSet[rowNum]) continue;
     const rowValues = rowsData[i];
     const wbId = workbookIds[i];
     if (!wbId) continue;
@@ -65,9 +68,9 @@ function previewCollectTargets(options) {
       continue;
     }
 
-    if (options.skipExistingDest && destColIdx) {
-      const existingVal = String(rowValues[destColIdx - 1] || '').trim();
-      if (existingVal) {
+    if (options.skipExistingDest && destColIndices.length > 0) {
+      const allFilled = destColIndices.every(cIdx => String(rowValues[cIdx - 1] || '').trim() !== '');
+      if (allFilled) {
         skippedExisting++;
         continue;
       }
@@ -92,14 +95,14 @@ function previewCollectTargets(options) {
 }
 
 /**
- * Pulls data (and/or Drive Last Modified timestamp) from a SINGLE student's workbook
- * back into the course workbook.
+ * Pulls data (and/or Drive Last Modified timestamp or Health Check) from a SINGLE student's
+ * workbook back into the course workbook.
  *
  * Modes (`options.extractMode`):
- *   - "cell":          Reads a fixed A1 cell (`options.sourceCell`) from the student's tab.
- *   - "match_row":     Finds a label (from `options.matchLabel` or destination column header)
- *                      in `options.sourceMatchCol` and reads `options.sourceValueCol` on that row.
+ *   - "cell":          Reads one or more fixed A1 cells (`collectItems` or `sourceCell`).
+ *   - "match_row":     Finds label(s) in `sourceMatchCol` and reads corresponding `sourceValueCol`.
  *   - "last_modified": Only reads the student workbook's Drive Last Modified date (no sheet open).
+ *   - "health_check":  Checks Drive link validity, student sharing access, and days since last edit.
  */
 function collectFromSingleStudent(options) {
   const rowNum = parseInt(options.currentRow, 10);
@@ -112,7 +115,9 @@ function collectFromSingleStudent(options) {
   if (!rosterSheet) return { success: 0, errors: ['Roster sheet not found.'] };
 
   const idColIdx = letterToColumn(options.studentIdCol);
-  const destColIdx = options.destCol ? letterToColumn(options.destCol) : 0;
+  const emailColIdx = options.studentEmailCol ? letterToColumn(options.studentEmailCol) : 0;
+  const items = normalizeCollectItems_(options);
+  const destColIdx = options.destCol ? letterToColumn(options.destCol) : (items[0] ? letterToColumn(items[0].destCol) : 0);
   const lastModColIdx = options.lastModifiedCol ? letterToColumn(options.lastModifiedCol) : 0;
   const dateColIdx = options.dateCol ? letterToColumn(options.dateCol) : 0;
   const headerRow = Math.max(1, parseInt(options.headerRow, 10) || 1);
@@ -129,11 +134,32 @@ function collectFromSingleStudent(options) {
     return { success: 0, skipped: 1, errors: [] };
   }
 
-  if (options.skipExistingDest && destColIdx && String(rowValues[destColIdx - 1] || '').trim()) {
-    return { success: 0, skipped: 1, errors: [] };
+  const destColIndices = items.map(it => letterToColumn(it.destCol)).filter(Boolean);
+  if (options.skipExistingDest && destColIndices.length > 0) {
+    const allFilled = destColIndices.every(cIdx => String(rowValues[cIdx - 1] || '').trim() !== '');
+    if (allFilled) {
+      return { success: 0, skipped: 1, errors: [] };
+    }
   }
 
   try {
+    if (mode === 'health_check') {
+      const studentEmail = emailColIdx ? String(rowValues[emailColIdx - 1] || '').trim().toLowerCase() : '';
+      const staleDays = Math.max(1, parseInt(options.staleDays, 10) || 14);
+      const audit = auditStudentWorkbookHealth_(studentId, studentEmail, staleDays);
+
+      if (destColIdx) {
+        rosterSheet.getRange(rowNum, destColIdx).setValue(audit.summary);
+      }
+      if (lastModColIdx && audit.lastUpdatedDate) {
+        rosterSheet.getRange(rowNum, lastModColIdx).setValue(formatTimestamp_(audit.lastUpdatedDate));
+      }
+      if (dateColIdx) {
+        rosterSheet.getRange(rowNum, dateColIdx).setValue(formatTimestamp_());
+      }
+      return { success: 1, warning: audit.hasWarning, healthStatus: audit.summary, errors: [] };
+    }
+
     let lastUpdatedDate = null;
     if (lastModColIdx || mode === 'last_modified' || (options.onlyIfModified && dateColIdx)) {
       lastUpdatedDate = DriveApp.getFileById(studentId).getLastUpdated();
@@ -152,8 +178,8 @@ function collectFromSingleStudent(options) {
     }
 
     if (mode !== 'last_modified') {
-      if (!destColIdx) {
-        return { success: 0, errors: [`Row ${rowNum}: Destination Column is required for "${mode}" mode.`] };
+      if (items.length === 0) {
+        return { success: 0, errors: [`Row ${rowNum}: At least one Destination Column is required for "${mode}" mode.`] };
       }
 
       const studentSs = SpreadsheetApp.openById(studentId);
@@ -163,50 +189,83 @@ function collectFromSingleStudent(options) {
         return { success: 0, errors: [`Row ${rowNum}: Source sheet (${desc}) not found.`] };
       }
 
-      let pulledValue = '';
+      const onlyIfNonEmpty = options.onlyOverwriteNonEmpty !== false;
+      const itemErrors = [];
+
       if (mode === 'cell') {
-        const cellRef = String(options.sourceCell || '').trim().toUpperCase();
-        if (!cellRef) return { success: 0, errors: [`Row ${rowNum}: Source Cell (e.g. B5) is required.`] };
-        pulledValue = String(sourceSheet.getRange(cellRef).getDisplayValue() || '').trim();
+        items.forEach(item => {
+          const dIdx = letterToColumn(item.destCol);
+          if (!dIdx) return;
+          if (options.skipExistingDest && String(rowValues[dIdx - 1] || '').trim()) return;
+          const cellRef = String(item.sourceCell || '').trim().toUpperCase();
+          if (!cellRef) {
+            itemErrors.push(`Row ${rowNum}: Source Cell (e.g. B5) is required for column ${item.destCol}.`);
+            return;
+          }
+          const pulledValue = String(sourceSheet.getRange(cellRef).getDisplayValue() || '').trim();
+          if (pulledValue || !onlyIfNonEmpty) {
+            rosterSheet.getRange(rowNum, dIdx).setValue(pulledValue);
+          }
+        });
       } else {
-        // match_row mode
+        // match_row mode: read match column once for all items
         const matchColIdx = letterToColumn(options.sourceMatchCol || 'A');
-        const valueColIdx = letterToColumn(options.sourceValueCol || 'B');
-        if (!matchColIdx || !valueColIdx) {
-          return { success: 0, errors: [`Row ${rowNum}: Valid Source Match Col and Source Value Col are required.`] };
+        if (!matchColIdx) {
+          return { success: 0, errors: [`Row ${rowNum}: Valid Source Match Col is required.`] };
         }
-
-        const searchLabel =
-          String(options.matchLabel || '').trim() ||
-          String(rosterSheet.getRange(headerRow, destColIdx).getDisplayValue() || '').trim();
-        if (!searchLabel) {
-          return { success: 0, errors: [`Row ${rowNum}: Match Label (or Destination header) is empty.`] };
-        }
-
         const lastSheetRow = Math.max(sourceSheet.getLastRow(), 1);
         const matchValues = sourceSheet.getRange(1, matchColIdx, lastSheetRow, 1).getDisplayValues();
-        let foundRow = -1;
-        for (let i = 0; i < matchValues.length; i++) {
-          if (String(matchValues[i][0] || '').trim().toLowerCase() === searchLabel.toLowerCase()) {
-            foundRow = i + 1;
-            break;
+        const headerValues = rosterSheet.getRange(headerRow, 1, 1, lastCol).getDisplayValues()[0];
+
+        items.forEach(item => {
+          const dIdx = letterToColumn(item.destCol);
+          if (!dIdx) return;
+          if (options.skipExistingDest && String(rowValues[dIdx - 1] || '').trim()) return;
+
+          const valueColIdx = letterToColumn(item.sourceValueCol || options.sourceValueCol || 'B');
+          if (!valueColIdx) {
+            itemErrors.push(`Row ${rowNum}: Valid Source Value Col is required for column ${item.destCol}.`);
+            return;
           }
-        }
+          const searchLabel =
+            String(item.matchLabel || '').trim() ||
+            String(headerValues[dIdx - 1] || '').trim();
+          if (!searchLabel) {
+            itemErrors.push(`Row ${rowNum}: Match Label (or Destination header for ${item.destCol}) is empty.`);
+            return;
+          }
 
-        if (foundRow === -1) {
-          return {
-            success: 0,
-            errors: [`Row ${rowNum}: "${searchLabel}" not found in column ${options.sourceMatchCol || 'A'} of "${sourceSheet.getName()}".`],
-          };
-        }
+          let foundRow = -1;
+          for (let i = 0; i < matchValues.length; i++) {
+            if (String(matchValues[i][0] || '').trim().toLowerCase() === searchLabel.toLowerCase()) {
+              foundRow = i + 1;
+              break;
+            }
+          }
+          if (foundRow === -1) {
+            itemErrors.push(
+              `Row ${rowNum}: "${searchLabel}" not found in column ${options.sourceMatchCol || 'A'} of "${sourceSheet.getName()}".`
+            );
+            return;
+          }
 
-        pulledValue = String(sourceSheet.getRange(foundRow, valueColIdx).getDisplayValue() || '').trim();
+          const pulledValue = String(sourceSheet.getRange(foundRow, valueColIdx).getDisplayValue() || '').trim();
+          if (pulledValue || !onlyIfNonEmpty) {
+            rosterSheet.getRange(rowNum, dIdx).setValue(pulledValue);
+          }
+        });
       }
 
-      const onlyIfNonEmpty = options.onlyOverwriteNonEmpty !== false;
-      if (pulledValue || !onlyIfNonEmpty) {
-        rosterSheet.getRange(rowNum, destColIdx).setValue(pulledValue);
+      if (itemErrors.length > 0 && itemErrors.length >= items.length) {
+        return { success: 0, errors: itemErrors };
       }
+      if (lastModColIdx && lastUpdatedDate) {
+        rosterSheet.getRange(rowNum, lastModColIdx).setValue(formatTimestamp_(lastUpdatedDate));
+      }
+      if (dateColIdx) {
+        rosterSheet.getRange(rowNum, dateColIdx).setValue(formatTimestamp_());
+      }
+      return { success: 1, errors: itemErrors };
     }
 
     if (lastModColIdx && lastUpdatedDate) {
@@ -226,8 +285,107 @@ function collectFromSingleStudent(options) {
 
 function normalizeCollectMode_(mode) {
   const m = String(mode || 'cell').trim().toLowerCase();
-  if (m === 'cell' || m === 'match_row' || m === 'last_modified') return m;
+  if (m === 'cell' || m === 'match_row' || m === 'last_modified' || m === 'health_check') return m;
   return 'cell';
+}
+
+function normalizeCollectItems_(options) {
+  const opts = options || {};
+  if (Array.isArray(opts.collectItems) && opts.collectItems.length > 0) {
+    const valid = opts.collectItems
+      .filter(it => it && String(it.destCol || '').trim())
+      .map(it => ({
+        destCol: String(it.destCol || '').trim().toUpperCase(),
+        sourceCell: String(it.sourceCell || '').trim().toUpperCase(),
+        sourceValueCol: String(it.sourceValueCol || opts.sourceValueCol || 'B').trim().toUpperCase(),
+        matchLabel: String(it.matchLabel || '').trim(),
+      }));
+    if (valid.length > 0) return valid;
+  }
+  if (String(opts.destCol || '').trim()) {
+    return [
+      {
+        destCol: String(opts.destCol || '').trim().toUpperCase(),
+        sourceCell: String(opts.sourceCell || '').trim().toUpperCase(),
+        sourceValueCol: String(opts.sourceValueCol || 'B').trim().toUpperCase(),
+        matchLabel: String(opts.matchLabel || '').trim(),
+      },
+    ];
+  }
+  return [];
+}
+
+function auditStudentWorkbookHealth_(studentId, studentEmailLower, staleDays) {
+  let file;
+  try {
+    file = DriveApp.getFileById(studentId);
+  } catch (e) {
+    return { hasWarning: true, lastUpdatedDate: null, summary: '⚠ Broken link / No file access' };
+  }
+  if (!file || (typeof file.isTrashed === 'function' && file.isTrashed())) {
+    return { hasWarning: true, lastUpdatedDate: null, summary: '⚠ File in Trash' };
+  }
+
+  const warnings = [];
+  const okParts = [];
+
+  if (studentEmailLower && isValidEmail_(studentEmailLower)) {
+    let role = '';
+    try {
+      const owner = typeof file.getOwner === 'function' ? file.getOwner() : null;
+      if (owner && typeof owner.getEmail === 'function' && String(owner.getEmail() || '').toLowerCase() === studentEmailLower) {
+        role = 'Owner';
+      }
+      if (!role && typeof file.getEditors === 'function') {
+        const editors = file.getEditors() || [];
+        if (editors.some(u => u && typeof u.getEmail === 'function' && String(u.getEmail() || '').toLowerCase() === studentEmailLower)) {
+          role = 'Editor';
+        }
+      }
+      if (!role && typeof file.getViewers === 'function') {
+        const viewers = file.getViewers() || [];
+        if (viewers.some(u => u && typeof u.getEmail === 'function' && String(u.getEmail() || '').toLowerCase() === studentEmailLower)) {
+          role = 'Viewer';
+        }
+      }
+      if (role) {
+        okParts.push(role);
+      } else {
+        warnings.push('No student access');
+      }
+    } catch (e) {
+      okParts.push('Access unchecked');
+    }
+  }
+
+  let lastUpdatedDate = null;
+  try {
+    lastUpdatedDate = typeof file.getLastUpdated === 'function' ? file.getLastUpdated() : null;
+  } catch (e) {}
+
+  if (lastUpdatedDate && !isNaN(lastUpdatedDate.getTime())) {
+    const daysAgo = Math.max(0, Math.floor((Date.now() - lastUpdatedDate.getTime()) / 86400000));
+    const agoLabel = daysAgo === 0 ? 'today' : `${daysAgo}d ago`;
+    if (daysAgo >= staleDays) {
+      warnings.push(`Inactive (${daysAgo}d)`);
+    } else {
+      okParts.push(`Active (${agoLabel})`);
+    }
+  }
+
+  if (warnings.length > 0) {
+    const suffix = okParts.length > 0 ? ` (${okParts.join(', ')})` : '';
+    return {
+      hasWarning: true,
+      lastUpdatedDate: lastUpdatedDate,
+      summary: `⚠ ${warnings.join(' | ')}${suffix}`,
+    };
+  }
+  return {
+    hasWarning: false,
+    lastUpdatedDate: lastUpdatedDate,
+    summary: `OK — ${okParts.join(', ') || 'Accessible'}`,
+  };
 }
 
 function findStudentTargetSheet_(studentSs, gidRaw, sheetNameRaw) {

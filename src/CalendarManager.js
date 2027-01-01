@@ -323,12 +323,14 @@ function scanCalendarBookings_(options) {
   // 2. Read eligible student rows
   const numRows = endRow - startRow + 1;
   const data = sheet.getRange(startRow, 1, numRows, lastCol).getDisplayValues();
+  const selectedRowSet = getSelectedRowSet_(sheet, opts);
   const students = [];
   const studentByEmail = {};
   let skippedFilter = 0;
 
   for (let i = 0; i < data.length; i++) {
     const rowNum = startRow + i;
+    if (selectedRowSet && !selectedRowSet[rowNum]) continue;
     const rowValues = data[i];
     const email = String(rowValues[emailColIdx - 1] || '').trim();
     const rawName = nameColIdx && nameColIdx <= rowValues.length ? String(rowValues[nameColIdx - 1] || '').trim() : '';

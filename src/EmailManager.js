@@ -112,6 +112,8 @@ function showEmailPreviewModal(options) {
   template.testEmail = modalOptions.testEmail;
   template.totalCount = scan.recipients.length;
   template.deliveryMode = options.saveAsDraft ? 'Gmail Draft' : 'Send via Gmail';
+  template.ccDisplay = String(options.cc || '').trim();
+  template.replyToDisplay = String(options.replyTo || '').trim();
 
   const output = template.evaluate().setWidth(700).setHeight(600);
   SpreadsheetApp.getUi().showModalDialog(output, 'Email Preview');
@@ -367,6 +369,7 @@ function scanEmailRecipients_(options) {
   const numRows = endRow - startRow + 1;
   const data = sheet.getRange(startRow, 1, numRows, lastCol).getDisplayValues();
   const workbookUrls = workbookColIdx ? readColumnUrls_(sheet, startRow, numRows, workbookColIdx, data) : [];
+  const selectedRowSet = getSelectedRowSet_(sheet, options);
 
   const recipients = [];
   let skippedSent = 0;
@@ -378,6 +381,7 @@ function scanEmailRecipients_(options) {
 
   for (let i = 0; i < data.length; i++) {
     const rowNum = startRow + i;
+    if (selectedRowSet && !selectedRowSet[rowNum]) continue;
     const rowValues = data[i];
     const rawName = nameColIdx ? String(rowValues[nameColIdx - 1] || '').trim() : '';
     const email = String(rowValues[emailColIdx - 1] || '').trim();

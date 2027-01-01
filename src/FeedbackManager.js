@@ -152,6 +152,7 @@ function previewFeedbackPush(options) {
   const numRows = endRow - startRow + 1;
   const rowsData = sourceSheet.getRange(startRow, 1, numRows, lastCol).getDisplayValues();
   const workbookIds = readColumnIds_(sourceSheet, startRow, numRows, idColIdx, rowsData);
+  const selectedRowSet = getSelectedRowSet_(sourceSheet, options);
 
   const students = [];
   let skippedPushed = 0;
@@ -159,6 +160,7 @@ function previewFeedbackPush(options) {
 
   for (let i = 0; i < rowsData.length; i++) {
     const rowNum = startRow + i;
+    if (selectedRowSet && !selectedRowSet[rowNum]) continue;
     const rowValues = rowsData[i];
     const studentId = workbookIds[i];
     const rawName = nameColIdx && nameColIdx <= rowValues.length ? String(rowValues[nameColIdx - 1] || '').trim() : '';

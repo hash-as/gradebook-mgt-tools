@@ -844,11 +844,34 @@
               <select id="gen-idCol"><option value="">Loading...</option></select>
             </div>
             <div class="form-group" style="margin-top: 8px;">
+              <label for="gen-filterCol">Only If <span class="help-tip" tabindex="0" data-tip="Optional filter: only generate/share rows where the chosen column matches your condition (e.g. Status is Active).">?</span></label>
+              <select id="gen-filterCol"><option value="">(All students)</option></select>
+              <div id="gen-filterRuleRow" class="row-flex" style="margin-top: 5px; display: none;">
+                <div style="flex: 1;">
+                  <select id="gen-filterOp">
+                    <option value="is">is</option>
+                    <option value="is_not">is not</option>
+                    <option value="contains">contains</option>
+                    <option value="is_blank">is blank</option>
+                    <option value="is_not_blank">is not blank</option>
+                    <option value="is_checked">is checked</option>
+                  </select>
+                </div>
+                <div style="flex: 1;" id="gen-filterValueWrap">
+                  <input type="text" id="gen-filterValue" placeholder="e.g. Active">
+                </div>
+              </div>
+            </div>
+            <div class="form-group" style="margin-top: 8px;">
               <label>Row Range</label>
               <div class="row-flex">
                 <div><input type="number" id="gen-startRow" placeholder="Start" value="2" min="1"></div>
                 <div><input type="number" id="gen-endRow" placeholder="End (Opt)" value="50" min="1"></div>
               </div>
+              <label class="checkbox-label">
+                <input type="checkbox" id="gen-selectedRowsOnly">
+                <span>Selected rows only <span class="help-tip" tabindex="0" data-tip="Run only on the row(s) currently highlighted in your sheet (supports Ctrl/Cmd+Click multi-select).">?</span></span>
+              </label>
             </div>
           </div>
         </details>
@@ -895,6 +918,10 @@
               </label>
               <label class="checkbox-label">
                 <input type="checkbox" id="gen-writeAsLink" checked> Make Workbook ID a clickable link
+              </label>
+              <label class="checkbox-label">
+                <input type="checkbox" id="gen-autoShareOnGenerate">
+                <span>Share immediately after generating <span class="help-tip" tabindex="0" data-tip="Grants access right after creating each workbook using the Email Col, Permission role, and Date Shared Col configured in Share Workbooks.">?</span></span>
               </label>
             </div>
           </details>
@@ -1005,6 +1032,10 @@
                 <div><input type="number" id="fb-startRow" placeholder="Start" value="2" min="1"></div>
                 <div><input type="number" id="fb-endRow" placeholder="End (Opt)" min="1"></div>
               </div>
+              <label class="checkbox-label">
+                <input type="checkbox" id="fb-selectedRowsOnly">
+                <span>Selected rows only <span class="help-tip" tabindex="0" data-tip="Push only for the row(s) currently highlighted in your sheet (supports Ctrl/Cmd+Click multi-select).">?</span></span>
+              </label>
             </div>
           </div>
         </details>
@@ -1155,18 +1186,41 @@
               <select id="cs-idColumn"><option value="">Loading...</option></select>
             </div>
             <div class="form-group" style="margin-top: 8px;">
+              <label for="cs-filterCol">Copy Only If <span class="help-tip" tabindex="0" data-tip="Optional filter: only copy sheets to rows where the chosen column matches your condition (e.g. Status is Active).">?</span></label>
+              <select id="cs-filterCol"><option value="">(All students)</option></select>
+              <div id="cs-filterRuleRow" class="row-flex" style="margin-top: 5px; display: none;">
+                <div style="flex: 1;">
+                  <select id="cs-filterOp">
+                    <option value="is">is</option>
+                    <option value="is_not">is not</option>
+                    <option value="contains">contains</option>
+                    <option value="is_blank">is blank</option>
+                    <option value="is_not_blank">is not blank</option>
+                    <option value="is_checked">is checked</option>
+                  </select>
+                </div>
+                <div style="flex: 1;" id="cs-filterValueWrap">
+                  <input type="text" id="cs-filterValue" placeholder="e.g. Active">
+                </div>
+              </div>
+            </div>
+            <div class="form-group" style="margin-top: 8px;">
               <label>Row Range</label>
               <div class="row-flex">
                 <div><input type="number" id="cs-startRow" placeholder="Start" value="2" min="1"></div>
                 <div><input type="number" id="cs-endRow" placeholder="End (Opt)" min="1"></div>
               </div>
+              <label class="checkbox-label">
+                <input type="checkbox" id="cs-selectedRowsOnly">
+                <span>Selected rows only <span class="help-tip" tabindex="0" data-tip="Copy only to the row(s) currently highlighted in your sheet (supports Ctrl/Cmd+Click multi-select).">?</span></span>
+              </label>
             </div>
           </div>
         </details>
 
         <div class="card">
           <div class="card-header">
-            <div class="card-title">Template Sheet to Copy</div>
+            <div class="card-title">Template Sheet(s) to Copy</div>
             <div style="display: flex; gap: 4px;">
               <button type="button" class="mini-btn" onclick="csFetchTemplateSheets()">Load Sheets</button>
               <button type="button" class="mini-btn subtle" title="Open Template Workbook" onclick="csOpenTemplateWorkbook()">&#x2197;</button>
@@ -1174,13 +1228,30 @@
           </div>
 
           <div class="form-group">
-            <label for="cs-templateSheetSelect">Select Sheet</label>
-            <select id="cs-templateSheetSelect" disabled>
-              <option value="">-- Click "Load Sheets" first --</option>
-            </select>
+            <div class="mini-actions" id="cs-sheetBulkActions" style="display: none;">
+              <button type="button" class="mini-btn subtle" onclick="csToggleAllSheets(true)">Select All</button>
+              <button type="button" class="mini-btn subtle" onclick="csToggleAllSheets(false)">Clear</button>
+            </div>
+            <div id="cs-sheetChecklist" class="col-checklist">
+              <span class="sub-label">Click "Load Sheets" to pick one or more template tabs.</span>
+            </div>
             <div id="cs-protectionDetails" class="prot-info"></div>
           </div>
 
+          <div class="form-inline">
+            <label for="cs-tabPosition">Tab Position <span class="help-tip" tabindex="0" data-tip="Move to First Tab places copied sheet(s) at the very front so students immediately see the newest tab when they open their workbook.">?</span></label>
+            <select id="cs-tabPosition">
+              <option value="default">Keep existing / End</option>
+              <option value="first">Move to First Tab</option>
+            </select>
+          </div>
+          <div class="form-inline">
+            <label for="cs-dateCol">Date Copied Col</label>
+            <select id="cs-dateCol"><option value="">(None)</option></select>
+          </div>
+          <label class="checkbox-label">
+            <input type="checkbox" id="cs-skipAlreadyCopied"> Skip rows already marked with a date
+          </label>
           <label class="checkbox-label">
             <input type="checkbox" id="cs-makeVisible"> Make sheet visible in student workbooks
           </label>
@@ -1308,6 +1379,10 @@
                 <div><input type="number" id="em-startRow" placeholder="Start" value="2" min="1"></div>
                 <div><input type="number" id="em-endRow" placeholder="End (Opt)" min="1"></div>
               </div>
+              <label class="checkbox-label">
+                <input type="checkbox" id="em-selectedRowsOnly">
+                <span>Selected rows only <span class="help-tip" tabindex="0" data-tip="Email only the row(s) currently highlighted in your sheet (supports Ctrl/Cmd+Click multi-select).">?</span></span>
+              </label>
             </div>
           </div>
         </details>
@@ -1565,6 +1640,10 @@ Here is a summary of what I currently have recorded for your work in the course.
                 <div><input type="number" id="col-startRow" placeholder="Start" value="2" min="1"></div>
                 <div><input type="number" id="col-endRow" placeholder="End (Opt)" min="1"></div>
               </div>
+              <label class="checkbox-label">
+                <input type="checkbox" id="col-selectedRowsOnly">
+                <span>Selected rows only <span class="help-tip" tabindex="0" data-tip="Check/collect only the row(s) currently highlighted in your sheet (supports Ctrl/Cmd+Click multi-select).">?</span></span>
+              </label>
             </div>
           </div>
         </details>
@@ -1575,14 +1654,26 @@ Here is a summary of what I currently have recorded for your work in the course.
           <div class="card-title">What to Collect</div>
           <div class="form-group">
             <select id="col-extractMode">
-              <option value="cell">Fixed cell (e.g. reflection box B5)</option>
-              <option value="match_row">Match row by assignment name</option>
+              <option value="cell">Fixed cell(s) (e.g. reflection box B5)</option>
+              <option value="match_row">Match row(s) by assignment name</option>
               <option value="last_modified">Drive Last Modified date only (fast)</option>
+              <option value="health_check">Workbook Health Check (link, access &amp; activity)</option>
             </select>
           </div>
-          <div class="form-inline" id="col-destColRow">
-            <label for="col-destCol">Destination Col</label>
-            <select id="col-destCol"><option value="">(None)</option></select>
+          <div id="col-multiItemsWrap" class="form-group">
+            <span class="sub-label" id="col-itemsHint">Pick student cell(s) and destination column(s) in your sheet (all pulled in 1 workbook open).</span>
+            <div id="col-itemsContainer"></div>
+            <button type="button" class="btn-dashed" onclick="colAddItemRow()">+ Add Item to Collect</button>
+          </div>
+          <div id="col-healthFields" class="form-group" style="display: none;">
+            <div class="form-inline">
+              <label for="col-destCol">Status Col</label>
+              <select id="col-destCol"><option value="">(None)</option></select>
+            </div>
+            <div class="form-inline">
+              <label for="col-staleDays">Inactive After (days) <span class="help-tip" tabindex="0" data-tip="Flags workbooks that have not been edited in this many days. Also checks broken/trashed links and whether the student's Email Col has Drive access.">?</span></label>
+              <input type="number" id="col-staleDays" value="14" min="1">
+            </div>
           </div>
           <div class="form-inline">
             <label for="col-lastModCol">Last Modified Col</label>
@@ -1615,25 +1706,10 @@ Here is a summary of what I currently have recorded for your work in the course.
             </select>
           </div>
 
-          <div id="col-cellModeFields" class="form-group">
-            <label for="col-sourceCell">Source Cell (A1 notation)</label>
-            <input type="text" id="col-sourceCell" placeholder="e.g. B5">
-          </div>
-
           <div id="col-matchRowFields" class="form-group" style="display: none;">
-            <div class="row-flex" style="margin-bottom: 6px;">
-              <div>
-                <span class="sub-label">Match Col <span class="help-tip" tabindex="0" data-tip="Column in the student's sheet containing the assignment/week names to search for.">?</span></span>
-                <input type="text" id="col-sourceMatchCol" value="A" placeholder="e.g. A">
-              </div>
-              <div>
-                <span class="sub-label">Value Col to Pull <span class="help-tip" tabindex="0" data-tip="Column in the student's sheet to copy back into your Destination Col.">?</span></span>
-                <input type="text" id="col-sourceValueCol" value="B" placeholder="e.g. C">
-              </div>
-            </div>
-            <div>
-              <span class="sub-label">Match Label <span class="help-tip" tabindex="0" data-tip="Row name to find in Match Col. Leave blank to match your Destination Col's header.">?</span></span>
-              <input type="text" id="col-matchLabel" placeholder="Blank = Destination header">
+            <div class="form-inline">
+              <label for="col-sourceMatchCol">Match Col <span class="help-tip" tabindex="0" data-tip="Column in the student's sheet containing the assignment/week names to search for. Each item above matches its Destination header (or optional label) in this column.">?</span></label>
+              <input type="text" id="col-sourceMatchCol" value="A" placeholder="e.g. A">
             </div>
           </div>
 
@@ -2531,6 +2607,14 @@ Here is a summary of what I currently have recorded for your work in the course.
       // ==================== TAB 1: GENERATOR ====================
       let genCurrentMode = 'create';
 
+      function genSyncFilterVisibility() {
+        const hasCol = Boolean(document.getElementById('gen-filterCol').value);
+        const op = document.getElementById('gen-filterOp').value;
+        document.getElementById('gen-filterRuleRow').style.display = hasCol ? 'flex' : 'none';
+        document.getElementById('gen-filterValueWrap').style.display =
+          EM_FILTER_NEEDS_VALUE.includes(op) ? 'block' : 'none';
+      }
+
       function genSwitchMode(mode) {
         const isCreate = mode !== 'share';
         genCurrentMode = isCreate ? 'create' : 'share';
@@ -2576,6 +2660,16 @@ Here is a summary of what I currently have recorded for your work in the course.
               ? curDate
               : (curDate || guessColumnLetter(cols, /date.*shared|shared/i))
           });
+
+          const filterSelect = document.getElementById('gen-filterCol');
+          const curFilterCol = resetForNewSheet
+            ? ''
+            : (saved.filterCol !== undefined ? saved.filterCol : filterSelect.value);
+          populateColSelect(filterSelect, cols, { includeNone: true, selectedValue: curFilterCol });
+          if (filterSelect.options[0] && filterSelect.options[0].value === '') {
+            filterSelect.options[0].text = '(All students)';
+          }
+          genSyncFilterVisibility();
           updateAllSummaryBadges();
         } catch (err) {}
       }
@@ -2591,12 +2685,16 @@ Here is a summary of what I currently have recorded for your work in the course.
         document.getElementById('gen-headerRow').value = cfg.headerRow || '1';
         document.getElementById('gen-startRow').value = cfg.startRow || '2';
         document.getElementById('gen-endRow').value = cfg.endRow !== undefined ? cfg.endRow : '50';
+        document.getElementById('gen-selectedRowsOnly').checked = Boolean(cfg.selectedRowsOnly);
+        document.getElementById('gen-filterOp').value = cfg.filterOp || 'is';
+        document.getElementById('gen-filterValue').value = cfg.filterValue || '';
         document.getElementById('gen-folderName').value = cfg.folderName || 'Student Workbooks';
         document.getElementById('gen-createInParent').checked =
           cfg.createInWorkbookFolder !== undefined ? cfg.createInWorkbookFolder : true;
         document.getElementById('gen-namingPattern').value = cfg.namingPattern || '<C>-<A> Workbook';
         document.getElementById('gen-shareRole').value = cfg.shareRole || 'editor';
         document.getElementById('gen-writeAsLink').checked = cfg.writeAsLink !== undefined ? cfg.writeAsLink : true;
+        document.getElementById('gen-autoShareOnGenerate').checked = Boolean(cfg.autoShareOnGenerate);
         genSwitchMode(cfg.mode || 'create');
 
         const container = document.getElementById('gen-mappingContainer');
@@ -2694,6 +2792,10 @@ Here is a summary of what I currently have recorded for your work in the course.
           headerRow: document.getElementById('gen-headerRow').value,
           startRow: document.getElementById('gen-startRow').value,
           endRow: document.getElementById('gen-endRow').value,
+          selectedRowsOnly: document.getElementById('gen-selectedRowsOnly').checked,
+          filterCol: document.getElementById('gen-filterCol').value,
+          filterOp: document.getElementById('gen-filterOp').value,
+          filterValue: document.getElementById('gen-filterValue').value.trim(),
           namingPattern: document.getElementById('gen-namingPattern').value.trim(),
           nameCol: document.getElementById('gen-nameCol').value,
           emailCol: document.getElementById('gen-emailCol').value,
@@ -2701,6 +2803,7 @@ Here is a summary of what I currently have recorded for your work in the course.
           dateCol: document.getElementById('gen-dateCol').value,
           shareRole: document.getElementById('gen-shareRole').value,
           writeAsLink: document.getElementById('gen-writeAsLink').checked,
+          autoShareOnGenerate: document.getElementById('gen-autoShareOnGenerate').checked,
           mappings: mappings
         };
       }
@@ -2748,7 +2851,10 @@ Here is a summary of what I currently have recorded for your work in the course.
               return;
             }
 
-            if (!confirm(`Generate ${scan.total} new student workbook(s) in folder "${prep.folderName}"?`)) {
+            const shareNote = settings.autoShareOnGenerate
+              ? ` and immediately share as "${settings.shareRole}"`
+              : '';
+            if (!confirm(`Generate ${scan.total} new student workbook(s) in folder "${prep.folderName}"${shareNote}?`)) {
               statusDiv.textContent = 'Generation cancelled.';
               return;
             }
@@ -2980,6 +3086,7 @@ Here is a summary of what I currently have recorded for your work in the course.
           filterValue: document.getElementById('fb-filterValue').value.trim(),
           startRow: document.getElementById('fb-startRow').value.trim(),
           endRow: document.getElementById('fb-endRow').value.trim(),
+          selectedRowsOnly: document.getElementById('fb-selectedRowsOnly').checked,
           skipAlreadyPushed: document.getElementById('fb-skipAlreadyPushed').checked
         };
       }
@@ -3045,6 +3152,7 @@ Here is a summary of what I currently have recorded for your work in the course.
         document.getElementById('fb-filterValue').value = cfg.filterValue || '';
         document.getElementById('fb-startRow').value = cfg.startRow || '2';
         document.getElementById('fb-endRow').value = cfg.endRow !== undefined ? cfg.endRow : '';
+        document.getElementById('fb-selectedRowsOnly').checked = Boolean(cfg.selectedRowsOnly);
         document.getElementById('fb-skipAlreadyPushed').checked =
           cfg.skipAlreadyPushed !== undefined ? cfg.skipAlreadyPushed : true;
 
@@ -3157,6 +3265,16 @@ Here is a summary of what I currently have recorded for your work in the course.
 
       // ==================== TAB 3: COPY SHEET ====================
       let csTemplateSheetsData = [];
+      let csSelectedSheetIds = [];
+      let csSavedSheetLabels = {};
+
+      function csSyncFilterVisibility() {
+        const hasCol = Boolean(document.getElementById('cs-filterCol').value);
+        const op = document.getElementById('cs-filterOp').value;
+        document.getElementById('cs-filterRuleRow').style.display = hasCol ? 'flex' : 'none';
+        document.getElementById('cs-filterValueWrap').style.display =
+          EM_FILTER_NEEDS_VALUE.includes(op) ? 'block' : 'none';
+      }
 
       async function csLoadColumns(savedOverride, { resetForNewSheet = false } = {}) {
         const sheetName = document.getElementById('cs-studentSheetSelect').value;
@@ -3168,6 +3286,9 @@ Here is a summary of what I currently have recorded for your work in the course.
           const saved = savedOverride || {};
           const curName = resetForNewSheet ? '' : (saved.studentNameCol || document.getElementById('cs-nameColumn').value);
           const curId = resetForNewSheet ? '' : (saved.studentIdCol || document.getElementById('cs-idColumn').value);
+          const curDate = resetForNewSheet
+            ? ''
+            : (saved.dateCol !== undefined ? saved.dateCol : document.getElementById('cs-dateCol').value);
 
           populateColSelect(document.getElementById('cs-nameColumn'), cols, {
             includeNone: false,
@@ -3177,17 +3298,35 @@ Here is a summary of what I currently have recorded for your work in the course.
             includeNone: false,
             selectedValue: curId || guessColumnLetter(cols, /workbook|wkbk|tracker|sheet.*(?:id|url|link)|file.*(?:id|url|link)/i, 1)
           });
+          populateColSelect(document.getElementById('cs-dateCol'), cols, {
+            includeNone: true,
+            selectedValue: !resetForNewSheet && saved.dateCol !== undefined
+              ? curDate
+              : (curDate || guessColumnLetter(cols, /date.*cop|copied/i))
+          });
+
+          const filterSelect = document.getElementById('cs-filterCol');
+          const curFilterCol = resetForNewSheet
+            ? ''
+            : (saved.filterCol !== undefined ? saved.filterCol : filterSelect.value);
+          populateColSelect(filterSelect, cols, { includeNone: true, selectedValue: curFilterCol });
+          if (filterSelect.options[0] && filterSelect.options[0].value === '') {
+            filterSelect.options[0].text = '(All students)';
+          }
+          csSyncFilterVisibility();
           updateAllSummaryBadges();
         } catch (err) {}
       }
 
       function csCollectSettings() {
-        const sheetSel = document.getElementById('cs-templateSheetSelect');
-        const selectedSheetId = sheetSel ? sheetSel.value : '';
-        const selectedSheetLabel =
-          sheetSel && sheetSel.selectedOptions && sheetSel.selectedOptions[0] && selectedSheetId
-            ? sheetSel.selectedOptions[0].text
-            : '';
+        const labels = {};
+        csSelectedSheetIds.forEach(id => {
+          const match = csTemplateSheetsData.find(s => String(s.id) === String(id));
+          labels[id] = match
+            ? `${match.name} [ID: ${match.id}] (${match.isHidden ? 'Hidden' : 'Visible'})`
+            : (csSavedSheetLabels[id] || `Sheet [ID: ${id}]`);
+        });
+        const firstId = csSelectedSheetIds[0] || '';
 
         return {
           templateId: document.getElementById('cs-templateId').value.trim(),
@@ -3197,10 +3336,19 @@ Here is a summary of what I currently have recorded for your work in the course.
           studentIdCol: document.getElementById('cs-idColumn').value,
           startRow: document.getElementById('cs-startRow').value,
           endRow: document.getElementById('cs-endRow').value,
+          selectedRowsOnly: document.getElementById('cs-selectedRowsOnly').checked,
+          filterCol: document.getElementById('cs-filterCol').value,
+          filterOp: document.getElementById('cs-filterOp').value,
+          filterValue: document.getElementById('cs-filterValue').value.trim(),
+          tabPosition: document.getElementById('cs-tabPosition').value,
+          dateCol: document.getElementById('cs-dateCol').value,
+          skipAlreadyCopied: document.getElementById('cs-skipAlreadyCopied').checked,
           makeVisible: document.getElementById('cs-makeVisible').checked,
           allowNewSheet: document.getElementById('cs-allowNewSheet').checked,
-          selectedSheetId: selectedSheetId,
-          selectedSheetLabel: selectedSheetLabel
+          selectedSheetIds: csSelectedSheetIds.slice(),
+          selectedSheetLabels: labels,
+          selectedSheetId: firstId,
+          selectedSheetLabel: firstId ? labels[firstId] : ''
         };
       }
 
@@ -3210,39 +3358,89 @@ Here is a summary of what I currently have recorded for your work in the course.
         callBackend('saveCopySheetSettings', csCollectSettings()).catch(() => {});
       }
 
-      function csRestoreSelectedSheet(selectedSheetId, selectedSheetLabel) {
-        const select = document.getElementById('cs-templateSheetSelect');
+      function csRenderSheetChecklist() {
+        const container = document.getElementById('cs-sheetChecklist');
+        const bulk = document.getElementById('cs-sheetBulkActions');
         const copyBtn = document.getElementById('cs-copyBtn');
-        const idStr = String(selectedSheetId || '').trim();
+        container.innerHTML = '';
 
-        if (!idStr) {
-          if (csTemplateSheetsData.length === 0) {
-            select.innerHTML = '<option value="">-- Click "Load Sheets" first --</option>';
-            select.disabled = true;
-            copyBtn.disabled = true;
-          }
+        const items =
+          csTemplateSheetsData.length > 0
+            ? csTemplateSheetsData.map(s => ({
+                id: String(s.id),
+                label: `${s.name} (${s.isHidden ? 'Hidden' : 'Visible'})`,
+                protectionInfo: s.protectionInfo
+              }))
+            : csSelectedSheetIds.map(id => ({
+                id: String(id),
+                label: csSavedSheetLabels[id] || `Sheet [ID: ${id}]`,
+                protectionInfo: ''
+              }));
+
+        if (items.length === 0) {
+          container.innerHTML = '<span class="sub-label">Click "Load Sheets" to pick one or more template tabs.</span>';
+          bulk.style.display = 'none';
+          copyBtn.disabled = true;
           document.getElementById('cs-protectionDetails').textContent = '';
           return;
         }
 
-        const loadedMatch = csTemplateSheetsData.find(s => String(s.id) === idStr);
-        if (loadedMatch) {
-          select.value = idStr;
-          select.disabled = false;
-          copyBtn.disabled = false;
-          csUpdateProtectionSummary();
-          return;
-        }
+        bulk.style.display = csTemplateSheetsData.length > 1 ? 'flex' : 'none';
+        const selectedSet = new Set(csSelectedSheetIds.map(String));
 
-        select.innerHTML = '';
-        const opt = document.createElement('option');
-        opt.value = idStr;
-        opt.text = selectedSheetLabel || `Sheet [ID: ${idStr}]`;
-        select.appendChild(opt);
-        select.value = idStr;
-        select.disabled = false;
-        copyBtn.disabled = false;
-        document.getElementById('cs-protectionDetails').textContent = '';
+        items.forEach(item => {
+          const lbl = document.createElement('label');
+          lbl.className = 'col-item';
+
+          const cb = document.createElement('input');
+          cb.type = 'checkbox';
+          cb.value = item.id;
+          cb.checked = selectedSet.has(item.id);
+          cb.addEventListener('change', () => {
+            if (cb.checked) {
+              if (!csSelectedSheetIds.includes(item.id)) csSelectedSheetIds.push(item.id);
+            } else {
+              csSelectedSheetIds = csSelectedSheetIds.filter(x => x !== item.id);
+            }
+            csUpdateProtectionSummary();
+            csSaveSettings();
+          });
+
+          const text = document.createElement('span');
+          text.textContent = item.label;
+
+          lbl.appendChild(cb);
+          lbl.appendChild(text);
+          container.appendChild(lbl);
+        });
+
+        csUpdateProtectionSummary();
+      }
+
+      function csToggleAllSheets(checked) {
+        if (checked) {
+          csSelectedSheetIds = csTemplateSheetsData.map(s => String(s.id));
+        } else {
+          csSelectedSheetIds = [];
+        }
+        csRenderSheetChecklist();
+        csSaveSettings();
+      }
+
+      function csRestoreSelectedSheets(cfg) {
+        csSavedSheetLabels = (cfg && cfg.selectedSheetLabels && typeof cfg.selectedSheetLabels === 'object')
+          ? Object.assign({}, cfg.selectedSheetLabels)
+          : {};
+        if (Array.isArray(cfg.selectedSheetIds) && cfg.selectedSheetIds.length > 0) {
+          csSelectedSheetIds = cfg.selectedSheetIds.map(String);
+        } else if (cfg.selectedSheetId) {
+          const idStr = String(cfg.selectedSheetId).trim();
+          csSelectedSheetIds = idStr ? [idStr] : [];
+          if (idStr && cfg.selectedSheetLabel) csSavedSheetLabels[idStr] = cfg.selectedSheetLabel;
+        } else {
+          csSelectedSheetIds = [];
+        }
+        csRenderSheetChecklist();
       }
 
       async function csApplyConfig(saved, { saveAfter = true } = {}) {
@@ -3256,10 +3454,15 @@ Here is a summary of what I currently have recorded for your work in the course.
         document.getElementById('cs-headerRow').value = cfg.headerRow || '1';
         document.getElementById('cs-startRow').value = cfg.startRow || '2';
         document.getElementById('cs-endRow').value = cfg.endRow !== undefined ? cfg.endRow : '';
+        document.getElementById('cs-selectedRowsOnly').checked = Boolean(cfg.selectedRowsOnly);
+        document.getElementById('cs-filterOp').value = cfg.filterOp || 'is';
+        document.getElementById('cs-filterValue').value = cfg.filterValue || '';
+        document.getElementById('cs-tabPosition').value = cfg.tabPosition || 'default';
+        document.getElementById('cs-skipAlreadyCopied').checked = Boolean(cfg.skipAlreadyCopied);
         document.getElementById('cs-makeVisible').checked = Boolean(cfg.makeVisible);
         document.getElementById('cs-allowNewSheet').checked = Boolean(cfg.allowNewSheet);
 
-        csRestoreSelectedSheet(cfg.selectedSheetId, cfg.selectedSheetLabel);
+        csRestoreSelectedSheets(cfg);
         document.getElementById('cs-previewArea').style.display = 'none';
         await csLoadColumns(cfg);
         if (saveAfter) csSaveSettings();
@@ -3283,8 +3486,7 @@ Here is a summary of what I currently have recorded for your work in the course.
         if (!raw) return alert('Set a Template Workbook URL in ⚙ Course Defaults or under "Template Workbook URL…".');
         const id = extractSheetIdClient(raw);
         let url = `https://docs.google.com/spreadsheets/d/${id}/edit`;
-        const sheetSelect = document.getElementById('cs-templateSheetSelect');
-        if (sheetSelect && sheetSelect.value) url += `#gid=${sheetSelect.value}`;
+        if (csSelectedSheetIds.length > 0) url += `#gid=${csSelectedSheetIds[0]}`;
         window.open(url, '_blank');
       }
 
@@ -3300,24 +3502,13 @@ Here is a summary of what I currently have recorded for your work in the course.
         try {
           const sheets = await callBackend('getTemplateSheetDetails', id);
           csTemplateSheetsData = sheets || [];
-          const select = document.getElementById('cs-templateSheetSelect');
-          const prevSelected = select.value;
-          select.innerHTML = '';
-
-          csTemplateSheetsData.forEach(s => {
-            const opt = document.createElement('option');
-            opt.value = s.id;
-            opt.text = `${s.name} [ID: ${s.id}] (${s.isHidden ? 'Hidden' : 'Visible'})`;
-            select.appendChild(opt);
-          });
-
-          if (prevSelected && csTemplateSheetsData.some(s => String(s.id) === String(prevSelected))) {
-            select.value = prevSelected;
+          const validIds = new Set(csTemplateSheetsData.map(s => String(s.id)));
+          csSelectedSheetIds = csSelectedSheetIds.filter(gid => validIds.has(String(gid)));
+          if (csSelectedSheetIds.length === 0 && csTemplateSheetsData.length > 0) {
+            csSelectedSheetIds = [String(csTemplateSheetsData[0].id)];
           }
-          select.disabled = false;
-          document.getElementById('cs-copyBtn').disabled = false;
+          csRenderSheetChecklist();
           statusDiv.textContent = '';
-          csUpdateProtectionSummary();
           csSaveSettings();
         } catch (err) {
           statusDiv.innerHTML = '<span style="color:#d93025;">Error: ' + escapeHtml(err.message) + '</span>';
@@ -3325,21 +3516,26 @@ Here is a summary of what I currently have recorded for your work in the course.
       }
 
       function csUpdateProtectionSummary() {
-        const selectedId = document.getElementById('cs-templateSheetSelect').value;
-        const sheet = csTemplateSheetsData.find(s => String(s.id) === String(selectedId));
-        document.getElementById('cs-protectionDetails').textContent =
-          sheet ? `Protection: ${sheet.protectionInfo}` : '';
+        const copyBtn = document.getElementById('cs-copyBtn');
+        const count = csSelectedSheetIds.length;
+        copyBtn.disabled = count === 0;
+        copyBtn.textContent = count > 1 ? `Copy ${count} Sheets` : 'Copy Sheet';
+
+        const protEl = document.getElementById('cs-protectionDetails');
+        if (count === 0) {
+          protEl.textContent = '';
+          return;
+        }
+        if (count === 1) {
+          const sheet = csTemplateSheetsData.find(s => String(s.id) === String(csSelectedSheetIds[0]));
+          protEl.textContent = sheet ? `Protection: ${sheet.protectionInfo}` : '';
+        } else {
+          protEl.textContent = `${count} template sheets selected (copied in 1 workbook open per student).`;
+        }
       }
 
       async function csPreviewStudents() {
-        const options = {
-          studentSheetName: document.getElementById('cs-studentSheetSelect').value,
-          studentNameCol: document.getElementById('cs-nameColumn').value || 'A',
-          studentIdCol: document.getElementById('cs-idColumn').value,
-          startRow: document.getElementById('cs-startRow').value,
-          endRow: document.getElementById('cs-endRow').value
-        };
-
+        const options = csCollectSettings();
         if (!options.studentSheetName || !options.studentIdCol) {
           return alert('Please select a Sheet and Workbook (ID/URL) Column.');
         }
@@ -3351,12 +3547,16 @@ Here is a summary of what I currently have recorded for your work in the course.
 
         try {
           const res = await callBackend('previewStudentsToAffect', options);
+          const skipParts = [];
+          if (res && res.skippedCopied > 0) skipParts.push(`${res.skippedCopied} already copied`);
+          if (res && res.skippedFilter > 0) skipParts.push(`${res.skippedFilter} not matching filter`);
+          const skipNote = skipParts.length ? ` (Skipped: ${skipParts.join(', ')})` : '';
           if (!res || res.total === 0) {
-            previewDiv.textContent = 'No valid student IDs found in specified row range.';
+            previewDiv.textContent = 'No valid student IDs found in specified row range.' + skipNote;
             return;
           }
           previewDiv.innerHTML =
-            `<strong>${res.total} Student(s) Selected:</strong><br>` +
+            `<strong>${res.total} Student(s) Selected:</strong>${escapeHtml(skipNote)}<br>` +
             res.students.map(s => `• Row ${s.row}: ${escapeHtml(s.name)}`).join('<br>');
         } catch (err) {
           previewDiv.innerHTML = '<span style="color:#d93025;">Error: ' + escapeHtml(err.message) + '</span>';
@@ -3364,19 +3564,19 @@ Here is a summary of what I currently have recorded for your work in the course.
       }
 
       async function csRunCopyProcess() {
-        const sheetSelect = document.getElementById('cs-templateSheetSelect');
         const options = Object.assign(csCollectSettings(), {
-          sheetId: sheetSelect.value
+          sheetIds: csSelectedSheetIds.slice(),
+          sheetId: csSelectedSheetIds[0] || ''
         });
 
-        if (!options.templateId || !options.sheetId || !options.studentSheetName || !options.studentIdCol) {
-          return alert('Please complete all required fields.');
+        if (!options.templateId || options.sheetIds.length === 0 || !options.studentSheetName || !options.studentIdCol) {
+          return alert('Please select a Template Workbook, at least one template sheet, and a Student Workbook ID column.');
         }
 
-        const selectedSheetLabel =
-          sheetSelect.selectedOptions && sheetSelect.selectedOptions[0]
-            ? sheetSelect.selectedOptions[0].text
-            : options.sheetId;
+        const sheetLabel =
+          options.sheetIds.length === 1
+            ? (options.selectedSheetLabels[options.sheetIds[0]] || options.sheetIds[0])
+            : `${options.sheetIds.length} template sheets`;
 
         await withPanelLock('#tab-copysheet', async () => {
           csSaveSettings();
@@ -3390,7 +3590,7 @@ Here is a summary of what I currently have recorded for your work in the course.
               return;
             }
 
-            if (!confirm(`Copy "${selectedSheetLabel}" to ${preview.total} student workbook(s)?`)) {
+            if (!confirm(`Copy ${sheetLabel} to ${preview.total} student workbook(s)?`)) {
               statusDiv.textContent = 'Copy cancelled.';
               return;
             }
@@ -3399,8 +3599,8 @@ Here is a summary of what I currently have recorded for your work in the course.
               items: preview.students,
               statusDiv: statusDiv,
               panelSelector: '#tab-copysheet',
-              actionLabel: 'Copying sheet',
-              doneVerb: 'Copied sheet to',
+              actionLabel: options.sheetIds.length > 1 ? `Copying ${options.sheetIds.length} sheets` : 'Copying sheet',
+              doneVerb: options.sheetIds.length > 1 ? `Copied ${options.sheetIds.length} sheets to` : 'Copied sheet to',
               formatItemLabel: s => `Row ${s.row}: ${s.name}`,
               processItem: s =>
                 callBackend('copyTemplateSheetToSingleStudent', Object.assign({}, options, { currentRow: s.row }))
@@ -3436,6 +3636,7 @@ Here is a summary of what I currently have recorded for your work in the course.
           dateCol: document.getElementById('em-dateCol').value,
           startRow: document.getElementById('em-startRow').value,
           endRow: document.getElementById('em-endRow').value,
+          selectedRowsOnly: document.getElementById('em-selectedRowsOnly').checked,
           skipAlreadySent: document.getElementById('em-skipAlreadySent').checked,
           usePreferredName: document.getElementById('em-usePreferredName').checked,
           tableSections: cleanSections,
@@ -3962,6 +4163,7 @@ Here is a summary of what I currently have recorded for your work in the course.
         document.getElementById('em-headerRow').value = cfg.headerRow || '1';
         document.getElementById('em-startRow').value = cfg.startRow || '2';
         document.getElementById('em-endRow').value = cfg.endRow !== undefined ? cfg.endRow : '';
+        document.getElementById('em-selectedRowsOnly').checked = Boolean(cfg.selectedRowsOnly);
         document.getElementById('em-skipAlreadySent').checked =
           cfg.skipAlreadySent !== undefined ? cfg.skipAlreadySent : true;
         document.getElementById('em-usePreferredName').checked =
@@ -4207,6 +4409,14 @@ Here is a summary of what I currently have recorded for your work in the course.
 
       // ==================== TAB 5: COLLECT (WORKBOOKS & CALENDAR BOOKINGS) ====================
       let colCurrentMode = 'workbooks';
+      let colLoadedColumns = [];
+
+      function colSyncEmailColRowVisibility() {
+        const isCal = colCurrentMode === 'calendar';
+        const isHealth = !isCal && document.getElementById('col-extractMode').value === 'health_check';
+        document.getElementById('col-idColRow').style.display = isCal ? 'none' : 'flex';
+        document.getElementById('col-emailColRow').style.display = isCal || isHealth ? 'flex' : 'none';
+      }
 
       function colSwitchSubMode(mode) {
         const isCal = mode === 'calendar';
@@ -4217,8 +4427,7 @@ Here is a summary of what I currently have recorded for your work in the course.
         document.getElementById('col-view-calendar').style.display = isCal ? 'block' : 'none';
         document.getElementById('col-footer-workbooks').style.display = isCal ? 'none' : 'flex';
         document.getElementById('col-footer-calendar').style.display = isCal ? 'block' : 'none';
-        document.getElementById('col-idColRow').style.display = isCal ? 'none' : 'flex';
-        document.getElementById('col-emailColRow').style.display = isCal ? 'flex' : 'none';
+        colSyncEmailColRowVisibility();
         updateAllSummaryBadges();
         presetUpdateDirtyState('collect');
       }
@@ -4256,12 +4465,108 @@ Here is a summary of what I currently have recorded for your work in the course.
         return `Only if ${col} ${labels[op] || ''}`.trim();
       }
 
+      function colRefreshItemDeleteButtons() {
+        const rows = document.querySelectorAll('#col-itemsContainer .fb-item-row');
+        rows.forEach(row => {
+          const btn = row.querySelector('.map-del');
+          if (btn) btn.style.display = rows.length > 1 ? 'inline-block' : 'none';
+        });
+      }
+
+      function colAddItemRow(item = {}) {
+        const mode = document.getElementById('col-extractMode').value;
+        const container = document.getElementById('col-itemsContainer');
+        const row = document.createElement('div');
+        row.className = 'fb-item-row';
+
+        const srcInput = document.createElement('input');
+        srcInput.type = 'text';
+        srcInput.className = 'js-col-src';
+        srcInput.style.width = mode === 'match_row' ? '44px' : '56px';
+        srcInput.placeholder = mode === 'match_row' ? 'Val B' : 'Cell B5';
+        srcInput.title =
+          mode === 'match_row'
+            ? 'Student sheet column letter containing the value to pull (e.g. B)'
+            : 'Student sheet cell in A1 notation (e.g. B5)';
+        srcInput.value = mode === 'match_row' ? (item.sourceValueCol || 'B') : (item.sourceCell || '');
+
+        const arrow = document.createElement('span');
+        arrow.textContent = '→';
+
+        const destSel = document.createElement('select');
+        destSel.className = 'js-col-dest';
+        populateColSelect(destSel, colLoadedColumns, {
+          includeNone: true,
+          selectedValue: item.destCol || ''
+        });
+
+        const labelInput = document.createElement('input');
+        labelInput.type = 'text';
+        labelInput.className = 'js-col-label';
+        labelInput.style.width = '72px';
+        labelInput.style.textTransform = 'none';
+        labelInput.placeholder = 'Label (Opt)';
+        labelInput.title = 'Optional match label (blank = Destination header)';
+        labelInput.value = item.matchLabel || '';
+        labelInput.style.display = mode === 'match_row' ? 'block' : 'none';
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'map-del';
+        delBtn.textContent = '✕';
+        delBtn.title = 'Remove item';
+        delBtn.onclick = () => {
+          row.remove();
+          colRefreshItemDeleteButtons();
+          colSaveSettings();
+        };
+
+        row.appendChild(srcInput);
+        row.appendChild(arrow);
+        row.appendChild(destSel);
+        row.appendChild(labelInput);
+        row.appendChild(delBtn);
+        container.appendChild(row);
+        colRefreshItemDeleteButtons();
+      }
+
+      function colCollectItems() {
+        const mode = document.getElementById('col-extractMode').value;
+        return Array.from(document.querySelectorAll('#col-itemsContainer .fb-item-row')).map(row => {
+          const srcVal = row.querySelector('.js-col-src').value.trim().toUpperCase();
+          return {
+            destCol: row.querySelector('.js-col-dest').value,
+            sourceCell: mode === 'cell' ? srcVal : '',
+            sourceValueCol: mode === 'match_row' ? (srcVal || 'B') : 'B',
+            matchLabel: row.querySelector('.js-col-label').value.trim()
+          };
+        });
+      }
+
       function colSyncModeVisibility() {
         const mode = document.getElementById('col-extractMode').value;
-        document.getElementById('col-destColRow').style.display = mode === 'last_modified' ? 'none' : 'flex';
-        document.getElementById('col-sourceSheetSection').style.display = mode === 'last_modified' ? 'none' : 'block';
-        document.getElementById('col-cellModeFields').style.display = mode === 'cell' ? 'block' : 'none';
+        const isMulti = mode === 'cell' || mode === 'match_row';
+        const isHealth = mode === 'health_check';
+        document.getElementById('col-multiItemsWrap').style.display = isMulti ? 'block' : 'none';
+        document.getElementById('col-healthFields').style.display = isHealth ? 'block' : 'none';
+        document.getElementById('col-sourceSheetSection').style.display = isMulti ? 'block' : 'none';
         document.getElementById('col-matchRowFields').style.display = mode === 'match_row' ? 'block' : 'none';
+        document.getElementById('col-itemsHint').textContent =
+          mode === 'match_row'
+            ? 'Value Col → Destination Col (+ optional Match Label; blank uses Destination header).'
+            : 'Student Cell (e.g. B5) → Destination Col in your sheet (all pulled in 1 workbook open).';
+
+        document.querySelectorAll('#col-itemsContainer .fb-item-row').forEach(row => {
+          const srcInput = row.querySelector('.js-col-src');
+          const lblInput = row.querySelector('.js-col-label');
+          if (srcInput) {
+            srcInput.style.width = mode === 'match_row' ? '44px' : '56px';
+            srcInput.placeholder = mode === 'match_row' ? 'Val B' : 'Cell B5';
+          }
+          if (lblInput) lblInput.style.display = mode === 'match_row' ? 'block' : 'none';
+        });
+
+        colSyncEmailColRowVisibility();
       }
 
       async function colLoadColumns(savedOverride, { resetForNewSheet = false } = {}) {
@@ -4271,10 +4576,13 @@ Here is a summary of what I currently have recorded for your work in the course.
 
         try {
           const cols = await fetchSheetColumnsCached(sheetName, headerRow, { forceRefresh: resetForNewSheet });
+          colLoadedColumns = cols;
           const saved = savedOverride || {};
           const curName = resetForNewSheet ? '' : (saved.studentNameCol || document.getElementById('col-nameCol').value);
           const curId = resetForNewSheet ? '' : (saved.studentIdCol || document.getElementById('col-idCol').value);
-          const curEmail = resetForNewSheet ? '' : (saved.calEmailCol || document.getElementById('col-emailCol').value);
+          const curEmail = resetForNewSheet
+            ? ''
+            : ((saved.calEmailCol || saved.studentEmailCol) || document.getElementById('col-emailCol').value);
           const curCalDest = resetForNewSheet
             ? ''
             : (saved.calDestCol !== undefined ? saved.calDestCol : document.getElementById('cal-destCol').value);
@@ -4310,7 +4618,7 @@ Here is a summary of what I currently have recorded for your work in the course.
             includeNone: true,
             selectedValue: !resetForNewSheet && saved.destCol !== undefined
               ? curDest
-              : (curDest || guessColumnLetter(cols, /reflection|self|check-?in|response|collect/i))
+              : (curDest || guessColumnLetter(cols, /health|status|audit|reflection|self|check-?in|response|collect/i))
           });
           populateColSelect(document.getElementById('col-lastModCol'), cols, {
             includeNone: true,
@@ -4334,17 +4642,53 @@ Here is a summary of what I currently have recorded for your work in the course.
             filterSelect.options[0].text = '(All students)';
           }
           colSyncFilterVisibility();
+
+          // Populate multi-item collect rows (migrating legacy single destCol/sourceCell/sourceValueCol/matchLabel)
+          const existingItems = resetForNewSheet ? [] : colCollectItems();
+          let itemsToRender = [];
+          if (!resetForNewSheet && Array.isArray(saved.collectItems) && saved.collectItems.length > 0) {
+            itemsToRender = saved.collectItems;
+          } else if (!resetForNewSheet && (saved.destCol || saved.sourceCell)) {
+            itemsToRender = [
+              {
+                destCol: saved.destCol || '',
+                sourceCell: saved.sourceCell || '',
+                sourceValueCol: saved.sourceValueCol || 'B',
+                matchLabel: saved.matchLabel || ''
+              }
+            ];
+          } else if (existingItems.length > 0) {
+            itemsToRender = existingItems;
+          } else {
+            itemsToRender = [
+              {
+                destCol: guessColumnLetter(cols, /reflection|self|check-?in|response|collect/i),
+                sourceCell: '',
+                sourceValueCol: 'B',
+                matchLabel: ''
+              }
+            ];
+          }
+
+          const itemsContainer = document.getElementById('col-itemsContainer');
+          itemsContainer.innerHTML = '';
+          itemsToRender.forEach(it => colAddItemRow(it));
+          colSyncModeVisibility();
           updateAllSummaryBadges();
         } catch (err) {}
       }
 
       function colCollectOptions() {
+        const mode = document.getElementById('col-extractMode').value;
+        const collectItems = colCollectItems();
+        const first = collectItems[0] || { destCol: '', sourceCell: '', sourceValueCol: 'B', matchLabel: '' };
         return {
           collectMode: colCurrentMode,
           studentSheetName: document.getElementById('col-studentSheetSelect').value,
           headerRow: document.getElementById('col-headerRow').value,
           studentNameCol: document.getElementById('col-nameCol').value || 'A',
           studentIdCol: document.getElementById('col-idCol').value,
+          studentEmailCol: document.getElementById('col-emailCol').value,
           calEmailCol: document.getElementById('col-emailCol').value,
           calDestCol: document.getElementById('cal-destCol').value,
           calTitleFilter: document.getElementById('cal-titleFilter').value.trim(),
@@ -4352,19 +4696,22 @@ Here is a summary of what I currently have recorded for your work in the course.
           calStartDate: document.getElementById('cal-startDate').value,
           calEndDate: document.getElementById('cal-endDate').value,
           calNameFallback: document.getElementById('cal-nameFallback').checked,
-          destCol: document.getElementById('col-destCol').value,
+          collectItems: collectItems,
+          destCol: mode === 'health_check' ? document.getElementById('col-destCol').value : first.destCol,
+          staleDays: document.getElementById('col-staleDays').value || '14',
           lastModifiedCol: document.getElementById('col-lastModCol').value,
           dateCol: document.getElementById('col-dateCol').value,
-          extractMode: document.getElementById('col-extractMode').value,
+          extractMode: mode,
           templateId: document.getElementById('col-templateId').value.trim(),
           sourceSheetName: document.getElementById('col-sourceSheetName').value.trim(),
           sourceGid: document.getElementById('col-sourceGid').value.trim(),
-          sourceCell: document.getElementById('col-sourceCell').value.trim(),
+          sourceCell: first.sourceCell,
           sourceMatchCol: document.getElementById('col-sourceMatchCol').value.trim() || 'A',
-          sourceValueCol: document.getElementById('col-sourceValueCol').value.trim() || 'B',
-          matchLabel: document.getElementById('col-matchLabel').value.trim(),
+          sourceValueCol: first.sourceValueCol || 'B',
+          matchLabel: first.matchLabel,
           startRow: document.getElementById('col-startRow').value.trim(),
           endRow: document.getElementById('col-endRow').value.trim(),
+          selectedRowsOnly: document.getElementById('col-selectedRowsOnly').checked,
           onlyOverwriteNonEmpty: document.getElementById('col-onlyOverwriteNonEmpty').checked,
           skipExistingDest: document.getElementById('col-skipExistingDest').checked,
           onlyIfModified: document.getElementById('col-onlyIfModified').checked,
@@ -4421,15 +4768,14 @@ Here is a summary of what I currently have recorded for your work in the course.
 
         document.getElementById('col-headerRow').value = cfg.headerRow || '1';
         document.getElementById('col-extractMode').value = cfg.extractMode || 'cell';
+        document.getElementById('col-staleDays').value = cfg.staleDays || '14';
         document.getElementById('col-templateId').value = cfg.templateId || sharedCourseDefaults.templateId || '';
         document.getElementById('col-sourceSheetName').value = cfg.sourceSheetName || '';
         document.getElementById('col-sourceGid').value = cfg.sourceGid || '';
-        document.getElementById('col-sourceCell').value = cfg.sourceCell || '';
         document.getElementById('col-sourceMatchCol').value = cfg.sourceMatchCol || 'A';
-        document.getElementById('col-sourceValueCol').value = cfg.sourceValueCol || 'B';
-        document.getElementById('col-matchLabel').value = cfg.matchLabel || '';
         document.getElementById('col-startRow').value = cfg.startRow || '2';
         document.getElementById('col-endRow').value = cfg.endRow !== undefined ? cfg.endRow : '';
+        document.getElementById('col-selectedRowsOnly').checked = Boolean(cfg.selectedRowsOnly);
         document.getElementById('col-onlyOverwriteNonEmpty').checked =
           cfg.onlyOverwriteNonEmpty !== undefined ? cfg.onlyOverwriteNonEmpty : true;
         document.getElementById('col-skipExistingDest').checked = Boolean(cfg.skipExistingDest);
@@ -4474,6 +4820,7 @@ Here is a summary of what I currently have recorded for your work in the course.
           destCol: document.getElementById('cal-destCol').value,
           startRow: document.getElementById('col-startRow').value,
           endRow: document.getElementById('col-endRow').value,
+          selectedRowsOnly: document.getElementById('col-selectedRowsOnly').checked,
           titleFilter: document.getElementById('cal-titleFilter').value.trim(),
           titleMatchMode: document.getElementById('cal-titleMatchMode').value,
           startDate: document.getElementById('cal-startDate').value,
@@ -4723,15 +5070,18 @@ Here is a summary of what I currently have recorded for your work in the course.
       async function colRunCollect() {
         const options = colCollectOptions();
         if (!options.studentIdCol) return alert('Workbook (ID/URL) Column is required.');
+        const validItems = (options.collectItems || []).filter(it => it.destCol);
         if (options.extractMode === 'last_modified') {
           if (!options.lastModifiedCol) return alert('Please select a Last Modified Col to write timestamps into.');
+        } else if (options.extractMode === 'health_check') {
+          if (!options.destCol) return alert('Please select a Status Col to write health check results into.');
         } else {
-          if (!options.destCol) return alert('Please select a Destination Col to write collected values into.');
+          if (validItems.length === 0) return alert('Please select at least one Destination Col to collect into.');
           if (!options.sourceSheetName && !options.sourceGid) {
             return alert('Please specify a Source Sheet Name or Sheet GID.');
           }
-          if (options.extractMode === 'cell' && !options.sourceCell) {
-            return alert('Please enter a Source Cell (e.g. B5).');
+          if (options.extractMode === 'cell' && validItems.some(it => !it.sourceCell)) {
+            return alert('Please enter a Source Cell (e.g. B5) for every item.');
           }
         }
 
@@ -4750,11 +5100,13 @@ Here is a summary of what I currently have recorded for your work in the course.
             const modeText =
               options.extractMode === 'last_modified'
                 ? 'Last Modified timestamps'
-                : options.extractMode === 'cell'
-                  ? `cell ${options.sourceCell}`
-                  : 'matching rows';
+                : options.extractMode === 'health_check'
+                  ? 'Health Check (links, access & activity)'
+                  : options.extractMode === 'cell'
+                    ? (validItems.length === 1 ? `cell ${validItems[0].sourceCell}` : `${validItems.length} cells`)
+                    : (validItems.length === 1 ? 'matching row' : `${validItems.length} matching rows`);
 
-            if (!confirm(`Collect ${modeText} from ${scan.total} student workbook(s)?`)) {
+            if (!confirm(`Run ${modeText} on ${scan.total} student workbook(s)?`)) {
               statusDiv.textContent = 'Collect cancelled.';
               return;
             }
@@ -4763,8 +5115,8 @@ Here is a summary of what I currently have recorded for your work in the course.
               items: scan.students,
               statusDiv: statusDiv,
               panelSelector: '#tab-collect',
-              actionLabel: 'Collecting',
-              doneVerb: 'Collected from',
+              actionLabel: options.extractMode === 'health_check' ? 'Checking' : 'Collecting',
+              doneVerb: options.extractMode === 'health_check' ? 'Checked' : 'Collected from',
               formatItemLabel: s => `Row ${s.row}: ${s.name}`,
               processItem: s =>
                 callBackend('collectFromSingleStudent', Object.assign({}, options, { currentRow: s.row }))
@@ -4835,6 +5187,9 @@ Here is a summary of what I currently have recorded for your work in the course.
           await genLoadColumns(null, { resetForNewSheet: true });
           genSaveSettings();
         });
+        ['gen-filterCol', 'gen-filterOp'].forEach(id => {
+          document.getElementById(id).addEventListener('change', genSyncFilterVisibility);
+        });
         document.getElementById('tab-generator').addEventListener('change', e => {
           if (
             e.target &&
@@ -4890,19 +5245,20 @@ Here is a summary of what I currently have recorded for your work in the course.
           await csLoadColumns(null, { resetForNewSheet: true });
           csSaveSettings();
         });
-        document.querySelectorAll('#tab-copysheet input, #tab-copysheet select').forEach(el => {
-          if (
-            !el.closest('.preset-wrap') &&
-            el.id !== 'cs-templateSheetSelect' &&
-            el.id !== 'cs-studentSheetSelect' &&
-            el.id !== 'cs-headerRow'
-          ) {
-            el.addEventListener('change', csSaveSettings);
-          }
+        ['cs-filterCol', 'cs-filterOp'].forEach(id => {
+          document.getElementById(id).addEventListener('change', csSyncFilterVisibility);
         });
-        document.getElementById('cs-templateSheetSelect').addEventListener('change', () => {
-          csUpdateProtectionSummary();
-          csSaveSettings();
+        document.getElementById('tab-copysheet').addEventListener('change', e => {
+          if (
+            e.target &&
+            e.target.matches('input, select') &&
+            !e.target.closest('.preset-wrap') &&
+            !e.target.closest('#cs-sheetChecklist') &&
+            e.target.id !== 'cs-studentSheetSelect' &&
+            e.target.id !== 'cs-headerRow'
+          ) {
+            csSaveSettings();
+          }
         });
 
         // Email
@@ -4971,15 +5327,17 @@ Here is a summary of what I currently have recorded for your work in the course.
             colSaveSettings();
           } catch (err) {}
         });
-        document.querySelectorAll('#tab-collect input, #tab-collect select').forEach(el => {
+        document.getElementById('tab-collect').addEventListener('change', e => {
           if (
-            !el.closest('.preset-wrap') &&
-            el.id !== 'col-studentSheetSelect' &&
-            el.id !== 'col-headerRow' &&
-            el.id !== 'col-extractMode' &&
-            el.id !== 'col-templateSheetSelect'
+            e.target &&
+            e.target.matches('input, select') &&
+            !e.target.closest('.preset-wrap') &&
+            e.target.id !== 'col-studentSheetSelect' &&
+            e.target.id !== 'col-headerRow' &&
+            e.target.id !== 'col-extractMode' &&
+            e.target.id !== 'col-templateSheetSelect'
           ) {
-            el.addEventListener('change', colSaveSettings);
+            colSaveSettings();
           }
         });
       });

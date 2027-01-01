@@ -69,7 +69,8 @@ function getTemplateSheetDetails(templateUrlOrId) {
 }
 
 /**
- * Previews which students will be affected based on sheet name, column, and row range.
+ * Previews which students will be affected based on sheet name, column, row range,
+ * optional "Copy Only If" filter, Selected Rows Only, and optional Skip Already Copied.
  */
 function previewStudentsToAffect(options) {
   const { studentSheetName, studentIdCol, studentNameCol = 'A', startRow = 2, endRow } = options;
@@ -82,38 +83,72 @@ function previewStudentsToAffect(options) {
   const actualEnd = endRow ? Math.min(lastSheetRow, parseInt(endRow, 10)) : lastSheetRow;
 
   if (actualStart > actualEnd || actualEnd < 1) {
-    return { total: 0, students: [] };
+    return { total: 0, skippedFilter: 0, skippedCopied: 0, students: [] };
   }
 
   const idColIndex = letterToColumn(studentIdCol);
   if (!idColIndex) throw new Error('Valid Student Workbook ID Column letter is required.');
   const nameColIndex = letterToColumn(studentNameCol) || 1;
+  const dateColIndex = options.dateCol ? letterToColumn(options.dateCol) : 0;
 
   const rowsCount = actualEnd - actualStart + 1;
   const rawData = infoSheet.getRange(actualStart, 1, rowsCount, infoSheet.getLastColumn()).getDisplayValues();
   const workbookIds = readColumnIds_(infoSheet, actualStart, rowsCount, idColIndex, rawData);
+  const selectedRowSet = getSelectedRowSet_(infoSheet, options);
 
   const studentList = [];
+  let skippedFilter = 0;
+  let skippedCopied = 0;
+
   rawData.forEach((row, idx) => {
     const rowNum = actualStart + idx;
+    if (selectedRowSet && !selectedRowSet[rowNum]) return;
     const wbId = workbookIds[idx];
+    if (!wbId) return;
+
+    if (!rowMatchesColumnFilter_(row, options)) {
+      skippedFilter++;
+      return;
+    }
+
+    if (options.skipAlreadyCopied && dateColIndex && String(row[dateColIndex - 1] || '').trim()) {
+      skippedCopied++;
+      return;
+    }
+
     const rawName = nameColIndex <= row.length ? row[nameColIndex - 1] : '';
     const studentName = rawName ? String(rawName).trim() : `Row ${rowNum}`;
 
-    if (wbId) {
-      studentList.push({
-        row: rowNum,
-        name: studentName,
-        id: wbId,
-      });
-    }
+    studentList.push({
+      row: rowNum,
+      name: studentName,
+      id: wbId,
+    });
   });
 
-  return { total: studentList.length, students: studentList };
+  return {
+    total: studentList.length,
+    skippedFilter: skippedFilter,
+    skippedCopied: skippedCopied,
+    students: studentList,
+  };
 }
 
 /**
- * Copies the selected template sheet into a SINGLE student workbook (called row-by-row
+ * Resolves the list of numeric template sheet GIDs from `options.sheetIds` (multi-sheet)
+ * or legacy `options.sheetId` (single sheet).
+ */
+function resolveCopySheetIds_(options) {
+  const opts = options || {};
+  if (Array.isArray(opts.sheetIds) && opts.sheetIds.length > 0) {
+    return opts.sheetIds.map(v => parseInt(v, 10)).filter(n => !isNaN(n));
+  }
+  const single = parseInt(opts.sheetId, 10);
+  return isNaN(single) ? [] : [single];
+}
+
+/**
+ * Copies one or more selected template sheets into a SINGLE student workbook (called row-by-row
  * from ToolsSidebar for live progress bars, Cancel support, and timeout safety).
  */
 function copyTemplateSheetToSingleStudent(options) {
@@ -127,23 +162,68 @@ function copyTemplateSheetToSingleStudent(options) {
     return { success: 0, errors: [`Row ${rowNum}: Valid Template Workbook URL or ID is required.`] };
   }
 
-  const targetGid = parseInt(options.sheetId, 10);
+  const targetGids = resolveCopySheetIds_(options);
+  if (targetGids.length === 0) {
+    return { success: 0, errors: [`Row ${rowNum}: Select at least one template sheet to copy.`] };
+  }
+
   const templateSs = SpreadsheetApp.openById(templateId);
-  const templateSheet = templateSs.getSheets().find(s => s.getSheetId() === targetGid);
-  if (!templateSheet) {
-    return { success: 0, errors: [`Row ${rowNum}: Could not find selected sheet in Template Workbook.`] };
+  const allTemplateSheets = templateSs.getSheets();
+  const templateSheets = targetGids
+    .map(gid => allTemplateSheets.find(s => s.getSheetId() === gid))
+    .filter(Boolean);
+
+  if (templateSheets.length === 0) {
+    return { success: 0, errors: [`Row ${rowNum}: Could not find selected sheet(s) in Template Workbook.`] };
   }
 
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const rosterSheet = ss.getSheetByName(options.studentSheetName) || ss.getActiveSheet();
   const idColIdx = letterToColumn(options.studentIdCol);
-  const studentId = readSingleCellId_(rosterSheet, rowNum, idColIdx);
+  const dateColIdx = options.dateCol ? letterToColumn(options.dateCol) : 0;
 
+  const lastCol = rosterSheet.getLastColumn();
+  const rowValues = rosterSheet.getRange(rowNum, 1, 1, lastCol).getDisplayValues()[0];
+  if (!rowMatchesColumnFilter_(rowValues, options)) {
+    return { success: 0, skipped: 1, errors: [] };
+  }
+  if (options.skipAlreadyCopied && dateColIdx && String(rowValues[dateColIdx - 1] || '').trim()) {
+    return { success: 0, skipped: 1, errors: [] };
+  }
+
+  const studentId = readSingleCellId_(rosterSheet, rowNum, idColIdx, rowValues[idColIdx - 1]);
   if (!studentId) {
     return { success: 0, skipped: 1, errors: [] };
   }
 
-  return copySheetIntoStudentWorkbook_(templateSheet, studentId, templateSheet.getName(), targetGid, rowNum, options);
+  try {
+    const studentSs = SpreadsheetApp.openById(studentId);
+    const errors = [];
+    let copiedAny = false;
+    const moveFirst = options.tabPosition === 'first';
+
+    templateSheets.forEach((tplSheet, idx) => {
+      const res = copySingleSheetIntoOpenWorkbook_(
+        tplSheet,
+        studentSs,
+        tplSheet.getName(),
+        tplSheet.getSheetId(),
+        rowNum,
+        options,
+        moveFirst ? idx + 1 : 0
+      );
+      if (res.success) copiedAny = true;
+      if (res.errors && res.errors.length) errors.push.apply(errors, res.errors);
+    });
+
+    if (copiedAny && dateColIdx) {
+      rosterSheet.getRange(rowNum, dateColIdx).setValue(formatTimestamp_());
+    }
+
+    return { success: copiedAny ? 1 : 0, errors: errors };
+  } catch (e) {
+    return { success: 0, errors: [`Row ${rowNum}: Failed - ${e.message}`] };
+  }
 }
 
 /**
@@ -184,6 +264,23 @@ function copyTemplateSheetToStudents(options) {
 function copySheetIntoStudentWorkbook_(templateSheet, studentId, originalName, targetGid, rowNum, options) {
   try {
     const studentSs = SpreadsheetApp.openById(studentId);
+    const targetPos = options && options.tabPosition === 'first' ? 1 : 0;
+    return copySingleSheetIntoOpenWorkbook_(
+      templateSheet,
+      studentSs,
+      originalName,
+      targetGid,
+      rowNum,
+      options,
+      targetPos
+    );
+  } catch (e) {
+    return { success: 0, errors: [`Row ${rowNum}: Failed - ${e.message}`] };
+  }
+}
+
+function copySingleSheetIntoOpenWorkbook_(templateSheet, studentSs, originalName, targetGid, rowNum, options, targetPos) {
+  try {
     const existingSheet = studentSs
       .getSheets()
       .find(s => s.getSheetId() === targetGid || s.getName() === originalName);
@@ -280,6 +377,12 @@ function copySheetIntoStudentWorkbook_(templateSheet, studentId, originalName, t
       copyProtections(templateSheet, existingSheet);
 
       if (options.makeVisible) existingSheet.showSheet();
+      if (targetPos > 0 && typeof studentSs.setActiveSheet === 'function' && typeof studentSs.moveActiveSheet === 'function') {
+        try {
+          studentSs.setActiveSheet(existingSheet);
+          studentSs.moveActiveSheet(targetPos);
+        } catch (e) {}
+      }
       return { success: 1, errors: [] };
     }
 
@@ -289,6 +392,12 @@ function copySheetIntoStudentWorkbook_(templateSheet, studentId, originalName, t
       newSheet.setName(originalName);
       copyProtections(templateSheet, newSheet);
       if (options.makeVisible) newSheet.showSheet();
+      if (targetPos > 0 && typeof studentSs.setActiveSheet === 'function' && typeof studentSs.moveActiveSheet === 'function') {
+        try {
+          studentSs.setActiveSheet(newSheet);
+          studentSs.moveActiveSheet(targetPos);
+        } catch (e) {}
+      }
       return { success: 1, errors: [] };
     }
 

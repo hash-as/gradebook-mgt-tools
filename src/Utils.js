@@ -626,6 +626,100 @@ function rowMatchesColumnFilter_(rowValues, options) {
 }
 
 /**
+ * Returns a lookup map (`{ [rowNum]: true }`) of highlighted rows when `options.selectedRowsOnly`
+ * is enabled, or `null` when operating on the full row range.
+ *
+ * Supports multi-area selections (Ctrl/Cmd+Click via `getActiveRangeList()`) as well as
+ * explicit `options.selectedRows` arrays (used by tests or pinned batch runs).
+ *
+ * @param {GoogleAppsScript.Spreadsheet.Sheet} sheet
+ * @param {{ selectedRowsOnly?: boolean, selectedRows?: number[] }} [options]
+ * @returns {Object<number, boolean>|null}
+ */
+function getSelectedRowSet_(sheet, options) {
+  const opts = options || {};
+  if (!opts.selectedRowsOnly) return null;
+
+  const map = {};
+  let count = 0;
+
+  if (Array.isArray(opts.selectedRows) && opts.selectedRows.length > 0) {
+    opts.selectedRows.forEach(r => {
+      const n = parseInt(r, 10);
+      if (n > 0 && !map[n]) {
+        map[n] = true;
+        count++;
+      }
+    });
+    if (count > 0) return map;
+  }
+
+  if (sheet) {
+    let activeSheet = null;
+    try {
+      const ss =
+        typeof sheet.getParent === 'function'
+          ? sheet.getParent()
+          : typeof SpreadsheetApp !== 'undefined'
+            ? SpreadsheetApp.getActiveSpreadsheet()
+            : null;
+      if (ss && typeof ss.getActiveSheet === 'function') {
+        activeSheet = ss.getActiveSheet();
+      }
+    } catch (e) {}
+
+    if (
+      activeSheet &&
+      typeof activeSheet.getName === 'function' &&
+      typeof sheet.getName === 'function' &&
+      activeSheet.getName() !== sheet.getName()
+    ) {
+      throw new Error(
+        `Switch to the "${sheet.getName()}" tab and highlight the student row(s) you want to process, or uncheck "Selected rows only".`
+      );
+    }
+
+    let ranges = [];
+    try {
+      if (typeof sheet.getActiveRangeList === 'function') {
+        const list = sheet.getActiveRangeList();
+        if (list && typeof list.getRanges === 'function') {
+          ranges = list.getRanges() || [];
+        }
+      }
+    } catch (e) {}
+
+    if (ranges.length === 0 && typeof sheet.getActiveRange === 'function') {
+      try {
+        const single = sheet.getActiveRange();
+        if (single) ranges = [single];
+      } catch (e) {}
+    }
+
+    ranges.forEach(range => {
+      if (!range || typeof range.getRow !== 'function' || typeof range.getNumRows !== 'function') return;
+      const rStart = range.getRow();
+      const rCount = range.getNumRows();
+      for (let r = rStart; r < rStart + rCount; r++) {
+        if (r > 0 && !map[r]) {
+          map[r] = true;
+          count++;
+        }
+      }
+    });
+  }
+
+  if (count === 0) {
+    const sheetLabel = sheet && typeof sheet.getName === 'function' ? sheet.getName() : 'this sheet';
+    throw new Error(
+      `No rows are highlighted on "${sheetLabel}". Highlight one or more student rows, or uncheck "Selected rows only".`
+    );
+  }
+
+  return map;
+}
+
+/**
  * Returns true if a RichTextValue contains any clickable hyperlink (whole-cell or partial run).
  *
  * @param {GoogleAppsScript.Spreadsheet.RichTextValue|null} richTextValue

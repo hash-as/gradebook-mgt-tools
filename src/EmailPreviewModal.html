@@ -130,6 +130,12 @@
 
     <div class="meta">
       <div class="meta-row"><span class="meta-label">To:</span><span id="metaTo"></span></div>
+      <? if (ccDisplay) { ?>
+      <div class="meta-row"><span class="meta-label">CC:</span><span><?= ccDisplay ?></span></div>
+      <? } ?>
+      <? if (replyToDisplay) { ?>
+      <div class="meta-row"><span class="meta-label">Reply-To:</span><span><?= replyToDisplay ?></span></div>
+      <? } ?>
       <div class="meta-row"><span class="meta-label">Subject:</span><strong id="metaSubject"></strong></div>
     </div>
 

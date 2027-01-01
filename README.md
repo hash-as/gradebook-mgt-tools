@@ -4,19 +4,19 @@ Google Apps Script tools for managing course workbooks in Google Sheets (designe
 
 - **Named Task Presets & Interactive Preset Manager Hub** — Save multiple reusable configurations per tool across all 5 tabs, switch tasks in one click, and open the **Preset Manager Hub** modal from **⚙ Settings** to choose or create Google Drive `.json` preset library files, compare **This Workbook** vs. **Google Drive** presets side by side, and **Load**, **Save**, **Edit** (name, key fields, or raw JSON), or **Delete** any preset individually or in bulk.
 - **Shared Template Default & Header Dropdowns** — Set your Student Template Workbook once in **⚙ Course Defaults** and pick human-readable column headers on any sheet. Supports raw IDs, full URLs, RichText hyperlinks, Google Sheets smart chips, and `=HYPERLINK()` formulas everywhere.
-- **Workbook Generator & Sharing** — Generate individual student Google Spreadsheets from a template into a target Drive folder (scoped to your course workbook's folder by default), apply custom cell mappings (`A1` or `SheetName!A1`), log clickable workbook links back to your roster, and share workbooks as Editor, Commenter, or Viewer with live progress, Stop, and one-click **Retry Failed** controls.
-- **Push Feedback** — Push one or multiple columns per student in a single workbook open (matching by Sheet GID or Sheet Name, Match Col + optional Match Label override, or fixed cells like `B2`) with **Overwrite / Append with date (`[MM/dd]`) / Skip if non-empty** modes, **"Push Only If"** row filter, clickable RichText link preservation + text wrapping, optional student-sheet Date Updated stamp, richer student-name preview, live progress, and Retry Failed.
-- **Copy Sheet to Student Workbooks** — Copy or cleanly overwrite an entire template tab (clearing stale rules/filters/bandings and syncing dimensions, layout, frozen panes, tab color, conditional formatting, filters, hidden rows/columns, and protections) across student workbooks row-by-row with live progress, Stop, and Retry Failed.
-- **Email Progress Summary** — Email formatted HTML summaries or personalized cell-based notes to students via Gmail (saved in your Sent folder, or optionally saved as Gmail Drafts) with:
+- **Workbook Generator & Sharing** — Generate individual student Google Spreadsheets from a template into a target Drive folder (scoped to your course workbook's folder by default), apply custom cell mappings (`A1` or `SheetName!A1`), log clickable workbook links back to your roster, filter with **"Only If"** or **Selected rows only**, and optionally **auto-share immediately after generating** (or share separately as Editor, Commenter, or Viewer) with live progress, Stop, and one-click **Retry Failed** controls.
+- **Push Feedback** — Push one or multiple columns per student in a single workbook open (matching by Sheet GID or Sheet Name, Match Col + optional Match Label override, or fixed cells like `B2`) with **Overwrite / Append with date (`[MM/dd]`) / Skip if non-empty** modes, **"Push Only If"** row filter, **Selected rows only**, clickable RichText link preservation + text wrapping, optional student-sheet Date Updated stamp, richer student-name preview, live progress, and Retry Failed.
+- **Copy Sheet to Student Workbooks** — Copy or cleanly overwrite one or **multiple template tabs in a single workbook open** (clearing stale rules/filters/bandings and syncing dimensions, layout, frozen panes, tab color, conditional formatting, filters, hidden rows/columns, and protections), optionally **move copied tabs to the front (`Position 1`)**, filter with **"Copy Only If"** or **Selected rows only**, and track **Date Copied** to skip already-copied students on late-add re-runs.
+- **Email Progress Summary** — Email formatted HTML summaries or personalized cell-based notes to students via Gmail (saved in your Sent folder, or optionally saved as Gmail Drafts, with optional **CC** and **Reply-To**) with:
   - **Zero, one, or multiple collapsible Table Sections** (e.g., separate titled *Homework* and *Checkpoints* tables, or one combined sectioned table) with separator-based multi-column grouping (`HW1 - % Complete` + `HW1 - Notes` → one row for `HW1`)
   - **No-table / cell-content emails & Markdown** via the `+ Insert column...` picker (`{{Column Name}}` in Subject & Message), Markdown formatting (`**bold**`, `*italic*`, `[links](https://...)`, headings, lists, quotes, `` `code` ``), optional shaded callout boxes for standalone cell blocks, and blank-cell skip safety
-  - **"Send Only If" row filter** — email only students whose chosen column *is*, *is not*, *contains*, *is blank*, *is not blank*, or *is checked* (e.g. column E is `Yes`), case- and space-insensitive and re-checked at send time
+  - **"Send Only If" row filter & Selected rows only** — email only students whose chosen column *is*, *is not*, *contains*, *is blank*, *is not blank*, or *is checked* (e.g. column E is `Yes`), or run on highlighted rows only
   - Preferred-name extraction from `(...)` or `/` (pronoun-safe) and formatted RFC 5322 Gmail `To` display names
-  - Optional status/percentage highlight badges and direct *"Open Your Course Workbook"* button inside each email
-  - Interactive in-Sheets HTML Email Preview modal with **"Send Test for This Student"**, random-student test copy, Draft vs. Sent tracking, and live quota refresh
-- **Collect (Student Workbooks & Calendar Bookings)** — Two modes in one tab:
-  - **Workbooks**: Pull student reflections, self-assessments, or revision requests from a fixed cell (e.g. `B5`) or matching assignment row in each student's workbook back into your course workbook, plus Drive **Last Modified** timestamps and unchanged-workbook skipping.
-  - **Calendar Bookings**: Scan your primary Google Calendar for Bookable Schedule appointments matching a title prefix/keyword (e.g. `EoS Check In`) in a date range, write each student's latest slot (with `(+N)` + cell note listing all slots for multiple bookings, and clearing canceled/unbooked rows), and jump straight to the **Email** tab pre-filtered to unbooked students in 1 click.
+  - Optional status/percentage highlight badges (built-in or custom rules) and direct Action Button (from student column URL/ID or fixed URL)
+  - Interactive in-Sheets HTML Email Preview modal (showing To, CC, Reply-To, Subject) with **"Send Test for This Student"**, random-student test copy, Draft vs. Sent tracking, and live quota refresh
+- **Collect (Student Workbooks, Health Check & Calendar Bookings)** — Two modes in one tab (both supporting **"Check Only If"** and **Selected rows only**):
+  - **Workbooks**: Pull **one or multiple cells/rows in a single workbook open** (reflections, self-assessments, revision requests), pull Drive **Last Modified** timestamps, or run a **Workbook Health Check** (verifying link validity, student Drive access, and flagging workbooks inactive for *N* days).
+  - **Calendar Bookings**: Scan your primary Google Calendar for Bookable Schedule appointments matching a title prefix/keyword (e.g. `EoS Check In`) in a date range, write each student's latest slot (with `(+N)` + cell note listing all slots for multiple bookings, unambiguous name fallback for personal emails, and clearing canceled/unbooked rows), and jump straight to the **Email** tab pre-filtered to unbooked students in 1 click.
 - **Extensible Unified Sidebar** — All tools live in one tabbed **Workbook Tools** sidebar backed by a single `runAction()` dispatcher, so adding new features only requires pushing the library.
 
 ---
@@ -35,7 +35,7 @@ This repository uses a **Standalone Apps Script Library + Set-and-Forget Thin Wr
 ## Adding to a Course Workbook Spreadsheet
 
 ### Option A: One-Click Template Copy (Easiest for New Semesters)
-Start a new course workbook pre-wired with **Workbook Tools** (pinned to Library v31):
+Start a new course workbook pre-wired with **Workbook Tools** (pinned to Library v32):
 
 - **Make a copy:** https://docs.google.com/spreadsheets/d/1xqCC0nzxvQ7SKAVyfAV7H_vDeJsnpzDYNPuQup0LQYA/copy
 
@@ -44,7 +44,7 @@ Start a new course workbook pre-wired with **Workbook Tools** (pinned to Library
 To generate your own pre-wired template spreadsheet from this repo:
 
 ```bash
-npm run create-sheet -- --title "Workbook Template" --version 31
+npm run create-sheet -- --title "Workbook Template" --version 32
 ```
 
 ### Option B: One-Command Attach (or Batch Upgrade Multiple Workbooks)

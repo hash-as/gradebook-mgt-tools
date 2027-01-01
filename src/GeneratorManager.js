@@ -34,17 +34,24 @@ function scanGenerateTargets(settings) {
   const numRows = endRow - startRow + 1;
   const rowsData = sheet.getRange(startRow, 1, numRows, lastCol).getDisplayValues();
   const existingIds = readColumnIds_(sheet, startRow, numRows, idColIdx, rowsData);
+  const selectedRowSet = getSelectedRowSet_(sheet, settings);
 
   const students = [];
   let skippedCount = 0;
+  let skippedFilter = 0;
 
   for (let i = 0; i < rowsData.length; i++) {
     const rowNum = startRow + i;
+    if (selectedRowSet && !selectedRowSet[rowNum]) continue;
     const rowValues = rowsData[i];
     const studentName = String(rowValues[nameColIdx - 1] || '').trim();
     const existingId = existingIds[i];
 
     if (!studentName) continue;
+    if (!rowMatchesColumnFilter_(rowValues, settings)) {
+      skippedFilter++;
+      continue;
+    }
     if (existingId) {
       skippedCount++;
       continue;
@@ -61,6 +68,7 @@ function scanGenerateTargets(settings) {
   return {
     total: students.length,
     skippedCount: skippedCount,
+    skippedFilter: skippedFilter,
     students: students,
   };
 }
@@ -120,8 +128,13 @@ function generateSingleWorkbook(settings) {
 
   const lastCol = sheet.getLastColumn();
   const rowValues = sheet.getRange(rowNum, 1, 1, lastCol).getDisplayValues()[0];
+  if (!rowMatchesColumnFilter_(rowValues, settings)) {
+    return { success: 0, skipped: 1, errors: [] };
+  }
   const nameColIdx = letterToColumn(settings.nameCol);
   const idColIdx = letterToColumn(settings.idCol);
+  const emailColIdx = letterToColumn(settings.emailCol);
+  const dateColIdx = letterToColumn(settings.dateCol);
 
   const studentName = nameColIdx ? String(rowValues[nameColIdx - 1] || '').trim() : '';
   const existingId = idColIdx ? readSingleCellId_(sheet, rowNum, idColIdx, rowValues[idColIdx - 1]) : '';
@@ -143,11 +156,34 @@ function generateSingleWorkbook(settings) {
     applyMappingsToWorkbook_(newFileId, settings.mappings, rowValues);
     writeWorkbookIdCell_(sheet.getRange(rowNum, idColIdx), newFileId, settings.writeAsLink !== false);
 
+    let shared = false;
+    const errors = [];
+    if (settings.autoShareOnGenerate) {
+      const email = emailColIdx ? String(rowValues[emailColIdx - 1] || '').trim() : '';
+      if (isValidEmail_(email)) {
+        try {
+          const role = normalizeShareRole_(settings.shareRole);
+          if (role === 'viewer') newFile.addViewer(email);
+          else if (role === 'commenter') newFile.addCommenter(email);
+          else newFile.addEditor(email);
+          if (dateColIdx) {
+            sheet.getRange(rowNum, dateColIdx).setValue(formatTimestamp_());
+          }
+          shared = true;
+        } catch (shareErr) {
+          errors.push(`Row ${rowNum} (${studentName}): Created, but sharing failed — ${shareErr.message}`);
+        }
+      } else {
+        errors.push(`Row ${rowNum} (${studentName}): Created, but skipped sharing (missing/invalid email).`);
+      }
+    }
+
     return {
       success: 1,
       fileId: newFileId,
       fileName: newFileName,
-      errors: [],
+      shared: shared,
+      errors: errors,
     };
   } catch (e) {
     return {
@@ -213,12 +249,15 @@ function scanShareTargets(settings) {
   const numRows = endRow - startRow + 1;
   const rowsData = sheet.getRange(startRow, 1, numRows, lastCol).getDisplayValues();
   const workbookIds = readColumnIds_(sheet, startRow, numRows, idColIdx, rowsData);
+  const selectedRowSet = getSelectedRowSet_(sheet, settings);
 
   const students = [];
   let skippedCount = 0;
+  let skippedFilter = 0;
 
   for (let i = 0; i < rowsData.length; i++) {
     const rowNum = startRow + i;
+    if (selectedRowSet && !selectedRowSet[rowNum]) continue;
     const rowValues = rowsData[i];
     const name = nameColIdx ? String(rowValues[nameColIdx - 1] || '').trim() : `Row ${rowNum}`;
     const email = String(rowValues[emailColIdx - 1] || '').trim();
@@ -226,6 +265,11 @@ function scanShareTargets(settings) {
     const dateShared = dateColIdx ? String(rowValues[dateColIdx - 1] || '').trim() : '';
 
     if (!email && !fileId) continue;
+
+    if (!rowMatchesColumnFilter_(rowValues, settings)) {
+      skippedFilter++;
+      continue;
+    }
 
     if (!isValidEmail_(email) || !fileId || dateShared) {
       skippedCount++;
@@ -243,6 +287,7 @@ function scanShareTargets(settings) {
   return {
     total: students.length,
     skippedCount: skippedCount,
+    skippedFilter: skippedFilter,
     students: students,
   };
 }
@@ -276,6 +321,9 @@ function shareSingleWorkbook(settings) {
 
   const lastCol = sheet.getLastColumn();
   const rowValues = sheet.getRange(rowNum, 1, 1, lastCol).getDisplayValues()[0];
+  if (!rowMatchesColumnFilter_(rowValues, settings)) {
+    return { success: 0, skipped: 1, errors: [] };
+  }
 
   const emailColIdx = letterToColumn(settings.emailCol);
   const idColIdx = letterToColumn(settings.idCol);

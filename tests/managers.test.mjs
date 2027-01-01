@@ -1307,3 +1307,293 @@ test('CalendarManager falls back to unambiguous preferred/legal name matching fo
   assert.equal(res.unbookedCount, 1);
   assert.equal(res.unbooked[0].name, 'Maya Lin');
 });
+
+test('getSelectedRowSet_ supports multi-area active selections and rejects mismatched active sheet', () => {
+  const sheet = createMockSheet('Roster', [['Name'], ['Alice'], ['Bob'], ['Cara']]);
+  sheet.getActiveRangeList = () => ({
+    getRanges: () => [
+      { getRow: () => 2, getNumRows: () => 1 },
+      { getRow: () => 4, getNumRows: () => 2 },
+    ],
+  });
+  sheet.getParent = () => ({ getActiveSheet: () => sheet });
+
+  const ctx = loadContext(['Utils.js']);
+  assert.equal(ctx.getSelectedRowSet_(sheet, { selectedRowsOnly: false }), null);
+
+  const selected = plain(ctx.getSelectedRowSet_(sheet, { selectedRowsOnly: true }));
+  assert.deepEqual(selected, { 2: true, 4: true, 5: true });
+
+  // Active sheet mismatch throws clear guidance
+  const otherSheet = createMockSheet('Other', [['X']]);
+  sheet.getParent = () => ({ getActiveSheet: () => otherSheet });
+  assert.throws(
+    () => ctx.getSelectedRowSet_(sheet, { selectedRowsOnly: true }),
+    /Switch to the "Roster" tab/
+  );
+});
+
+test('CollectManager supports multi-item cell collect and Workbook Health Check mode', () => {
+  const rosterSheet = createMockSheet('Roster', [
+    ['Name', 'Email', 'Workbook', 'Self-Assess', 'Reflection', 'Health', 'Last Mod', 'Date'],
+    ['Alice', 'alice@school.edu', '1WB_ALICE_00000000001', '', '', '', '', ''],
+    ['Bob', 'bob@school.edu', '1WB_BOB_0000000000002', '', '', '', '', ''],
+  ]);
+
+  const studentSheet = createMockSheet('Check-In', [
+    ['Prompt', 'Response'],
+    ['Self', 'Meeting goals'],
+    ['Reflect', 'Need help with recursion'],
+  ]);
+
+  let openCount = 0;
+  const now = Date.now();
+  const mockFiles = {
+    '1WB_ALICE_00000000001': {
+      isTrashed: () => false,
+      getOwner: () => ({ getEmail: () => 'prof@school.edu' }),
+      getEditors: () => [{ getEmail: () => 'alice@school.edu' }],
+      getViewers: () => [],
+      getLastUpdated: () => new Date(now - 2 * 86400000),
+    },
+    '1WB_BOB_0000000000002': {
+      isTrashed: () => false,
+      getOwner: () => ({ getEmail: () => 'prof@school.edu' }),
+      getEditors: () => [],
+      getViewers: () => [],
+      getLastUpdated: () => new Date(now - 20 * 86400000),
+    },
+  };
+
+  const ctx = loadContext(['Utils.js', 'CollectManager.js'], {
+    SpreadsheetApp: {
+      getActiveSpreadsheet: () => ({
+        getSheetByName: () => rosterSheet,
+        getActiveSheet: () => rosterSheet,
+      }),
+      openById: () => {
+        openCount++;
+        return { getSheets: () => [studentSheet] };
+      },
+    },
+    DriveApp: { getFileById: id => mockFiles[id] },
+    Utilities: { formatDate: () => '12/31/2026 07:00' },
+    Session: { getScriptTimeZone: () => 'UTC' },
+  });
+
+  // 1. Multi-item cell collect pulls B2 and B3 in a single workbook open
+  const multiRes = plain(
+    ctx.collectFromSingleStudent({
+      studentSheetName: 'Roster',
+      headerRow: 1,
+      studentIdCol: 'C',
+      extractMode: 'cell',
+      sourceSheetName: 'Check-In',
+      collectItems: [
+        { destCol: 'D', sourceCell: 'B2' },
+        { destCol: 'E', sourceCell: 'B3' },
+      ],
+      currentRow: 2,
+    })
+  );
+  assert.equal(multiRes.success, 1);
+  assert.equal(openCount, 1);
+  assert.equal(rosterSheet._data[1][3], 'Meeting goals');
+  assert.equal(rosterSheet._data[1][4], 'Need help with recursion');
+
+  // 2. Health Check mode: Alice is OK (Editor + Active), Bob is warned (No student access + Inactive)
+  const hAlice = plain(
+    ctx.collectFromSingleStudent({
+      studentSheetName: 'Roster',
+      studentIdCol: 'C',
+      studentEmailCol: 'B',
+      destCol: 'F',
+      lastModifiedCol: 'G',
+      dateCol: 'H',
+      extractMode: 'health_check',
+      staleDays: 14,
+      currentRow: 2,
+    })
+  );
+  assert.equal(hAlice.success, 1);
+  assert.equal(hAlice.warning, false);
+  assert.ok(rosterSheet._data[1][5].startsWith('OK — Editor, Active'));
+
+  const hBob = plain(
+    ctx.collectFromSingleStudent({
+      studentSheetName: 'Roster',
+      studentIdCol: 'C',
+      studentEmailCol: 'B',
+      destCol: 'F',
+      extractMode: 'health_check',
+      staleDays: 14,
+      currentRow: 3,
+    })
+  );
+  assert.equal(hBob.success, 1);
+  assert.equal(hBob.warning, true);
+  assert.ok(rosterSheet._data[2][5].includes('No student access'));
+  assert.ok(rosterSheet._data[2][5].includes('Inactive (20d)'));
+});
+
+test('SheetCopyManager supports Only-If filter, Selected Rows, Date Copied skip, multi-sheet push, and Move to First Tab', () => {
+  const roster = createMockSheet('Roster', [
+    ['Name', 'Workbook', 'Status', 'Date Copied'],
+    ['Alice', '1WB_ALICE_00000000001', 'Active', ''],
+    ['Bob', '1WB_BOB_0000000000002', 'Dropped', ''],
+    ['Cara', '1WB_CARA_000000000003', 'Active', '12/30/2026'],
+  ]);
+
+  const movedOrder = [];
+  const makeTplSheet = (id, name) => ({
+    getSheetId: () => id,
+    getName: () => name,
+    getProtections: () => [],
+    copyTo: () => {
+      const copied = {
+        _name: name,
+        setName: n => (copied._name = n),
+        getName: () => copied._name,
+        getProtections: () => [],
+        showSheet: () => {},
+      };
+      return copied;
+    },
+  });
+  const tpl1 = makeTplSheet(101, 'Week 5');
+  const tpl2 = makeTplSheet(102, 'Rubric');
+
+  const studentSs = {
+    _active: null,
+    getSheets: () => [],
+    setActiveSheet: s => (studentSs._active = s),
+    moveActiveSheet: pos => movedOrder.push({ name: studentSs._active.getName(), pos }),
+  };
+
+  const ctx = loadContext(['Utils.js', 'SheetCopyManager.js'], {
+    SpreadsheetApp: {
+      ProtectionType: { RANGE: 'RANGE', SHEET: 'SHEET' },
+      getActiveSpreadsheet: () => ({
+        getSheetByName: () => roster,
+        getActiveSheet: () => roster,
+      }),
+      openById: id => (id === '1TPL_ID_0000000000000' ? { getSheets: () => [tpl1, tpl2] } : studentSs),
+    },
+    Utilities: { formatDate: () => '12/31/2026 07:30' },
+    Session: { getScriptTimeZone: () => 'UTC' },
+  });
+
+  // Preview skips Bob (Dropped) and Cara (already copied)
+  const prev = plain(
+    ctx.previewStudentsToAffect({
+      studentSheetName: 'Roster',
+      studentNameCol: 'A',
+      studentIdCol: 'B',
+      filterCol: 'C',
+      filterOp: 'is',
+      filterValue: 'Active',
+      dateCol: 'D',
+      skipAlreadyCopied: true,
+    })
+  );
+  assert.equal(prev.total, 1);
+  assert.equal(prev.skippedFilter, 1);
+  assert.equal(prev.skippedCopied, 1);
+  assert.equal(prev.students[0].name, 'Alice');
+
+  // Multi-sheet copy moves Week 5 to pos 1, Rubric to pos 2, and stamps Date Copied
+  const res = plain(
+    ctx.copyTemplateSheetToSingleStudent({
+      templateId: '1TPL_ID_0000000000000',
+      sheetIds: ['101', '102'],
+      studentSheetName: 'Roster',
+      studentIdCol: 'B',
+      dateCol: 'D',
+      allowNewSheet: true,
+      tabPosition: 'first',
+      currentRow: 2,
+    })
+  );
+  assert.equal(res.success, 1);
+  assert.deepEqual(movedOrder, [
+    { name: 'Week 5', pos: 1 },
+    { name: 'Rubric', pos: 2 },
+  ]);
+  assert.equal(roster._data[1][3], '12/31/2026 07:30');
+});
+
+test('GeneratorManager supports Only-If filter, Selected Rows, and Auto-Share on Generate', () => {
+  const roster = createMockSheet('Roster', [
+    ['Name', 'Email', 'Workbook', 'Date Shared', 'Status'],
+    ['Alice', 'alice@school.edu', '', '', 'Active'],
+    ['Bob', 'bob@school.edu', '', '', 'Dropped'],
+  ]);
+
+  const sharedWith = [];
+  const createdFile = {
+    getId: () => '1NEW_WB_ID_0000000001',
+    addEditor: email => sharedWith.push({ role: 'editor', email }),
+    addCommenter: email => sharedWith.push({ role: 'commenter', email }),
+    addViewer: email => sharedWith.push({ role: 'viewer', email }),
+  };
+
+  const ctx = loadContext(['Utils.js', 'GeneratorManager.js'], {
+    SpreadsheetApp: {
+      newRichTextValue: () => {
+        let text = '';
+        return {
+          setText: t => ((text = t), this),
+          setLinkUrl: () => this,
+          build: () => ({ getText: () => text }),
+        };
+      },
+      getActiveSpreadsheet: () => ({
+        getSheetByName: () => roster,
+        getActiveSheet: () => roster,
+      }),
+    },
+    DriveApp: {
+      getFileById: () => ({ makeCopy: () => createdFile }),
+      getFolderById: () => ({ getName: () => 'Student Workbooks' }),
+    },
+    Utilities: { formatDate: () => '12/31/2026 07:45' },
+    Session: { getScriptTimeZone: () => 'UTC' },
+  });
+
+  // Only-If filter excludes Bob (Dropped)
+  const scan = plain(
+    ctx.scanGenerateTargets({
+      sheetName: 'Roster',
+      nameCol: 'A',
+      idCol: 'C',
+      filterCol: 'E',
+      filterOp: 'is',
+      filterValue: 'Active',
+    })
+  );
+  assert.equal(scan.total, 1);
+  assert.equal(scan.skippedFilter, 1);
+  assert.equal(scan.students[0].name, 'Alice');
+
+  // Auto-Share immediately grants editor access and stamps Date Shared
+  const genRes = plain(
+    ctx.generateSingleWorkbook({
+      sheetName: 'Roster',
+      templateId: '1TPL_ID_0000000000000',
+      resolvedFolderId: '1FOLDER_ID_0000000001',
+      nameCol: 'A',
+      emailCol: 'B',
+      idCol: 'C',
+      dateCol: 'D',
+      writeAsLink: false,
+      autoShareOnGenerate: true,
+      shareRole: 'editor',
+      currentRow: 2,
+    })
+  );
+  assert.equal(genRes.success, 1);
+  assert.equal(genRes.shared, true);
+  assert.deepEqual(sharedWith, [{ role: 'editor', email: 'alice@school.edu' }]);
+  assert.equal(roster._data[1][2], '1NEW_WB_ID_0000000001');
+  assert.equal(roster._data[1][3], '12/31/2026 07:45');
+});
