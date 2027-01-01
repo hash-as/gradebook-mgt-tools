@@ -757,40 +757,16 @@
 
         <div class="card">
           <div class="card-header">
-            <div class="card-title">Transfer Presets</div>
+            <div class="card-title">Preset Library</div>
             <div style="display: flex; gap: 4px;">
               <button type="button" class="mini-btn subtle" title="Refresh Drive library" onclick="cfgRefreshDriveSummary()">&#x21bb;</button>
               <button type="button" class="mini-btn subtle" id="cfg-openDriveBtn" title="Open Drive presets file" onclick="cfgOpenDriveFile()" style="display: none;">&#x2197;</button>
             </div>
           </div>
+          <span class="sub-label" style="margin-bottom: 8px;">Manage, edit, and transfer presets between this workbook and Google Drive files.</span>
           <div id="cfg-driveMeta" class="drive-meta-bar">Checking Google Drive library&#x2026;</div>
 
-          <div class="seg-control" style="margin-bottom: 8px;">
-            <button type="button" class="seg-btn active" id="cfg-seg-load" onclick="cfgSwitchTransferMode('load')">Load from Drive</button>
-            <button type="button" class="seg-btn" id="cfg-seg-save" onclick="cfgSwitchTransferMode('save')">Save to Drive</button>
-          </div>
-
-          <div class="mini-actions">
-            <button type="button" class="mini-btn subtle" onclick="cfgSelectAllTransfer(true)">Select All</button>
-            <button type="button" class="mini-btn subtle" onclick="cfgSelectAllTransfer(false)">None</button>
-          </div>
-
-          <div id="cfg-transferList" class="preset-picker-list">
-            <span class="sub-label">Loading&#x2026;</span>
-          </div>
-
-          <div id="cfg-loadOpts">
-            <label class="checkbox-label" style="margin-top: 0; margin-bottom: 8px;">
-              <input type="checkbox" id="cfg-resetCourseFields">
-              <span>Reset course dates &amp; labels on load <span class="help-tip" tabindex="0" data-tip="Clears Course Label, Calendar Date Range, End Row, and template URL overrides when importing into a new course or semester.">?</span></span>
-            </label>
-            <button type="button" class="btn btn-primary btn-full" id="cfg-driveLoadBtn" onclick="cfgLoadPresetsFromDrive()">Load Selected into Workbook</button>
-          </div>
-
-          <div id="cfg-saveOpts" style="display: none;">
-            <button type="button" class="btn btn-primary btn-full" id="cfg-driveSaveBtn" onclick="cfgSavePresetsToDrive()">Save Selected to Drive</button>
-          </div>
-
+          <button type="button" class="btn btn-primary btn-full" id="cfg-openHubBtn" onclick="cfgOpenPresetHub()">Manage Presets Hub&#x2026;</button>
           <div id="cfg-presetStatus" class="status-box" style="margin-top: 8px; margin-bottom: 0;"></div>
 
           <details class="template-inline-drawer" style="margin-top: 8px;">
@@ -2113,25 +2089,7 @@ Here is a summary of what I currently have recorded for your work in the course.
         }
       }
 
-      const TOOL_DISPLAY_NAMES = {
-        generator: 'Generate',
-        feedback: 'Feedback',
-        copysheet: 'Copy Sheet',
-        email: 'Email',
-        collect: 'Collect'
-      };
       let cfgDriveSummary = null;
-      let cfgTransferMode = 'load';
-
-      function cfgSwitchTransferMode(mode) {
-        cfgTransferMode = mode === 'save' ? 'save' : 'load';
-        const isLoad = cfgTransferMode === 'load';
-        document.getElementById('cfg-seg-load').classList.toggle('active', isLoad);
-        document.getElementById('cfg-seg-save').classList.toggle('active', !isLoad);
-        document.getElementById('cfg-loadOpts').style.display = isLoad ? 'block' : 'none';
-        document.getElementById('cfg-saveOpts').style.display = isLoad ? 'none' : 'block';
-        cfgRenderTransferList();
-      }
 
       function cfgFormatShortTimestamp(iso) {
         if (!iso) return '';
@@ -2152,16 +2110,16 @@ Here is a summary of what I currently have recorded for your work in the course.
           openBtn.style.display = 'none';
           return;
         }
-        if (!cfgDriveSummary.exists || cfgDriveSummary.totalCount === 0) {
-          metaEl.textContent = 'Drive Library: empty — switch to "Save to Drive" to back up presets from this workbook.';
-          openBtn.style.display = cfgDriveSummary.fileUrl ? 'inline-block' : 'none';
+        if (!cfgDriveSummary.exists) {
+          metaEl.textContent = 'Drive Library: not created yet — open Preset Hub to save or link a Drive file.';
+          openBtn.style.display = 'none';
           return;
         }
         const when = cfgFormatShortTimestamp(cfgDriveSummary.updatedAt);
         metaEl.innerHTML =
-          `<strong>Drive Library:</strong> ${cfgDriveSummary.totalCount} preset${
+          `<strong>${escapeHtml(cfgDriveSummary.fileName || 'Drive Library')}:</strong> ${cfgDriveSummary.totalCount} preset${
             cfgDriveSummary.totalCount === 1 ? '' : 's'
-          }${when ? ` · Updated ${escapeHtml(when)}` : ''}`;
+          }${when ? ` · ${escapeHtml(when)}` : ''}`;
         openBtn.style.display = cfgDriveSummary.fileUrl ? 'inline-block' : 'none';
       }
 
@@ -2171,164 +2129,30 @@ Here is a summary of what I currently have recorded for your work in the course.
         }
       }
 
-      function cfgRenderTransferList() {
-        const container = document.getElementById('cfg-transferList');
-        container.innerHTML = '';
-        const isLoad = cfgTransferMode === 'load';
-
-        const sourceMap = {};
-        PRESET_TOOLS.forEach(tool => {
-          if (isLoad) {
-            sourceMap[tool] = (cfgDriveSummary && cfgDriveSummary.presets && cfgDriveSummary.presets[tool]) || [];
-          } else {
-            sourceMap[tool] = Object.keys((presetState[tool] && presetState[tool].presets) || {});
-          }
-        });
-
-        let total = 0;
-        PRESET_TOOLS.forEach(tool => (total += sourceMap[tool].length));
-
-        if (total === 0) {
-          container.innerHTML = isLoad
-            ? '<span class="sub-label">No presets found in Google Drive yet.</span>'
-            : '<span class="sub-label">No presets saved in this workbook yet. Save one on any tab first.</span>';
-          return;
-        }
-
-        PRESET_TOOLS.forEach(tool => {
-          const names = sourceMap[tool];
-          if (!names.length) return;
-
-          const heading = document.createElement('div');
-          heading.className = 'picker-group-title';
-          heading.textContent = TOOL_DISPLAY_NAMES[tool] || tool;
-          container.appendChild(heading);
-
-          names.forEach(name => {
-            const row = document.createElement('div');
-            row.className = 'picker-item';
-
-            const lbl = document.createElement('label');
-            const cb = document.createElement('input');
-            cb.type = 'checkbox';
-            cb.className = 'js-transfer-cb';
-            cb.dataset.tool = tool;
-            cb.dataset.name = name;
-            cb.checked = true;
-
-            const span = document.createElement('span');
-            span.className = 'picker-item-name';
-            span.textContent = name;
-            span.title = name;
-
-            lbl.appendChild(cb);
-            lbl.appendChild(span);
-            row.appendChild(lbl);
-
-            if (isLoad) {
-              const delBtn = document.createElement('button');
-              delBtn.type = 'button';
-              delBtn.className = 'sec-icon-btn danger';
-              delBtn.textContent = '✕';
-              delBtn.title = `Delete "${name}" from Google Drive`;
-              delBtn.onclick = () => cfgDeleteDrivePresetItem(tool, name);
-              row.appendChild(delBtn);
-            }
-
-            container.appendChild(row);
-          });
-        });
-      }
-
-      function cfgSelectAllTransfer(checked) {
-        document.querySelectorAll('#cfg-transferList .js-transfer-cb').forEach(cb => {
-          cb.checked = Boolean(checked);
-        });
-      }
-
-      function cfgCollectSelectedTransferItems() {
-        return Array.from(document.querySelectorAll('#cfg-transferList .js-transfer-cb:checked')).map(cb => ({
-          tool: cb.dataset.tool,
-          name: cb.dataset.name
-        }));
-      }
-
       async function cfgRefreshDriveSummary() {
         const metaEl = document.getElementById('cfg-driveMeta');
         metaEl.textContent = 'Checking Google Drive library…';
         try {
-          cfgDriveSummary = await callBackend('getDrivePresetsSummary');
+          const [summary] = await Promise.all([
+            callBackend('getDrivePresetsSummary'),
+            presetInitAll()
+          ]);
+          cfgDriveSummary = summary;
           cfgRenderDriveMeta();
-          cfgRenderTransferList();
+          presetRenderAll();
         } catch (err) {
           metaEl.innerHTML = '<span style="color:#d93025;">Error reading Drive: ' + escapeHtml(err.message) + '</span>';
         }
       }
 
-      async function cfgDeleteDrivePresetItem(tool, name) {
-        if (!confirm(`Remove "${name}" (${TOOL_DISPLAY_NAMES[tool] || tool}) from your Google Drive library?`)) {
-          return;
-        }
+      async function cfgOpenPresetHub() {
+        const btn = document.getElementById('cfg-openHubBtn');
         const status = document.getElementById('cfg-presetStatus');
-        status.innerHTML = '<span style="color:#1a73e8;">Removing preset from Drive…</span>';
-        try {
-          const res = await callBackend('deleteDrivePreset', { tool, name });
-          cfgDriveSummary = res.driveSummary || cfgDriveSummary;
-          cfgRenderDriveMeta();
-          cfgRenderTransferList();
-          status.innerHTML = `<span style="color:#137333;">Removed <strong>${escapeHtml(name)}</strong> from Drive library.</span>`;
-        } catch (err) {
-          status.innerHTML = '<span style="color:#d93025;">Error: ' + escapeHtml(err.message) + '</span>';
-        }
-      }
-
-      async function cfgSavePresetsToDrive() {
-        const selected = cfgCollectSelectedTransferItems();
-        const status = document.getElementById('cfg-presetStatus');
-        if (selected.length === 0) {
-          status.innerHTML = '<span style="color:#b06000;">Check at least one preset above to save.</span>';
-          return;
-        }
-        const btn = document.getElementById('cfg-driveSaveBtn');
         btn.disabled = true;
-        status.innerHTML = '<span style="color:#1a73e8;">Saving selected presets to Google Drive…</span>';
-
+        status.innerHTML = '<span style="color:#1a73e8;">Opening Preset Manager Hub…</span>';
         try {
-          const res = await callBackend('savePresetsToDrive', { replaceExisting: false, selected });
-          if (res.driveSummary) cfgDriveSummary = res.driveSummary;
-          cfgRenderDriveMeta();
-          status.innerHTML =
-            `<span style="color:#137333;"><strong>Saved ${res.savedCount} preset(s) to Drive!</strong> ` +
-            `(${res.totalInDrive} total in ${escapeHtml(res.fileName)})</span>`;
-        } catch (err) {
-          status.innerHTML = '<span style="color:#d93025;">Error: ' + escapeHtml(err.message) + '</span>';
-        } finally {
-          btn.disabled = false;
-        }
-      }
-
-      async function cfgLoadPresetsFromDrive() {
-        const selected = cfgCollectSelectedTransferItems();
-        const resetCourseFields = document.getElementById('cfg-resetCourseFields').checked;
-        const status = document.getElementById('cfg-presetStatus');
-        if (selected.length === 0) {
-          status.innerHTML = '<span style="color:#b06000;">Check at least one preset above to load.</span>';
-          return;
-        }
-        const btn = document.getElementById('cfg-driveLoadBtn');
-        btn.disabled = true;
-        status.innerHTML = '<span style="color:#1a73e8;">Loading selected presets into this workbook…</span>';
-
-        try {
-          const res = await callBackend('loadPresetsFromDrive', {
-            replaceExisting: false,
-            selected,
-            resetCourseFields
-          });
-          presetState = res.allPresets || presetState;
-          presetRenderAll();
-          status.innerHTML =
-            `<span style="color:#137333;"><strong>Loaded ${res.importedCount} preset(s)</strong> across ${res.toolsCount} tool(s)!</span>`;
+          await callBackend('showPresetHubModal');
+          status.textContent = '';
         } catch (err) {
           status.innerHTML = '<span style="color:#d93025;">Error: ' + escapeHtml(err.message) + '</span>';
         } finally {

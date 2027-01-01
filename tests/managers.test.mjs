@@ -990,6 +990,130 @@ test('PresetManager transfers presets across workbooks via Google Drive (_Instit
   assert.equal(plain(wbA.getAllToolPresets()).email.presets['EoS Reminder'].config.subject, 'Book your EoS Check-In');
 });
 
+test('PresetManager Hub lists/creates/selects Drive files and edits local and Drive presets individually', () => {
+  const iterOf = arr => {
+    let idx = 0;
+    return { hasNext: () => idx < arr.length, next: () => arr[idx++] };
+  };
+
+  const filesById = {};
+  let nextId = 1;
+  const makeFile = (name, content) => {
+    const id = `1MOCK_DRIVE_FILE_ID_00000${nextId++}`;
+    const file = {
+      _id: id,
+      _name: name,
+      _content: content,
+      isTrashed: () => false,
+      getId: () => file._id,
+      getName: () => file._name,
+      getUrl: () => `https://drive.google.com/file/d/${file._id}/view`,
+      getLastUpdated: () => new Date('2026-12-31T18:00:00Z'),
+      getBlob: () => ({ getDataAsString: () => file._content }),
+      setContent: txt => {
+        file._content = txt;
+      },
+    };
+    filesById[id] = file;
+    return file;
+  };
+
+  const defaultFile = makeFile(
+    'Workbook Tools Presets.json',
+    JSON.stringify({
+      format: 'workbook-tools-presets',
+      version: 1,
+      presets: {
+        email: { 'Weekly Digest': { subject: 'Old Subject', courseLabel: 'COMP 123' } },
+      },
+    })
+  );
+
+  const wtFolder = {
+    isTrashed: () => false,
+    getFiles: () => iterOf(Object.values(filesById)),
+    getFilesByName: name => iterOf(Object.values(filesById).filter(f => f._name === name)),
+    createFile: (name, content) => makeFile(name, content),
+  };
+
+  const mockDrive = {
+    getFileById: id => {
+      if (!filesById[id]) throw new Error('Not found');
+      return filesById[id];
+    },
+    getFilesByName: name => iterOf(Object.values(filesById).filter(f => f._name === name)),
+    getRootFolder: () => ({
+      getFoldersByName: name => iterOf(name === 'Workbook Tools' ? [wtFolder] : []),
+      createFolder: () => wtFolder,
+    }),
+  };
+
+  const store = {};
+  const ctx = loadContext(['Utils.js', 'PresetManager.js'], {
+    PropertiesService: {
+      getDocumentProperties: () => ({
+        getProperties: () => Object.assign({}, store),
+        getProperty: k => (Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null),
+        setProperty: (k, v) => (store[k] = String(v)),
+        deleteProperty: k => delete store[k],
+      }),
+    },
+    DriveApp: mockDrive,
+  });
+
+  // 1. Seed a local preset and load Hub data
+  ctx.saveToolPreset({
+    tool: 'feedback',
+    name: 'Weekly Plan',
+    config: { targetSheetName: 'Weekly', feedbackCol: 'F' },
+  });
+  const hub1 = plain(ctx.getPresetHubData());
+  assert.equal(hub1.driveFiles.files.length, 1);
+  assert.equal(hub1.driveSummary.fileName, 'Workbook Tools Presets.json');
+  assert.equal(hub1.drivePresets.email['Weekly Digest'].config.subject, 'Old Subject');
+
+  // 2. Edit a local preset (rename + update config)
+  const afterLocalEdit = plain(
+    ctx.updatePresetConfig({
+      scope: 'local',
+      tool: 'feedback',
+      name: 'Weekly Plan',
+      newName: 'Weekly Plan v2',
+      config: { targetSheetName: 'Weekly', feedbackCol: 'G' },
+    })
+  );
+  assert.equal(afterLocalEdit.localPresets.feedback.presets['Weekly Plan'], undefined);
+  assert.equal(afterLocalEdit.localPresets.feedback.presets['Weekly Plan v2'].config.feedbackCol, 'G');
+  assert.equal(afterLocalEdit.localPresets.feedback.activePreset, 'Weekly Plan v2');
+
+  // 3. Edit a Drive preset (rename + update config)
+  const afterDriveEdit = plain(
+    ctx.updatePresetConfig({
+      scope: 'drive',
+      tool: 'email',
+      name: 'Weekly Digest',
+      newName: 'Weekly Check-In',
+      config: { subject: 'New Subject', courseLabel: 'COMP 225' },
+    })
+  );
+  assert.equal(afterDriveEdit.drivePresets.email['Weekly Digest'], undefined);
+  assert.equal(afterDriveEdit.drivePresets.email['Weekly Check-In'].config.subject, 'New Subject');
+
+  // 4. Create a second Drive presets file and verify it becomes active
+  const afterCreate = plain(ctx.createDrivePresetFile({ fileName: 'COMP 225 Presets' }));
+  assert.equal(afterCreate.driveSummary.fileName, 'COMP 225 Presets.json');
+  assert.equal(afterCreate.driveFiles.files.length, 2);
+  assert.equal(afterCreate.driveSummary.totalCount, 0);
+
+  // 5. Switch back to the original file by Drive URL
+  const afterSelect = plain(
+    ctx.selectDrivePresetFile({ fileIdOrUrl: `https://drive.google.com/file/d/${defaultFile._id}/view` })
+  );
+  assert.equal(afterSelect.driveSummary.fileId, defaultFile._id);
+  assert.equal(afterSelect.driveSummary.fileName, 'Workbook Tools Presets.json');
+  assert.equal(afterSelect.drivePresets.email['Weekly Check-In'].config.subject, 'New Subject');
+});
+
 test('CalendarManager matches primary calendar bookings, notes multiples, and clears canceled/unbooked rows', () => {
   const sheet = createMockSheet('Roster', [
     ['Name', 'Email', 'EoS Check-In'],

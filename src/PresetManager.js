@@ -13,6 +13,7 @@
 const PRESET_TOOLS_ = ['generator', 'feedback', 'copysheet', 'email', 'collect'];
 const PRESET_KEY_PREFIX_ = 'PRESET::';
 const PRESET_ACTIVE_PREFIX_ = 'PRESET_ACTIVE::';
+const DRIVE_PRESETS_FILE_ID_KEY_ = 'DRIVE_PRESETS_FILE_ID';
 const SHARED_PRESETS_FILENAME_ = 'Workbook Tools Presets.json';
 const SHARED_PRESETS_SUBFOLDER_ = 'Workbook Tools';
 const SHARED_PRESETS_PARENT_PATH_ = ['_Institution-Mac', 'Scripts'];
@@ -216,10 +217,64 @@ function deleteToolPreset(payload) {
 
 /* ==================== 1-CLICK GOOGLE DRIVE TRANSFER ==================== */
 
-function findDrivePresetsFile_() {
-  if (typeof DriveApp === 'undefined' || typeof DriveApp.getFilesByName !== 'function') {
-    return null;
+function findDrivePresetsFolderExisting_() {
+  if (typeof DriveApp === 'undefined' || typeof DriveApp.getRootFolder !== 'function') return null;
+  let parent = DriveApp.getRootFolder();
+
+  let matchedParent = parent;
+  let allSegmentsFound = true;
+  for (let i = 0; i < SHARED_PRESETS_PARENT_PATH_.length; i++) {
+    const seg = SHARED_PRESETS_PARENT_PATH_[i];
+    const iter = matchedParent.getFoldersByName(seg);
+    let found = null;
+    while (iter.hasNext()) {
+      const cand = iter.next();
+      if (typeof cand.isTrashed !== 'function' || !cand.isTrashed()) {
+        found = cand;
+        break;
+      }
+    }
+    if (!found) {
+      allSegmentsFound = false;
+      break;
+    }
+    matchedParent = found;
   }
+
+  if (allSegmentsFound) parent = matchedParent;
+
+  const existingSub = parent.getFoldersByName(SHARED_PRESETS_SUBFOLDER_);
+  while (existingSub.hasNext()) {
+    const sub = existingSub.next();
+    if (typeof sub.isTrashed !== 'function' || !sub.isTrashed()) {
+      return sub;
+    }
+  }
+  return null;
+}
+
+function getSelectedDrivePresetsFileId_() {
+  try {
+    return String(PropertiesService.getDocumentProperties().getProperty(DRIVE_PRESETS_FILE_ID_KEY_) || '').trim();
+  } catch (e) {
+    return '';
+  }
+}
+
+function findDrivePresetsFile_(fileIdOverride) {
+  if (typeof DriveApp === 'undefined') return null;
+
+  const targetId = String(fileIdOverride || getSelectedDrivePresetsFileId_() || '').trim();
+  if (targetId && typeof DriveApp.getFileById === 'function') {
+    try {
+      const byId = DriveApp.getFileById(targetId);
+      if (byId && (typeof byId.isTrashed !== 'function' || !byId.isTrashed())) {
+        return byId;
+      }
+    } catch (e) {}
+  }
+
+  if (typeof DriveApp.getFilesByName !== 'function') return null;
   const files = DriveApp.getFilesByName(SHARED_PRESETS_FILENAME_);
   while (files.hasNext()) {
     const f = files.next();
@@ -268,20 +323,233 @@ function resolveDrivePresetsFolder_() {
 }
 
 /**
- * Returns a lightweight summary of what is currently saved in `Workbook Tools Presets.json`
- * in Google Drive (preset names grouped by tool, total count, last updated timestamp, and URL).
+ * Lists all `.json` preset files in the Workbook Tools Drive folder (plus the active
+ * file if stored elsewhere) so the instructor can switch between preset libraries.
  */
-function getDrivePresetsSummary() {
+function listDrivePresetFiles() {
+  if (typeof DriveApp === 'undefined') {
+    return { folderName: SHARED_PRESETS_SUBFOLDER_, folderUrl: '', activeFileId: '', files: [] };
+  }
+
+  const filesById = {};
+  const addFile = f => {
+    if (!f || (typeof f.isTrashed === 'function' && f.isTrashed())) return;
+    const id = typeof f.getId === 'function' ? f.getId() : '';
+    const name = typeof f.getName === 'function' ? f.getName() : SHARED_PRESETS_FILENAME_;
+    if (!id || !/\.json$/i.test(name)) return;
+    let updatedAt = '';
+    try {
+      if (typeof f.getLastUpdated === 'function') updatedAt = f.getLastUpdated().toISOString();
+    } catch (e) {}
+    filesById[id] = {
+      id: id,
+      name: name,
+      updatedAt: updatedAt,
+      url: typeof f.getUrl === 'function' ? f.getUrl() : '',
+    };
+  };
+
+  let folderUrl = '';
+  const folder = findDrivePresetsFolderExisting_();
+  if (folder) {
+    if (typeof folder.getUrl === 'function') folderUrl = folder.getUrl();
+    if (typeof folder.getFiles === 'function') {
+      const iter = folder.getFiles();
+      while (iter.hasNext()) addFile(iter.next());
+    }
+  }
+
+  const activeFile = findDrivePresetsFile_();
+  if (activeFile) addFile(activeFile);
+
+  const files = Object.keys(filesById)
+    .map(id => filesById[id])
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
+
+  const activeFileId = activeFile && typeof activeFile.getId === 'function' ? activeFile.getId() : '';
+  return {
+    folderName: SHARED_PRESETS_SUBFOLDER_,
+    folderUrl: folderUrl,
+    activeFileId: activeFileId,
+    files: files,
+  };
+}
+
+/**
+ * Selects an existing Drive `.json` preset file (by ID or Drive URL) for this workbook.
+ */
+function selectDrivePresetFile(payload) {
+  if (typeof DriveApp === 'undefined') {
+    throw new Error('Google Drive access is required.');
+  }
+  const opts = payload || {};
+  const raw = String(opts.fileIdOrUrl || opts.fileId || '').trim();
+  const fileId = extractId_(raw) || raw;
+  if (!fileId) throw new Error('Enter a valid Google Drive file URL or ID.');
+
+  let file;
+  try {
+    file = DriveApp.getFileById(fileId);
+  } catch (e) {
+    throw new Error('Could not open that Google Drive file. Check the URL/ID and permissions.');
+  }
+  if (!file || (typeof file.isTrashed === 'function' && file.isTrashed())) {
+    throw new Error('That Google Drive file was not found or is in the Trash.');
+  }
+
+  PropertiesService.getDocumentProperties().setProperty(DRIVE_PRESETS_FILE_ID_KEY_, fileId);
+  return getPresetHubData();
+}
+
+/**
+ * Creates a brand-new `.json` preset library file in the Workbook Tools Drive folder
+ * and selects it for this workbook.
+ */
+function createDrivePresetFile(payload) {
+  if (typeof DriveApp === 'undefined') {
+    throw new Error('Google Drive access is required.');
+  }
+  const opts = payload || {};
+  let name = String(opts.fileName || '').trim();
+  if (!name) throw new Error('Enter a file name (e.g. "COMP 225 Presets.json").');
+  if (!/\.json$/i.test(name)) name += '.json';
+
+  const folder = resolveDrivePresetsFolder_();
+  const initialJson = JSON.stringify(
+    {
+      format: 'workbook-tools-presets',
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      presets: {},
+    },
+    null,
+    2
+  );
+  const newFile = folder.createFile(name, initialJson, 'application/json');
+  const newId = typeof newFile.getId === 'function' ? newFile.getId() : '';
+  if (newId) {
+    PropertiesService.getDocumentProperties().setProperty(DRIVE_PRESETS_FILE_ID_KEY_, newId);
+  }
+  return getPresetHubData();
+}
+
+/**
+ * Reads full preset configs from the active Drive file (for the Preset Hub modal).
+ */
+function readDrivePresetsFull_(fileIdOverride) {
+  const empty = {};
+  PRESET_TOOLS_.forEach(t => (empty[t] = {}));
+  const file = findDrivePresetsFile_(fileIdOverride);
+  if (!file) return empty;
+
+  try {
+    const parsed = JSON.parse(file.getBlob().getDataAsString() || '{}') || {};
+    if (!parsed.presets || typeof parsed.presets !== 'object') return empty;
+    PRESET_TOOLS_.forEach(tool => {
+      const toolMap = parsed.presets[tool];
+      if (!toolMap || typeof toolMap !== 'object' || Array.isArray(toolMap)) return;
+      Object.keys(toolMap)
+        .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }))
+        .forEach(name => {
+          const val = toolMap[name];
+          const cfg = val && typeof val === 'object' && val.config && typeof val.config === 'object' ? val.config : val;
+          if (cfg && typeof cfg === 'object') {
+            empty[tool][name] = { name: name, config: cfg };
+          }
+        });
+    });
+  } catch (e) {}
+  return empty;
+}
+
+/**
+ * Returns complete data for the Preset Manager Hub modal in a single call.
+ */
+function getPresetHubData() {
+  return {
+    localPresets: getAllToolPresets(),
+    driveFiles: listDrivePresetFiles(),
+    driveSummary: getDrivePresetsSummary(),
+    drivePresets: readDrivePresetsFull_(),
+  };
+}
+
+/**
+ * Updates an individual preset's name and/or configuration in either 'local' (this workbook)
+ * or 'drive' (the selected Google Drive library file).
+ *
+ * @param {{ scope: 'local'|'drive', tool: string, name: string, newName?: string, config: Object }} payload
+ */
+function updatePresetConfig(payload) {
+  const opts = payload || {};
+  const scope = String(opts.scope || 'local').trim().toLowerCase();
+  const tool = validatePresetTool_(opts.tool);
+  const oldName = cleanPresetName_(opts.name);
+  const newName = cleanPresetName_(opts.newName || oldName);
+  const config = opts.config && typeof opts.config === 'object' && !Array.isArray(opts.config) ? opts.config : null;
+  if (!config) throw new Error('Preset configuration must be a valid JSON object.');
+
+  if (scope === 'drive') {
+    if (typeof DriveApp === 'undefined') throw new Error('Google Drive access is required.');
+    const file = findDrivePresetsFile_(opts.fileId);
+    if (!file) throw new Error('No Drive presets file selected.');
+
+    let parsed = {};
+    try {
+      parsed = JSON.parse(file.getBlob().getDataAsString() || '{}') || {};
+    } catch (e) {}
+    if (!parsed.presets || typeof parsed.presets !== 'object') parsed.presets = {};
+    if (!parsed.presets[tool] || typeof parsed.presets[tool] !== 'object') parsed.presets[tool] = {};
+
+    if (oldName !== newName) {
+      delete parsed.presets[tool][oldName];
+    }
+    parsed.presets[tool][newName] = config;
+    parsed.exportedAt = new Date().toISOString();
+    file.setContent(JSON.stringify(parsed, null, 2));
+    return getPresetHubData();
+  }
+
+  // Local workbook preset
+  const props = PropertiesService.getDocumentProperties();
+  if (oldName !== newName) {
+    props.deleteProperty(presetKey_(tool, oldName));
+    if (props.getProperty(presetActiveKey_(tool)) === oldName) {
+      props.setProperty(presetActiveKey_(tool), newName);
+    }
+  }
+  props.setProperty(
+    presetKey_(tool, newName),
+    JSON.stringify({ name: newName, updatedAt: new Date().toISOString(), config: config })
+  );
+  return getPresetHubData();
+}
+
+/**
+ * Opens the interactive Preset Manager Hub modal dialog inside Google Sheets.
+ */
+function showPresetHubModal() {
+  const html = HtmlService.createHtmlOutputFromFile('PresetHubModal')
+    .setWidth(760)
+    .setHeight(600);
+  SpreadsheetApp.getUi().showModalDialog(html, 'Preset Manager Hub');
+  return { opened: true };
+}
+
+/**
+ * Returns a lightweight summary of what is currently saved in the active Drive presets file.
+ */
+function getDrivePresetsSummary(fileIdOverride) {
   const emptyLists = {};
   PRESET_TOOLS_.forEach(t => (emptyLists[t] = []));
 
   if (typeof DriveApp === 'undefined') {
-    return { exists: false, fileName: SHARED_PRESETS_FILENAME_, fileUrl: '', updatedAt: '', totalCount: 0, presets: emptyLists };
+    return { exists: false, fileId: '', fileName: SHARED_PRESETS_FILENAME_, fileUrl: '', updatedAt: '', totalCount: 0, presets: emptyLists };
   }
 
-  const file = findDrivePresetsFile_();
+  const file = findDrivePresetsFile_(fileIdOverride);
   if (!file) {
-    return { exists: false, fileName: SHARED_PRESETS_FILENAME_, fileUrl: '', updatedAt: '', totalCount: 0, presets: emptyLists };
+    return { exists: false, fileId: '', fileName: SHARED_PRESETS_FILENAME_, fileUrl: '', updatedAt: '', totalCount: 0, presets: emptyLists };
   }
 
   let parsed = {};
@@ -310,9 +578,12 @@ function getDrivePresetsSummary() {
   }
 
   const fileUrl = typeof file.getUrl === 'function' ? file.getUrl() : '';
+  const fileId = typeof file.getId === 'function' ? file.getId() : '';
+  const fileName = typeof file.getName === 'function' ? file.getName() : SHARED_PRESETS_FILENAME_;
   return {
     exists: true,
-    fileName: SHARED_PRESETS_FILENAME_,
+    fileId: fileId,
+    fileName: fileName,
     fileUrl: fileUrl,
     updatedAt: updatedAt,
     totalCount: totalCount,
