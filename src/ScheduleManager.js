@@ -358,6 +358,29 @@ function runScheduledReminders(payload) {
   };
 }
 
+/**
+ * Runs Calendar Bookings sync using a saved Collect preset by name.
+ * Used by manual Email sends/previews when "Pre-sync Calendar Preset" is enabled.
+ */
+function syncCalendarByPresetName(payload) {
+  const presetName = String((payload && payload.presetName) || '').trim();
+  if (!presetName) throw new Error('Calendar preset name is required.');
+  const allPresets = getAllToolPresets();
+  const collectPresets = (allPresets.collect && allPresets.collect.presets) || {};
+  const entry = collectPresets[presetName];
+  if (!entry || !entry.config) {
+    throw new Error(`Calendar preset "${presetName}" was not found. Save it on the Collect tab first.`);
+  }
+  const calOpts = buildCalendarOptsFromCollectPreset_(entry.config);
+  const res = syncCalendarBookings(calOpts);
+  return {
+    presetName: presetName,
+    bookedCount: res.bookedCount || 0,
+    unbookedCount: res.unbookedCount || 0,
+    matchedEventsCount: res.matchedEventsCount || 0,
+  };
+}
+
 function buildCalendarOptsFromCollectPreset_(c) {
   return {
     sheetName: c.studentSheetName || '',

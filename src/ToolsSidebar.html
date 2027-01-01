@@ -1598,6 +1598,13 @@ Here is a summary of what I currently have recorded for your work in the course.
               <input type="email" id="em-testEmail" placeholder="your.email@school.edu">
             </div>
 
+            <div class="form-group">
+              <label for="em-preSyncCalPreset">Pre-sync Calendar Preset (Opt) <span class="help-tip" tabindex="0" data-tip="When set, clicking Recipients or Send automatically syncs this saved Calendar Bookings preset first so students who just booked are never emailed by mistake.">?</span></label>
+              <select id="em-preSyncCalPreset">
+                <option value="">(None — don't auto-sync)</option>
+              </select>
+            </div>
+
             <div class="row-flex form-group">
               <div>
                 <label for="em-emailStyle">Email Style</label>
@@ -4017,6 +4024,7 @@ Here is a summary of what I currently have recorded for your work in the course.
           replyTo: document.getElementById('em-replyTo').value.trim(),
           cc: document.getElementById('em-cc').value.trim(),
           testEmail: document.getElementById('em-testEmail').value.trim(),
+          preSyncCalPreset: document.getElementById('em-preSyncCalPreset').value,
           saveAsDraft: document.getElementById('em-saveAsDraft').checked,
           ...collectFilterFields('em')
         };
@@ -4055,6 +4063,27 @@ Here is a summary of what I currently have recorded for your work in the course.
         updateAllSummaryBadges();
         presetUpdateDirtyState('email');
         callBackend('saveEmailSettings', emCollectOptions()).catch(() => {});
+      }
+
+      function emPopulatePreSyncCalDropdown(selectedValue) {
+        const sel = document.getElementById('em-preSyncCalPreset');
+        if (!sel) return;
+        const target = selectedValue !== undefined ? selectedValue : sel.value;
+        const names = Object.keys((presetsStore.collect && presetsStore.collect.presets) || {});
+        sel.innerHTML = '<option value="">(None — don\'t auto-sync)</option>';
+        names.forEach(n => {
+          const opt = document.createElement('option');
+          opt.value = n;
+          opt.text = n;
+          sel.appendChild(opt);
+        });
+        if (target && !names.includes(target)) {
+          const opt = document.createElement('option');
+          opt.value = target;
+          opt.text = `${target} (missing)`;
+          sel.appendChild(opt);
+        }
+        sel.value = target || '';
       }
 
       function emSyncDraftButtonLabel() {
@@ -4582,6 +4611,7 @@ Here is a summary of what I currently have recorded for your work in the course.
         const testEmailInput = document.getElementById('em-testEmail');
         if (cfg.testEmail) testEmailInput.value = cfg.testEmail;
         else if (defaultUserEmail && !testEmailInput.value) testEmailInput.value = defaultUserEmail;
+        emPopulatePreSyncCalDropdown(cfg.preSyncCalPreset || '');
 
         document.getElementById('em-previewArea').style.display = 'none';
         await emLoadColumns(cfg);
@@ -4639,6 +4669,14 @@ Here is a summary of what I currently have recorded for your work in the course.
         pDiv.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 
         try {
+          let calBanner = '';
+          if (options.preSyncCalPreset) {
+            pDiv.textContent = `Syncing Calendar Bookings ("${options.preSyncCalPreset}")…`;
+            const calRes = await callBackend('syncCalendarByPresetName', { presetName: options.preSyncCalPreset });
+            calBanner = `<div style="color:#137333;margin-bottom:4px;">&#x2713; Synced Calendar "${escapeHtml(calRes.presetName)}": ${calRes.bookedCount} booked, ${calRes.unbookedCount} unbooked</div>`;
+            pDiv.innerHTML = `${calBanner}Scanning recipients…`;
+          }
+
           const res = await callBackend('previewProgressEmails', options);
           emUpdateQuotaDisplay(res.remainingQuota);
 
@@ -4660,12 +4698,12 @@ Here is a summary of what I currently have recorded for your work in the course.
               : '';
 
           if (!res || res.total === 0) {
-            pDiv.innerHTML = `<strong>No eligible recipients found.</strong>${escapeHtml(skippedNote)}${missingHtml}`;
+            pDiv.innerHTML = `${calBanner}<strong>No eligible recipients found.</strong>${escapeHtml(skippedNote)}${missingHtml}`;
             return;
           }
 
           pDiv.innerHTML =
-            `<strong>${res.total} Recipient(s) Ready:</strong>${escapeHtml(skippedNote)}<br>` +
+            `${calBanner}<strong>${res.total} Recipient(s) Ready:</strong>${escapeHtml(skippedNote)}<br>` +
             res.recipients
               .map(r => {
                 const prefBadge = r.preferredUsed ? ' <span style="color:#137333;">[pref]</span>' : '';
@@ -4750,6 +4788,14 @@ Here is a summary of what I currently have recorded for your work in the course.
           statusDiv.innerHTML = `<span style="color:#1a73e8;">${isReply ? 'Finding prior sent threads in Gmail...' : 'Scanning recipients...'}</span>`;
 
           try {
+            let calSyncNote = '';
+            if (options.preSyncCalPreset) {
+              statusDiv.innerHTML = `<span style="color:#1a73e8;">Syncing Calendar Bookings ("${escapeHtml(options.preSyncCalPreset)}")…</span>`;
+              const calRes = await callBackend('syncCalendarByPresetName', { presetName: options.preSyncCalPreset });
+              calSyncNote = `\nCalendar synced: ${calRes.bookedCount} booked, ${calRes.unbookedCount} unbooked.`;
+              statusDiv.innerHTML = `<span style="color:#1a73e8;">${isReply ? 'Finding prior sent threads in Gmail...' : 'Scanning recipients...'}</span>`;
+            }
+
             const scan = await callBackend('previewProgressEmails', options);
             emUpdateQuotaDisplay(scan.remainingQuota);
 
@@ -4772,11 +4818,11 @@ Here is a summary of what I currently have recorded for your work in the course.
               : '';
             const promptMsg = isReply
               ? (options.saveAsDraft
-                  ? `Create ${scan.total} Gmail Draft follow-up repl${scan.total === 1 ? 'y' : 'ies'}?\n\nMatching subject: ${options.replySubject}${missingNote}`
-                  : `Send ${scan.total} follow-up repl${scan.total === 1 ? 'y' : 'ies'} inside each student's existing Gmail thread?\n\nMatching subject: ${options.replySubject}${missingNote}`)
+                  ? `Create ${scan.total} Gmail Draft follow-up repl${scan.total === 1 ? 'y' : 'ies'}?\n\nMatching subject: ${options.replySubject}${calSyncNote}${missingNote}`
+                  : `Send ${scan.total} follow-up repl${scan.total === 1 ? 'y' : 'ies'} inside each student's existing Gmail thread?\n\nMatching subject: ${options.replySubject}${calSyncNote}${missingNote}`)
               : (options.saveAsDraft
-                  ? `Create ${scan.total} Gmail Draft(s) for students?\n\nSubject: ${options.subject}`
-                  : `Send emails to ${scan.total} student(s) via Gmail?\n\nSubject: ${options.subject}`);
+                  ? `Create ${scan.total} Gmail Draft(s) for students?\n\nSubject: ${options.subject}${calSyncNote}`
+                  : `Send emails to ${scan.total} student(s) via Gmail?\n\nSubject: ${options.subject}${calSyncNote}`);
 
             if (!confirm(promptMsg)) {
               statusDiv.textContent = options.saveAsDraft ? 'Draft creation cancelled.' : 'Sending cancelled.';
@@ -5888,6 +5934,7 @@ Here is a summary of what I currently have recorded for your work in the course.
           await Promise.all([genInit(), fbInit(), csInit(), emInit(), colInit()]);
           updateAllSummaryBadges();
           presetRenderAll();
+          emPopulatePreSyncCalDropdown();
           await schInit();
         } finally {
           hideSidebarLoader();

@@ -95,6 +95,7 @@ const ACTION_REGISTRY = {
   getScheduledRemindersState: () => getScheduledRemindersState(),
   saveScheduledRemindersConfig: (payload) => saveScheduledRemindersConfig(payload),
   runScheduledReminders: (payload) => runScheduledReminders(payload),
+  syncCalendarByPresetName: (payload) => syncCalendarByPresetName(payload),
 };
 
 /**
