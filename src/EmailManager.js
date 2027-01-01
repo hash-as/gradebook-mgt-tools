@@ -1040,22 +1040,6 @@ function renderProgressEmailHtml_({
       : closingHtml
     : '';
 
-  if (isReply) {
-    return `<!DOCTYPE html>
-<html>
-  ${colorSchemeHead}
-  <body style="margin:0;padding:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#1e293b;">
-    <div style="font-size:14.5px;line-height:1.65;color:#1e293b;max-width:620px;">
-      ${testBanner}
-      ${introHtml}
-      ${tablesHtml}
-      ${workbookButtonHtml}
-      ${closingSectionHtml}
-    </div>
-  </body>
-</html>`;
-  }
-
   if (emailStyle === 'minimal') {
     const eyebrowHtml = courseLabel
       ? `<div style="font-size:11px;font-weight:700;letter-spacing:0.8px;text-transform:uppercase;color:${theme.accent};margin-bottom:12px;">${escapeHtml_(
