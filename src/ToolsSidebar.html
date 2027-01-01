@@ -3814,6 +3814,14 @@ Here is a summary of what I currently have recorded for your work in the course.
       let emLoadedColumns = [];
       let emTableSections = [];
       let emCurrentMode = 'new';
+      const EM_DEFAULT_NEW_INTRO =
+        'Hi <FirstName>,\n\nHere is a summary of what I currently have recorded for your work in the course. Please review the table below and let me know if you have any questions.';
+      const EM_DEFAULT_REPLY_INTRO =
+        'Hi <FirstName>,\n\nJust following up on my earlier email as a quick reminder. Please let me know if you have any questions!';
+      let emModeDrafts = {
+        new: { introText: null, closingText: null },
+        reply: { introText: null, closingText: null }
+      };
 
       function emSyncReplyVisibility() {
         const isReply = emCurrentMode === 'reply';
@@ -3831,13 +3839,35 @@ Here is a summary of what I currently have recorded for your work in the course.
       }
 
       function emSwitchMode(mode) {
-        emCurrentMode = mode === 'reply' ? 'reply' : 'new';
+        const nextMode = mode === 'reply' ? 'reply' : 'new';
+        if (nextMode === emCurrentMode) return;
+
+        // Snapshot current mode's message before switching
+        emModeDrafts[emCurrentMode] = {
+          introText: document.getElementById('em-introText').value,
+          closingText: document.getElementById('em-closingText').value
+        };
+
+        emCurrentMode = nextMode;
+        const targetDraft = emModeDrafts[emCurrentMode] || {};
+        document.getElementById('em-introText').value =
+          targetDraft.introText !== null && targetDraft.introText !== undefined
+            ? targetDraft.introText
+            : (emCurrentMode === 'reply' ? EM_DEFAULT_REPLY_INTRO : EM_DEFAULT_NEW_INTRO);
+        if (targetDraft.closingText !== null && targetDraft.closingText !== undefined) {
+          document.getElementById('em-closingText').value = targetDraft.closingText;
+        }
+
         emSyncReplyVisibility();
         presetUpdateDirtyState('email');
         emSaveSettings();
       }
 
       function emCollectOptions() {
+        const curIntro = document.getElementById('em-introText').value;
+        const curClosing = document.getElementById('em-closingText').value;
+        emModeDrafts[emCurrentMode] = { introText: curIntro, closingText: curClosing };
+
         const cleanSections = emTableSections.map(s => ({
           title: String(s.title || '').trim(),
           itemHeaderLabel: String(s.itemHeaderLabel || 'Item').trim() || 'Item',
@@ -3849,6 +3879,10 @@ Here is a summary of what I currently have recorded for your work in the course.
           replySubject: document.getElementById('em-replySubject').value.trim(),
           replyLookbackDays: document.getElementById('em-replyLookbackDays').value,
           noThreadBehavior: document.getElementById('em-noThreadBehavior').value,
+          newIntroText: emModeDrafts.new.introText,
+          newClosingText: emModeDrafts.new.closingText,
+          replyIntroText: emModeDrafts.reply.introText,
+          replyClosingText: emModeDrafts.reply.closingText,
           sheetName: document.getElementById('em-sheetName').value,
           headerRow: document.getElementById('em-headerRow').value,
           nameCol: document.getElementById('em-nameCol').value,
@@ -4420,6 +4454,34 @@ Here is a summary of what I currently have recorded for your work in the course.
           cfg.replyLookbackDays !== undefined ? String(cfg.replyLookbackDays) : '30';
         document.getElementById('em-noThreadBehavior').value = cfg.noThreadBehavior || 'skip';
         emCurrentMode = cfg.emailMode === 'reply' ? 'reply' : 'new';
+
+        const savedIntro = cfg.introText !== undefined ? cfg.introText : null;
+        const savedClosing = cfg.closingText !== undefined ? cfg.closingText : null;
+        emModeDrafts = {
+          new: {
+            introText: cfg.newIntroText !== undefined && cfg.newIntroText !== null
+              ? cfg.newIntroText
+              : (emCurrentMode === 'new' ? savedIntro : null),
+            closingText: cfg.newClosingText !== undefined && cfg.newClosingText !== null
+              ? cfg.newClosingText
+              : (emCurrentMode === 'new' ? savedClosing : null)
+          },
+          reply: {
+            introText: cfg.replyIntroText !== undefined && cfg.replyIntroText !== null
+              ? cfg.replyIntroText
+              : (emCurrentMode === 'reply' ? savedIntro : null),
+            closingText: cfg.replyClosingText !== undefined && cfg.replyClosingText !== null
+              ? cfg.replyClosingText
+              : (emCurrentMode === 'reply' ? savedClosing : null)
+          }
+        };
+        const activeDraft = emModeDrafts[emCurrentMode];
+        if (activeDraft.introText !== null && activeDraft.introText !== undefined) {
+          document.getElementById('em-introText').value = activeDraft.introText;
+        }
+        if (activeDraft.closingText !== null && activeDraft.closingText !== undefined) {
+          document.getElementById('em-closingText').value = activeDraft.closingText;
+        }
         emSyncReplyVisibility();
 
         const testEmailInput = document.getElementById('em-testEmail');
