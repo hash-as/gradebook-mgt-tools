@@ -1597,3 +1597,80 @@ test('GeneratorManager supports Only-If filter, Selected Rows, and Auto-Share on
   assert.equal(roster._data[1][2], '1NEW_WB_ID_0000000001');
   assert.equal(roster._data[1][3], '12/31/2026 07:45');
 });
+
+test('EmailManager Follow-up Reply finds prior sent threads, skips missing threads by default, and logs Reply in Date Sent', () => {
+  const sheet = createMockSheet('Roster', [
+    ['Name', 'Email', 'Date Sent'],
+    ['Alice Chen', 'alice@school.edu', '12/20/2026 09:00'],
+    ['Bob Patel', 'bob@school.edu', '12/20/2026 09:00'],
+    ['Cara Diaz', 'cara@school.edu', '12/20/2026 09:00 | Reply: 12/28/2026 10:00'],
+  ]);
+
+  const repliesSent = [];
+  const draftReplies = [];
+  const aliceThread = {
+    getId: () => 'thr_alice_1',
+    getFirstMessageSubject: () => 'Book your EoS Check-In',
+    getLastMessageDate: () => new Date('2026-12-20T15:00:00Z'),
+    reply: (body, opts) => repliesSent.push({ body, opts }),
+    createDraftReply: (body, opts) => draftReplies.push({ body, opts }),
+  };
+
+  const ctx = loadContext(['Utils.js', 'EmailManager.js'], {
+    SpreadsheetApp: {
+      getActiveSpreadsheet: () => ({
+        getSheetByName: () => sheet,
+        getActiveSheet: () => sheet,
+      }),
+    },
+    GmailApp: {
+      search: query => (query.includes('to:alice@school.edu') ? [aliceThread] : []),
+      getThreadById: id => (id === 'thr_alice_1' ? aliceThread : null),
+    },
+    MailApp: { getRemainingDailyQuota: () => 100 },
+    Utilities: { formatDate: () => '12/31/2026 23:40' },
+    Session: { getScriptTimeZone: () => 'UTC' },
+  });
+
+  const baseOpts = {
+    emailMode: 'reply',
+    replySubject: 'EoS Check-In',
+    replyLookbackDays: '30',
+    noThreadBehavior: 'skip',
+    sheetName: 'Roster',
+    headerRow: 1,
+    nameCol: 'A',
+    emailCol: 'B',
+    dateCol: 'C',
+    skipAlreadySent: true,
+    introText: 'Hi <FirstName>, just a quick reminder to book your slot!',
+    closingText: 'Best,',
+  };
+
+  // 1. Preview: Alice matched thread (not skipped despite original Date Sent!), Bob skipped (no thread), Cara skipped (already has Reply:)
+  const prev = plain(ctx.previewProgressEmails(baseOpts));
+  assert.equal(prev.total, 1);
+  assert.equal(prev.skippedSent, 1); // Cara
+  assert.equal(prev.skippedNoThread, 1); // Bob
+  assert.equal(prev.missingThreads[0].name, 'Bob Patel');
+  assert.equal(prev.recipients[0].name, 'Alice Chen');
+  assert.equal(prev.recipients[0].matchedThreadId, 'thr_alice_1');
+  assert.equal(prev.recipients[0].matchedThreadSubject, 'Book your EoS Check-In');
+
+  // 2. Send reply to Alice: calls thread.reply() and appends "| Reply: ..." to existing Date Sent
+  const sendRes = plain(
+    ctx.sendSingleProgressEmail(
+      Object.assign({}, baseOpts, { currentRow: 2, matchedThreadId: 'thr_alice_1' })
+    )
+  );
+  assert.equal(sendRes.success, 1);
+  assert.equal(sendRes.replied, true);
+  assert.equal(repliesSent.length, 1);
+  assert.ok(repliesSent[0].body.includes('Hi Alice, just a quick reminder'));
+  assert.equal(sheet._data[1][2], '12/20/2026 09:00 | Reply: 12/31/2026 23:40');
+
+  // 3. Re-running for Bob reports missing thread cleanly
+  const bobRes = plain(ctx.sendSingleProgressEmail(Object.assign({}, baseOpts, { currentRow: 3 })));
+  assert.equal(bobRes.success, 0);
+  assert.ok(bobRes.errors[0].includes('No prior sent email found'));
+});

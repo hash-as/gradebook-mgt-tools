@@ -1299,6 +1299,11 @@
           </div>
         </div>
 
+        <div class="seg-control">
+          <button type="button" class="seg-btn active" id="em-seg-new" onclick="emSwitchMode('new')">New Email</button>
+          <button type="button" class="seg-btn" id="em-seg-reply" onclick="emSwitchMode('reply')">Follow-up Reply</button>
+        </div>
+
         <details class="collapse-card">
           <summary>
             <span class="sum-left"><span class="sum-chevron">&#x25B8;</span> Sheet &amp; Columns</span>
@@ -1387,10 +1392,37 @@
           </div>
         </details>
 
-        <div class="card">
-          <div class="card-title">Message</div>
+        <div id="em-replyCard" class="card" style="display: none;">
+          <div class="card-title">Original Email to Reply To</div>
           <div class="form-group">
-            <label for="em-subject">Subject</label>
+            <label for="em-replySubject">Original Subject (or keyword) <span class="help-tip" tabindex="0" data-tip="Searches your Gmail Sent folder for the most recent email sent to each student matching this subject (supports <FirstName> and {{Column}}). Replies right inside that thread.">?</span></label>
+            <input type="text" id="em-replySubject" placeholder="e.g. Book your EoS Check-In">
+          </div>
+          <div class="row-flex form-group">
+            <div>
+              <label for="em-replyLookbackDays">Search Window</label>
+              <select id="em-replyLookbackDays">
+                <option value="14">Last 14 days</option>
+                <option value="30" selected>Last 30 days</option>
+                <option value="60">Last 60 days</option>
+                <option value="120">Last 120 days</option>
+                <option value="0">Any time</option>
+              </select>
+            </div>
+            <div>
+              <label for="em-noThreadBehavior">If No Prior Email</label>
+              <select id="em-noThreadBehavior">
+                <option value="skip">Skip &amp; report</option>
+                <option value="send_new">Send as new email</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title" id="em-messageCardTitle">Message</div>
+          <div class="form-group" id="em-subjectWrap">
+            <label for="em-subject" id="em-subjectLabel">Subject</label>
             <input type="text" id="em-subject" value="Course Progress Summary" placeholder="Subject (supports <FirstName>, {{Column}})">
           </div>
           <div class="form-group">
@@ -1480,7 +1512,7 @@ Here is a summary of what I currently have recorded for your work in the course.
 
             <label class="checkbox-label" id="em-skipAlreadySentLabel">
               <input type="checkbox" id="em-skipAlreadySent" checked>
-              <span>Skip students already emailed <span class="help-tip" tabindex="0" data-tip="Skips any student whose Date Sent Col already has a timestamp or value (prevents duplicate emails). Requires selecting a Date Sent Col under Sheet & Columns.">?</span><span id="em-skipDateHint" style="color:#b06000; display:none;"> (pick a Date Sent Col first)</span></span>
+              <span><span id="em-skipAlreadySentText">Skip students already emailed</span> <span class="help-tip" tabindex="0" data-tip="In New Email mode, skips rows with any Date Sent value. In Follow-up Reply mode, skips rows that already contain 'Reply:' (original Date Sent timestamps are NOT skipped).">?</span><span id="em-skipDateHint" style="color:#b06000; display:none;"> (pick a Date Sent Col first)</span></span>
             </label>
             <label class="checkbox-label">
               <input type="checkbox" id="em-usePreferredName" checked>
@@ -3614,6 +3646,29 @@ Here is a summary of what I currently have recorded for your work in the course.
       // ==================== TAB 4: EMAIL PROGRESS SUMMARY ====================
       let emLoadedColumns = [];
       let emTableSections = [];
+      let emCurrentMode = 'new';
+
+      function emSyncReplyVisibility() {
+        const isReply = emCurrentMode === 'reply';
+        const fallbackNew = document.getElementById('em-noThreadBehavior').value === 'send_new';
+        document.getElementById('em-seg-new').classList.toggle('active', !isReply);
+        document.getElementById('em-seg-reply').classList.toggle('active', isReply);
+        document.getElementById('em-replyCard').style.display = isReply ? 'block' : 'none';
+        document.getElementById('em-subjectWrap').style.display = !isReply || fallbackNew ? 'block' : 'none';
+        document.getElementById('em-subjectLabel').textContent = isReply ? 'Fallback Subject (if no prior email)' : 'Subject';
+        document.getElementById('em-messageCardTitle').textContent = isReply ? 'Reminder Reply Message' : 'Message';
+        document.getElementById('em-skipAlreadySentText').textContent = isReply
+          ? 'Skip students already reminded'
+          : 'Skip students already emailed';
+        emSyncDraftButtonLabel();
+      }
+
+      function emSwitchMode(mode) {
+        emCurrentMode = mode === 'reply' ? 'reply' : 'new';
+        emSyncReplyVisibility();
+        presetUpdateDirtyState('email');
+        emSaveSettings();
+      }
 
       function emCollectOptions() {
         const cleanSections = emTableSections.map(s => ({
@@ -3623,6 +3678,10 @@ Here is a summary of what I currently have recorded for your work in the course.
         }));
 
         return {
+          emailMode: emCurrentMode,
+          replySubject: document.getElementById('em-replySubject').value.trim(),
+          replyLookbackDays: document.getElementById('em-replyLookbackDays').value,
+          noThreadBehavior: document.getElementById('em-noThreadBehavior').value,
           sheetName: document.getElementById('em-sheetName').value,
           headerRow: document.getElementById('em-headerRow').value,
           nameCol: document.getElementById('em-nameCol').value,
@@ -3722,9 +3781,10 @@ Here is a summary of what I currently have recorded for your work in the course.
 
       function emSyncDraftButtonLabel() {
         const isDraft = document.getElementById('em-saveAsDraft').checked;
-        document.getElementById('em-sendBtn').textContent = isDraft
-          ? 'Create Gmail Drafts'
-          : 'Send Emails to Students';
+        const isReply = emCurrentMode === 'reply';
+        document.getElementById('em-sendBtn').textContent = isReply
+          ? (isDraft ? 'Create Gmail Draft Replies' : 'Send Follow-up Replies')
+          : (isDraft ? 'Create Gmail Drafts' : 'Send Emails to Students');
       }
 
       function emUpdateQuotaDisplay(quota) {
@@ -4215,7 +4275,12 @@ Here is a summary of what I currently have recorded for your work in the course.
         document.getElementById('em-secondaryLinkUrl').value = cfg.secondaryLinkUrl || '';
         document.getElementById('em-filterOp').value = cfg.filterOp || 'is';
         document.getElementById('em-filterValue').value = cfg.filterValue || '';
-        emSyncDraftButtonLabel();
+        document.getElementById('em-replySubject').value = cfg.replySubject || '';
+        document.getElementById('em-replyLookbackDays').value =
+          cfg.replyLookbackDays !== undefined ? String(cfg.replyLookbackDays) : '30';
+        document.getElementById('em-noThreadBehavior').value = cfg.noThreadBehavior || 'skip';
+        emCurrentMode = cfg.emailMode === 'reply' ? 'reply' : 'new';
+        emSyncReplyVisibility();
 
         const testEmailInput = document.getElementById('em-testEmail');
         if (cfg.testEmail) testEmailInput.value = cfg.testEmail;
@@ -4244,6 +4309,10 @@ Here is a summary of what I currently have recorded for your work in the course.
       function emValidateBeforeAction(options) {
         if (!options.emailCol) {
           alert('Please select an Email column (under Sheet & Columns).');
+          return false;
+        }
+        if (options.emailMode === 'reply' && !options.replySubject) {
+          alert('Enter the Original Subject (or keyword) of the email you want to reply to.');
           return false;
         }
         if (options.filterCol && EM_FILTER_NEEDS_VALUE.includes(options.filterOp) && !options.filterValue) {
@@ -4277,15 +4346,24 @@ Here is a summary of what I currently have recorded for your work in the course.
           emUpdateQuotaDisplay(res.remainingQuota);
 
           const skippedParts = [];
-          if (res.skippedSent > 0) skippedParts.push(`${res.skippedSent} sent`);
+          if (res.skippedSent > 0) skippedParts.push(`${res.skippedSent} ${res.emailMode === 'reply' ? 'already reminded' : 'sent'}`);
           if (res.skippedDrafts > 0) skippedParts.push(`${res.skippedDrafts} drafted`);
+          if (res.skippedNoThread > 0) skippedParts.push(`${res.skippedNoThread} no prior email`);
           if (res.skippedBlankContent > 0) skippedParts.push(`${res.skippedBlankContent} blank cell`);
           if (res.skippedInvalid > 0) skippedParts.push(`${res.skippedInvalid} invalid email`);
           if (res.skippedFilter > 0) skippedParts.push(`${res.skippedFilter} not matching filter`);
           const skippedNote = skippedParts.length ? ` (Skipped: ${skippedParts.join(', ')})` : '';
 
+          const missingHtml =
+            res.missingThreads && res.missingThreads.length > 0
+              ? `<br><span style="color:#b06000;"><strong>No prior email found (${res.missingThreads.length}):</strong></span><br>` +
+                res.missingThreads
+                  .map(m => `• Row ${m.row}: ${escapeHtml(m.name)} &lt;${escapeHtml(m.email)}&gt;`)
+                  .join('<br>')
+              : '';
+
           if (!res || res.total === 0) {
-            pDiv.innerHTML = `<strong>No eligible recipients found.</strong>${escapeHtml(skippedNote)}`;
+            pDiv.innerHTML = `<strong>No eligible recipients found.</strong>${escapeHtml(skippedNote)}${missingHtml}`;
             return;
           }
 
@@ -4295,9 +4373,16 @@ Here is a summary of what I currently have recorded for your work in the course.
               .map(r => {
                 const prefBadge = r.preferredUsed ? ' <span style="color:#137333;">[pref]</span>' : '';
                 const wbBadge = r.workbookUrl ? ' <span style="color:#1a73e8;">[wb]</span>' : '';
-                return `• Row ${r.row}: <strong>${escapeHtml(r.name)}</strong> (Hi ${escapeHtml(r.firstName)}) &lt;${escapeHtml(r.email)}&gt;${prefBadge}${wbBadge}`;
+                const threadBadge =
+                  res.emailMode === 'reply'
+                    ? r.matchedThreadId
+                      ? ` <span style="color:#137333;">[Re: "${escapeHtml(r.matchedThreadSubject)}"${r.matchedThreadDate ? ` · ${escapeHtml(r.matchedThreadDate)}` : ''}]</span>`
+                      : ' <span style="color:#b06000;">[new email]</span>'
+                    : '';
+                return `• Row ${r.row}: <strong>${escapeHtml(r.name)}</strong> (Hi ${escapeHtml(r.firstName)}) &lt;${escapeHtml(r.email)}&gt;${prefBadge}${wbBadge}${threadBadge}`;
               })
-              .join('<br>');
+              .join('<br>') +
+            missingHtml;
         } catch (err) {
           pDiv.innerHTML = '<span style="color:#d93025;">Error: ' + escapeHtml(err.message) + '</span>';
         }
@@ -4356,19 +4441,26 @@ Here is a summary of what I currently have recorded for your work in the course.
       async function emSendAllEmails() {
         const options = emCollectOptions();
         if (!emValidateBeforeAction(options)) return;
-        if (!options.subject) return alert('Please enter an email Subject.');
+        const isReply = options.emailMode === 'reply';
+        if (!isReply && !options.subject) return alert('Please enter an email Subject.');
+        if (isReply && options.noThreadBehavior === 'send_new' && !options.subject) {
+          return alert('Please enter a Fallback Subject for students with no prior email.');
+        }
 
         await withPanelLock('#tab-email', async () => {
           emSaveSettings();
           const statusDiv = document.getElementById('em-status');
-          statusDiv.innerHTML = '<span style="color:#1a73e8;">Scanning recipients...</span>';
+          statusDiv.innerHTML = `<span style="color:#1a73e8;">${isReply ? 'Finding prior sent threads in Gmail...' : 'Scanning recipients...'}</span>`;
 
           try {
             const scan = await callBackend('previewProgressEmails', options);
             emUpdateQuotaDisplay(scan.remainingQuota);
 
             if (!scan || scan.total === 0) {
-              statusDiv.innerHTML = '<strong>No eligible recipients found.</strong>';
+              const noThreadNote = scan && scan.skippedNoThread > 0
+                ? ` (${scan.skippedNoThread} skipped — no prior sent email matched "${escapeHtml(options.replySubject)}")`
+                : '';
+              statusDiv.innerHTML = `<strong>No eligible recipients found.</strong>${noThreadNote}`;
               return;
             }
 
@@ -4378,9 +4470,16 @@ Here is a summary of what I currently have recorded for your work in the course.
               return;
             }
 
-            const promptMsg = options.saveAsDraft
-              ? `Create ${scan.total} Gmail Draft(s) for students?\n\nSubject: ${options.subject}`
-              : `Send emails to ${scan.total} student(s) via Gmail?\n\nSubject: ${options.subject}`;
+            const missingNote = scan.skippedNoThread > 0
+              ? `\n(${scan.skippedNoThread} student(s) had no matching prior email and will be skipped.)`
+              : '';
+            const promptMsg = isReply
+              ? (options.saveAsDraft
+                  ? `Create ${scan.total} Gmail Draft follow-up repl${scan.total === 1 ? 'y' : 'ies'}?\n\nMatching subject: ${options.replySubject}${missingNote}`
+                  : `Send ${scan.total} follow-up repl${scan.total === 1 ? 'y' : 'ies'} inside each student's existing Gmail thread?\n\nMatching subject: ${options.replySubject}${missingNote}`)
+              : (options.saveAsDraft
+                  ? `Create ${scan.total} Gmail Draft(s) for students?\n\nSubject: ${options.subject}`
+                  : `Send emails to ${scan.total} student(s) via Gmail?\n\nSubject: ${options.subject}`);
 
             if (!confirm(promptMsg)) {
               statusDiv.textContent = options.saveAsDraft ? 'Draft creation cancelled.' : 'Sending cancelled.';
@@ -4391,11 +4490,18 @@ Here is a summary of what I currently have recorded for your work in the course.
               items: scan.recipients,
               statusDiv: statusDiv,
               panelSelector: '#tab-email',
-              actionLabel: options.saveAsDraft ? 'Creating draft' : 'Sending',
-              doneVerb: options.saveAsDraft ? 'Created Gmail drafts for' : 'Sent emails to',
+              actionLabel: isReply
+                ? (options.saveAsDraft ? 'Drafting reply' : 'Replying')
+                : (options.saveAsDraft ? 'Creating draft' : 'Sending'),
+              doneVerb: isReply
+                ? (options.saveAsDraft ? 'Created Gmail draft replies for' : 'Sent follow-up replies to')
+                : (options.saveAsDraft ? 'Created Gmail drafts for' : 'Sent emails to'),
               formatItemLabel: r => `Row ${r.row}: ${r.name} (${r.email})`,
               processItem: r =>
-                callBackend('sendSingleProgressEmail', Object.assign({}, options, { currentRow: r.row })),
+                callBackend(
+                  'sendSingleProgressEmail',
+                  Object.assign({}, options, { currentRow: r.row, matchedThreadId: r.matchedThreadId || '' })
+                ),
               onComplete: async () => {
                 const q = await callBackend('getEmailQuota');
                 if (q) emUpdateQuotaDisplay(q.remainingQuota);
@@ -5282,6 +5388,7 @@ Here is a summary of what I currently have recorded for your work in the course.
         });
         document.getElementById('em-ctaMode').addEventListener('change', emSyncWorkbookButtonVisibility);
         document.getElementById('em-workbookCol').addEventListener('change', emSyncWorkbookButtonVisibility);
+        document.getElementById('em-noThreadBehavior').addEventListener('change', emSyncReplyVisibility);
         document.getElementById('em-dateCol').addEventListener('change', emSyncDateSentHint);
         document.getElementById('em-badgeMode').addEventListener('change', emSyncBadgeModeVisibility);
         ['em-filterCol', 'em-filterOp'].forEach(id => {

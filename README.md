@@ -13,6 +13,7 @@ Google Apps Script tools for managing course workbooks in Google Sheets (designe
   - **"Send Only If" row filter & Selected rows only** — email only students whose chosen column *is*, *is not*, *contains*, *is blank*, *is not blank*, or *is checked* (e.g. column E is `Yes`), or run on highlighted rows only
   - Preferred-name extraction from `(...)` or `/` (pronoun-safe) and formatted RFC 5322 Gmail `To` display names
   - Optional status/percentage highlight badges (built-in or custom rules) and direct Action Button (from student column URL/ID or fixed URL)
+  - **Follow-up Reply mode** — Find each student's most recent prior sent email matching a subject/keyword within a search window and reply directly inside the same Gmail thread (or save as Gmail Draft replies), skipping & reporting students with no prior thread and logging `| Reply: <timestamp>` right inside **Date Sent Col** without overwriting the original sent date
   - Interactive in-Sheets HTML Email Preview modal (showing To, CC, Reply-To, Subject) with **"Send Test for This Student"**, random-student test copy, Draft vs. Sent tracking, and live quota refresh
 - **Collect (Student Workbooks, Health Check & Calendar Bookings)** — Two modes in one tab (both supporting **"Check Only If"** and **Selected rows only**):
   - **Workbooks**: Pull **one or multiple cells/rows in a single workbook open** (reflections, self-assessments, revision requests), pull Drive **Last Modified** timestamps, or run a **Workbook Health Check** (verifying link validity, student Drive access, and flagging workbooks inactive for *N* days).
@@ -35,7 +36,7 @@ This repository uses a **Standalone Apps Script Library + Set-and-Forget Thin Wr
 ## Adding to a Course Workbook Spreadsheet
 
 ### Option A: One-Click Template Copy (Easiest for New Semesters)
-Start a new course workbook pre-wired with **Workbook Tools** (pinned to Library v32):
+Start a new course workbook pre-wired with **Workbook Tools** (pinned to Library v33):
 
 - **Make a copy:** https://docs.google.com/spreadsheets/d/1xqCC0nzxvQ7SKAVyfAV7H_vDeJsnpzDYNPuQup0LQYA/copy
 
@@ -44,7 +45,7 @@ Start a new course workbook pre-wired with **Workbook Tools** (pinned to Library
 To generate your own pre-wired template spreadsheet from this repo:
 
 ```bash
-npm run create-sheet -- --title "Workbook Template" --version 32
+npm run create-sheet -- --title "Workbook Template" --version 33
 ```
 
 ### Option B: One-Command Attach (or Batch Upgrade Multiple Workbooks)

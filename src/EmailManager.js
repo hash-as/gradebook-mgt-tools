@@ -46,11 +46,14 @@ function previewProgressEmails(options) {
   const scan = scanEmailRecipients_(options);
   return {
     total: scan.recipients.length,
+    emailMode: scan.isReplyMode ? 'reply' : 'new',
     skippedSent: scan.skippedSent,
     skippedDrafts: scan.skippedDrafts,
     skippedBlankContent: scan.skippedBlankContent,
     skippedInvalid: scan.skippedInvalid,
     skippedFilter: scan.skippedFilter,
+    skippedNoThread: scan.skippedNoThread || 0,
+    missingThreads: scan.missingThreads || [],
     remainingQuota: getRemainingEmailQuota_(),
     sectionSummaries: scan.sections.map(sec => ({
       title: sec.title,
@@ -67,6 +70,9 @@ function previewProgressEmails(options) {
       toHeader: formatRecipientAddress_(r.name, r.email),
       workbookUrl: r.workbookUrl || '',
       email: r.email,
+      matchedThreadId: r.matchedThreadId || '',
+      matchedThreadSubject: r.matchedThreadSubject || '',
+      matchedThreadDate: r.matchedThreadDate || '',
     })),
   };
 }
@@ -78,10 +84,17 @@ function previewProgressEmails(options) {
 function showEmailPreviewModal(options) {
   const scan = scanEmailRecipients_(options);
   if (scan.recipients.length === 0) {
+    if (scan.isReplyMode && (scan.skippedNoThread || 0) > 0) {
+      throw new Error(
+        `No prior sent email threads matched "${String(options.replySubject || '').trim()}" for ${scan.skippedNoThread} student(s). Check the subject keyword or Search Window.`
+      );
+    }
     const alreadyDone = (scan.skippedSent || 0) + (scan.skippedDrafts || 0);
     if (alreadyDone > 0 && options.skipAlreadySent) {
       throw new Error(
-        `All ${alreadyDone} eligible student(s) already have a Date Sent entry. Uncheck "Skip students already emailed" to preview them.`
+        scan.isReplyMode
+          ? `All ${alreadyDone} eligible student(s) already have a Reply timestamp in Date Sent. Uncheck "Skip students already reminded" to preview them.`
+          : `All ${alreadyDone} eligible student(s) already have a Date Sent entry. Uncheck "Skip students already emailed" to preview them.`
       );
     }
     throw new Error('No eligible students found in the selected row range.');
@@ -93,6 +106,8 @@ function showEmailPreviewModal(options) {
     const toHeader = formatRecipientAddress_(student.name, student.email);
     const rendered = buildEmailPayloads_(student, builtSections, scan.headers, options, {
       isTest: false,
+      isReply: scan.isReplyMode && Boolean(student.matchedThreadId),
+      replyThreadSubject: student.matchedThreadSubject || '',
       toHeader: toHeader,
     });
     return {
@@ -111,7 +126,13 @@ function showEmailPreviewModal(options) {
   template.emailOptionsJson = JSON.stringify(modalOptions).replace(/<\//g, '<\\/');
   template.testEmail = modalOptions.testEmail;
   template.totalCount = scan.recipients.length;
-  template.deliveryMode = options.saveAsDraft ? 'Gmail Draft' : 'Send via Gmail';
+  template.deliveryMode = scan.isReplyMode
+    ? options.saveAsDraft
+      ? 'Gmail Draft Reply'
+      : 'Follow-up Reply'
+    : options.saveAsDraft
+      ? 'Gmail Draft'
+      : 'Send via Gmail';
   template.ccDisplay = String(options.cc || '').trim();
   template.replyToDisplay = String(options.replyTo || '').trim();
 
@@ -170,6 +191,8 @@ function sendTestProgressEmail(options) {
   const toHeader = formatRecipientAddress_(sample.name, sample.email);
   const rendered = buildEmailPayloads_(sample, builtSections, scan.headers, options, {
     isTest: true,
+    isReply: scan.isReplyMode && Boolean(sample.matchedThreadId),
+    replyThreadSubject: sample.matchedThreadSubject || '',
     isRandomSample: isRandom,
     originalEmail: sample.email,
     toHeader: toHeader,
@@ -237,9 +260,15 @@ function sendSingleProgressEmail(options) {
     return { success: 0, errors: [`Row ${rowNum}: Missing or invalid email ("${email}").`] };
   }
 
+  const isReplyMode = options.emailMode === 'reply';
+  const existingDate = dateColIdx ? String(rowValues[dateColIdx - 1] || '').trim() : '';
+
   if (options.skipAlreadySent && dateColIdx) {
-    const existingDate = String(rowValues[dateColIdx - 1] || '').trim();
-    if (existingDate) {
+    if (isReplyMode) {
+      if (/reply:/i.test(existingDate)) {
+        return { success: 0, skipped: 1, errors: [] };
+      }
+    } else if (existingDate) {
       return { success: 0, skipped: 1, errors: [] };
     }
   }
@@ -284,8 +313,41 @@ function sendSingleProgressEmail(options) {
     }
 
     const recipientTo = formatRecipientAddress_(student.name, email);
+
+    let matchedThread = null;
+    if (isReplyMode) {
+      if (options.matchedThreadId && typeof GmailApp.getThreadById === 'function') {
+        try {
+          const byId = GmailApp.getThreadById(options.matchedThreadId);
+          if (byId) {
+            matchedThread = {
+              thread: byId,
+              threadId: options.matchedThreadId,
+              subject: typeof byId.getFirstMessageSubject === 'function' ? byId.getFirstMessageSubject() : '',
+            };
+          }
+        } catch (e) {}
+      }
+      if (!matchedThread) {
+        const resolvedQuery = applyEmailPlaceholders_(String(options.replySubject || '').trim(), student, headers);
+        matchedThread = findPriorSentThread_(email, resolvedQuery, options.replyLookbackDays);
+      }
+      if (!matchedThread && options.noThreadBehavior !== 'send_new') {
+        const subjNote = String(options.replySubject || '').trim();
+        return {
+          success: 0,
+          errors: [
+            `Row ${rowNum} (${student.name}): No prior sent email found${subjNote ? ` matching "${subjNote}"` : ''}.`,
+          ],
+        };
+      }
+    }
+
+    const willReply = isReplyMode && Boolean(matchedThread && matchedThread.thread);
     const rendered = buildEmailPayloads_(student, builtSections, headers, options, {
       isTest: false,
+      isReply: willReply,
+      replyThreadSubject: matchedThread ? matchedThread.subject : '',
       toHeader: recipientTo,
     });
     const mailOptions = { htmlBody: rendered.htmlBody };
@@ -299,7 +361,18 @@ function sendSingleProgressEmail(options) {
       mailOptions.cc = options.cc.trim();
     }
 
-    if (options.saveAsDraft) {
+    if (willReply) {
+      if (options.saveAsDraft) {
+        matchedThread.thread.createDraftReply(rendered.textBody, mailOptions);
+      } else {
+        matchedThread.thread.reply(rendered.textBody, mailOptions);
+      }
+      if (dateColIdx) {
+        sheet
+          .getRange(rowNum, dateColIdx)
+          .setValue(formatDateSentWithReply_(existingDate, Boolean(options.saveAsDraft), formatTimestamp_()));
+      }
+    } else if (options.saveAsDraft) {
       GmailApp.createDraft(recipientTo, rendered.subject, rendered.textBody, mailOptions);
       if (dateColIdx) {
         sheet.getRange(rowNum, dateColIdx).setValue(`Draft: ${formatTimestamp_()}`);
@@ -311,7 +384,7 @@ function sendSingleProgressEmail(options) {
       }
     }
 
-    return { success: 1, draft: Boolean(options.saveAsDraft), errors: [] };
+    return { success: 1, draft: Boolean(options.saveAsDraft), replied: willReply, errors: [] };
   } catch (e) {
     return { success: 0, errors: [`Row ${rowNum} (${parsedName.displayName || email}): ${e.message}`] };
   }
@@ -371,12 +444,15 @@ function scanEmailRecipients_(options) {
   const workbookUrls = workbookColIdx ? readColumnUrls_(sheet, startRow, numRows, workbookColIdx, data) : [];
   const selectedRowSet = getSelectedRowSet_(sheet, options);
 
+  const isReplyMode = options.emailMode === 'reply';
   const recipients = [];
+  const missingThreads = [];
   let skippedSent = 0;
   let skippedDrafts = 0;
   let skippedBlankContent = 0;
   let skippedInvalid = 0;
   let skippedFilter = 0;
+  let skippedNoThread = 0;
   const usePreferred = options.usePreferredName !== false;
 
   for (let i = 0; i < data.length; i++) {
@@ -400,9 +476,20 @@ function scanEmailRecipients_(options) {
     }
 
     if (options.skipAlreadySent && dateSent) {
-      if (/^draft:/i.test(dateSent)) skippedDrafts++;
-      else skippedSent++;
-      continue;
+      if (isReplyMode) {
+        if (/draft\s*reply:/i.test(dateSent)) {
+          skippedDrafts++;
+          continue;
+        }
+        if (/reply:/i.test(dateSent)) {
+          skippedSent++;
+          continue;
+        }
+      } else {
+        if (/^draft:/i.test(dateSent)) skippedDrafts++;
+        else skippedSent++;
+        continue;
+      }
     }
 
     if (options.skipIfPlaceholdersBlank && referencedCols.length > 0) {
@@ -421,7 +508,7 @@ function scanEmailRecipients_(options) {
       workbookUrl = workbookUrls[i] || '';
     }
 
-    recipients.push({
+    const studentObj = {
       row: rowNum,
       rawName: parsedName.raw,
       name: parsedName.displayName,
@@ -430,19 +517,104 @@ function scanEmailRecipients_(options) {
       email: email,
       workbookUrl: workbookUrl,
       rowValues: rowValues,
-    });
+      matchedThreadId: '',
+      matchedThreadSubject: '',
+      matchedThreadDate: '',
+    };
+
+    if (isReplyMode) {
+      const resolvedQuery = applyEmailPlaceholders_(String(options.replySubject || '').trim(), studentObj, headers);
+      const found = findPriorSentThread_(email, resolvedQuery, options.replyLookbackDays);
+      if (found) {
+        studentObj.matchedThreadId = found.threadId;
+        studentObj.matchedThreadSubject = found.subject;
+        studentObj.matchedThreadDate = found.lastDateLabel;
+      } else if (options.noThreadBehavior !== 'send_new') {
+        skippedNoThread++;
+        missingThreads.push({ row: rowNum, name: parsedName.displayName, email: email });
+        continue;
+      }
+    }
+
+    recipients.push(studentObj);
   }
 
   return {
+    isReplyMode: isReplyMode,
     headers: headers,
     sections: sections,
     recipients: recipients,
+    missingThreads: missingThreads,
     skippedSent: skippedSent,
     skippedDrafts: skippedDrafts,
     skippedBlankContent: skippedBlankContent,
     skippedInvalid: skippedInvalid,
     skippedFilter: skippedFilter,
+    skippedNoThread: skippedNoThread,
   };
+}
+
+/**
+ * Searches the instructor's Sent folder for the most recent email thread sent to
+ * `studentEmail` matching `subjectQuery` within `lookbackDays` (0 = any time).
+ */
+function findPriorSentThread_(studentEmail, subjectQuery, lookbackDays) {
+  if (typeof GmailApp === 'undefined' || typeof GmailApp.search !== 'function') return null;
+  const email = String(studentEmail || '').trim();
+  if (!email) return null;
+
+  const parts = ['in:sent', `to:${email}`];
+  const cleanSubj = String(subjectQuery || '')
+    .replace(/"/g, ' ')
+    .trim();
+  if (cleanSubj) {
+    parts.push(`subject:"${cleanSubj}"`);
+  }
+  const days = parseInt(lookbackDays, 10);
+  if (days > 0) {
+    parts.push(`newer_than:${days}d`);
+  }
+
+  const threads = GmailApp.search(parts.join(' '), 0, 5) || [];
+  if (threads.length === 0) return null;
+
+  let best = threads[0];
+  let bestMs = typeof best.getLastMessageDate === 'function' ? best.getLastMessageDate().getTime() : 0;
+  for (let i = 1; i < threads.length; i++) {
+    const t = threads[i];
+    const ms = typeof t.getLastMessageDate === 'function' ? t.getLastMessageDate().getTime() : 0;
+    if (ms > bestMs) {
+      best = t;
+      bestMs = ms;
+    }
+  }
+
+  const lastDate = typeof best.getLastMessageDate === 'function' ? best.getLastMessageDate() : null;
+  let lastDateLabel = '';
+  if (lastDate && !isNaN(lastDate.getTime())) {
+    try {
+      lastDateLabel = Utilities.formatDate(lastDate, Session.getScriptTimeZone(), 'M/d');
+    } catch (e) {
+      lastDateLabel = `${lastDate.getMonth() + 1}/${lastDate.getDate()}`;
+    }
+  }
+
+  return {
+    thread: best,
+    threadId: typeof best.getId === 'function' ? best.getId() : '',
+    subject: typeof best.getFirstMessageSubject === 'function' ? best.getFirstMessageSubject() : cleanSubj,
+    lastDate: lastDate,
+    lastDateLabel: lastDateLabel,
+  };
+}
+
+/**
+ * Formats Date Sent when logging a follow-up reply, preserving any prior Date Sent timestamp.
+ */
+function formatDateSentWithReply_(existingVal, isDraft, timestamp) {
+  const tag = `${isDraft ? 'Draft Reply' : 'Reply'}: ${timestamp}`;
+  const prev = String(existingVal || '').trim();
+  return prev ? `${prev} | ${tag}` : tag;
 }
 
 /**
@@ -688,8 +860,12 @@ function buildEmailPayloads_(student, rowsOrSections, headersOrStructure, option
   }
 
   const rawSubject = String(options.subject || 'Course Progress Summary').trim();
-  const baseSubject = applyEmailPlaceholders_(rawSubject, student, headers);
-  const subject = meta.isTest ? `[TEST - ${student.name}] ${baseSubject}` : baseSubject;
+  const baseSubject = meta.isReply && meta.replyThreadSubject
+    ? (/^re:/i.test(meta.replyThreadSubject) ? meta.replyThreadSubject : `Re: ${meta.replyThreadSubject}`)
+    : applyEmailPlaceholders_(rawSubject, student, headers);
+  const subject = meta.isTest
+    ? `[TEST${meta.isReply ? ' REPLY' : ''} - ${student.name}] ${baseSubject}`
+    : baseSubject;
 
   const introRaw = String(
     options.introText !== undefined && options.introText !== null
@@ -739,6 +915,7 @@ function buildEmailPayloads_(student, rowsOrSections, headersOrStructure, option
     secondaryLinkUrl: secondaryLinkUrl,
     secondaryLinkLabel: secondaryLinkLabel,
     isTest: meta.isTest,
+    isReply: Boolean(meta.isReply),
     isRandomSample: meta.isRandomSample !== false,
     toHeader: toHeader,
     badgeConfig: badgeConfig,
@@ -805,6 +982,7 @@ function renderProgressEmailHtml_({
   secondaryLinkUrl,
   secondaryLinkLabel,
   isTest,
+  isReply,
   isRandomSample,
   toHeader,
   badgeConfig,
@@ -861,6 +1039,22 @@ function renderProgressEmailHtml_({
       ? `<div style="margin-top:20px;">${closingHtml}</div>`
       : closingHtml
     : '';
+
+  if (isReply) {
+    return `<!DOCTYPE html>
+<html>
+  ${colorSchemeHead}
+  <body style="margin:0;padding:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#1e293b;">
+    <div style="font-size:14.5px;line-height:1.65;color:#1e293b;max-width:620px;">
+      ${testBanner}
+      ${introHtml}
+      ${tablesHtml}
+      ${workbookButtonHtml}
+      ${closingSectionHtml}
+    </div>
+  </body>
+</html>`;
+  }
 
   if (emailStyle === 'minimal') {
     const eyebrowHtml = courseLabel
