@@ -2301,3 +2301,155 @@ test('SheetSyncManager supports Header Diff, Formula-Columns Sync, Tab Order Syn
   assert.equal(brokenDest._data[1][1], "=XLOOKUP(A2, 'Student Info'!A:A, 'Student Info'!B:B)");
   assert.equal(brokenDest._data[1][0], 'Alice'); // non-formula cell preserved
 });
+
+test('ReviewManager resolves/creates weekly columns, pulls multi-cell answers, saves via Review Deck, and pushes feedback back', () => {
+  const masterSheet = createMockSheet('Weekly Reflections', [
+    ['Name', 'Workbook'],
+    ['Alice Chen', '1ALICE_WB_ID_000000001'],
+    ['Bob Patel', '1BOB_WB_ID_00000000002'],
+  ]);
+
+  const aliceTab = createMockSheet('Reflections', [
+    ['Week', 'Plan', 'Reflection', 'Feedback', 'Date'],
+    ['Week 6', 'Old plan', 'Old ref', 'Old fb', ''],
+    ['Week 7', 'Finish lab 3 early', 'Loops clicked this week!', '', ''],
+  ]);
+  const bobTab = createMockSheet('Reflections', [
+    ['Week', 'Plan', 'Reflection', 'Feedback', 'Date'],
+    ['Week 7', '', '', '', ''],
+  ]);
+
+  const docProps = {};
+  const userProps = {};
+  let openedDialogTitle = '';
+
+  const ctx = loadContext(['Utils.js', 'ReviewManager.js'], {
+    SpreadsheetApp: {
+      getActiveSpreadsheet: () => ({
+        getSheetByName: name => (name === 'Weekly Reflections' ? masterSheet : null),
+        getActiveSheet: () => masterSheet,
+      }),
+      openById: id => ({
+        getSheetByName: name => {
+          if (name !== 'Reflections') return null;
+          return id === '1ALICE_WB_ID_000000001' ? aliceTab : bobTab;
+        },
+        getSheets: () => [id === '1ALICE_WB_ID_000000001' ? aliceTab : bobTab],
+      }),
+      getUi: () => ({
+        showModalDialog: (_html, title) => {
+          openedDialogTitle = title;
+        },
+      }),
+    },
+    HtmlService: {
+      createHtmlOutputFromFile: () => ({
+        setWidth() { return this; },
+        setHeight() { return this; },
+      }),
+    },
+    PropertiesService: {
+      getDocumentProperties: () => ({
+        getProperty: k => docProps[k] || null,
+        setProperty: (k, v) => { docProps[k] = v; },
+      }),
+      getUserProperties: () => ({
+        getProperty: k => userProps[k] || null,
+        setProperty: (k, v) => { userProps[k] = v; },
+      }),
+    },
+    Session: { getScriptTimeZone: () => 'America/Chicago' },
+    Utilities: {
+      formatDate: (_d, _tz, fmt) => (fmt === 'MM/dd' ? '01/01' : '1/1 4:55 PM'),
+    },
+  });
+
+  const cfg = {
+    masterSheetName: 'Weekly Reflections',
+    headerRow: 1,
+    startRow: 2,
+    nameCol: 'A',
+    workbookCol: 'B',
+    weekLabel: 'Week 7',
+    studentSheetName: 'Reflections',
+    matchCol: 'A',
+    pullItems: [
+      { studentCol: 'B', label: 'Plan', masterHeaderPattern: '{{Week}} Plan' },
+      { studentCol: 'C', label: 'Reflection', masterHeaderPattern: '{{Week}} Reflection' },
+    ],
+    feedbackHeaderPattern: '{{Week}} Feedback',
+    studentFeedbackCol: 'D',
+    studentDateCol: 'E',
+    datePushedHeaderPattern: '{{Week}} Pushed',
+    writeMode: 'overwrite',
+  };
+
+  // 1. Preview & auto-create weekly columns
+  const preview = plain(ctx.previewReviewTargets({ ...cfg, createMissing: true }));
+  assert.equal(preview.totalStudents, 2);
+  assert.equal(preview.columns.createdCount, 4);
+  assert.equal(masterSheet._data[0][2], 'Week 7 Plan');
+  assert.equal(masterSheet._data[0][3], 'Week 7 Reflection');
+  assert.equal(masterSheet._data[0][4], 'Week 7 Feedback');
+  assert.equal(masterSheet._data[0][5], 'Week 7 Pushed');
+
+  // 2. Pull multi-cell answers for Alice (has answers) and Bob (blank)
+  const pullAlice = plain(
+    ctx.pullReviewSingleStudent({
+      row: 2,
+      name: 'Alice Chen',
+      workbookId: '1ALICE_WB_ID_000000001',
+      masterSheetName: 'Weekly Reflections',
+      studentSheetName: 'Reflections',
+      matchCol: 'A',
+      weekLabel: 'Week 7',
+      pullCols: preview.columns.pullCols,
+    })
+  );
+  assert.equal(pullAlice.status, 'pulled');
+  assert.equal(masterSheet._data[1][2], 'Finish lab 3 early');
+  assert.equal(masterSheet._data[1][3], 'Loops clicked this week!');
+
+  const pullBob = plain(
+    ctx.pullReviewSingleStudent({
+      row: 3,
+      name: 'Bob Patel',
+      workbookId: '1BOB_WB_ID_00000000002',
+      masterSheetName: 'Weekly Reflections',
+      studentSheetName: 'Reflections',
+      matchCol: 'A',
+      weekLabel: 'Week 7',
+      pullCols: preview.columns.pullCols,
+    })
+  );
+  assert.equal(pullBob.status, 'blank');
+
+  // 3. Open Review Deck & load data
+  ctx.openReviewDeckDialog(cfg);
+  assert.equal(openedDialogTitle, 'Review Deck — Week 7');
+  const deckData = plain(ctx.getReviewDeckData());
+  assert.equal(deckData.students.length, 2);
+  assert.equal(deckData.students[0].hasAnswer, true);
+  assert.equal(deckData.students[1].hasAnswer, false);
+
+  // 4. Save feedback from Review Deck with immediate push to student workbook
+  const saveRes = plain(
+    ctx.saveReviewDeckFeedback({
+      row: 2,
+      name: 'Alice Chen',
+      workbookId: '1ALICE_WB_ID_000000001',
+      feedbackText: 'Awesome progress on loops!',
+      pushNow: true,
+    })
+  );
+  assert.equal(saveRes.saved, true);
+  assert.equal(saveRes.pushed, true);
+  assert.equal(masterSheet._data[1][4], 'Awesome progress on loops!');
+  assert.equal(masterSheet._data[1][5], '1/1 4:55 PM');
+  assert.equal(aliceTab._data[2][3], 'Awesome progress on loops!');
+  assert.equal(aliceTab._data[2][4], '1/1 4:55 PM');
+
+  // 5. Quick comments persist
+  const qcRes = plain(ctx.saveQuickComments({ comments: ['Great job!', 'Add timeline'] }));
+  assert.deepEqual(qcRes.comments, ['Great job!', 'Add timeline']);
+});

@@ -31,11 +31,17 @@
         z-index: 20;
       }
       .tab-btn {
-        flex: 1 1 auto;
+        flex: 1 1 0;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 2px;
         border: none;
         background: transparent;
-        padding: 9px 3px 8px 3px;
-        font-size: 10.5px;
+        padding: 6px 2px 5px 2px;
+        font-size: 9.5px;
         font-weight: 600;
         color: #5f6368;
         border-bottom: 2px solid transparent;
@@ -43,8 +49,73 @@
         white-space: nowrap;
         transition: color 0.12s, background 0.12s;
       }
+      .tab-btn svg {
+        width: 15px;
+        height: 15px;
+        stroke: currentColor;
+        fill: none;
+        stroke-width: 2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        flex-shrink: 0;
+      }
       .tab-btn:hover { color: #202124; background: #f1f3f4; border-radius: 4px 4px 0 0; }
       .tab-btn.active { color: #1a73e8; border-bottom-color: #1a73e8; }
+      .setup-subbar {
+        display: none;
+        flex-shrink: 0;
+        background: #f8fafc;
+        border-bottom: 1px solid #e1e5eb;
+        padding: 5px 10px;
+        gap: 6px;
+      }
+      .setup-subbar.visible { display: flex; }
+      .setup-subbtn {
+        flex: 1;
+        padding: 5px 8px;
+        border: 1px solid #dadce0;
+        border-radius: 6px;
+        background: #ffffff;
+        color: #3c4043;
+        font-size: 11px;
+        font-weight: 600;
+        cursor: pointer;
+        text-align: center;
+      }
+      .setup-subbtn:hover { background: #f1f3f4; }
+      .setup-subbtn.active {
+        background: #e8f0fe;
+        border-color: #1a73e8;
+        color: #174ea6;
+      }
+      .rv-pull-row {
+        display: grid;
+        grid-template-columns: 52px 1fr 1fr 22px;
+        gap: 4px;
+        align-items: center;
+        margin-bottom: 5px;
+      }
+      .rv-pull-row input {
+        width: 100%;
+        padding: 4px 5px;
+        font-size: 11px;
+      }
+      .rv-col-summary {
+        background: #f8fafc;
+        border: 1px solid #e1e5eb;
+        border-radius: 6px;
+        padding: 6px 8px;
+        font-size: 10.5px;
+        color: #334155;
+        line-height: 1.5;
+        margin-top: 6px;
+      }
+      .rv-step-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 6px;
+        margin-bottom: 6px;
+      }
       .top-actions {
         display: flex;
         align-items: center;
@@ -892,17 +963,38 @@
 
     <!-- ==================== TOP NAVIGATION BAR ==================== -->
     <div class="topbar">
-      <button class="tab-btn active" data-tab="generator" onclick="switchTab('generator')">Generate</button>
-      <button class="tab-btn" data-tab="feedback" onclick="switchTab('feedback')">Feedback</button>
-      <button class="tab-btn" data-tab="copysheet" onclick="switchTab('copysheet')">Copy</button>
-      <button class="tab-btn" data-tab="email" onclick="switchTab('email')">Email</button>
-      <button class="tab-btn" data-tab="collect" onclick="switchTab('collect')">Collect</button>
+      <button class="tab-btn active" data-tab="setup" title="Setup: Generate &amp; Share or Copy Tabs" onclick="switchSetupTab()">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="12 2 2 7 12 12 22 7 12 2"></polygon><polyline points="2 17 12 22 22 17"></polyline><polyline points="2 12 12 17 22 12"></polyline></svg>
+        <span>Setup</span>
+      </button>
+      <button class="tab-btn" data-tab="review" title="Weekly Review: Pull Answers, Review Deck &amp; Push Feedback" onclick="switchTab('review')">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11l3 3L22 4"></path><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg>
+        <span>Review</span>
+      </button>
+      <button class="tab-btn" data-tab="feedback" title="Push Feedback columns to student workbooks" onclick="switchTab('feedback')">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+        <span>Push</span>
+      </button>
+      <button class="tab-btn" data-tab="collect" title="Pull student cells, Health Check &amp; Calendar Bookings" onclick="switchTab('collect')">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+        <span>Pull</span>
+      </button>
+      <button class="tab-btn" data-tab="email" title="Email summaries, Follow-up Replies &amp; Auto-Reminders" onclick="switchTab('email')">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22 6 12 13 2 6"></polyline></svg>
+        <span>Email</span>
+      </button>
       <div class="top-actions">
-        <button class="icon-btn" id="settingsToggleBtn" title="Course Defaults" onclick="toggleSettingsPanel()">
+        <button class="icon-btn" id="settingsToggleBtn" title="Course Defaults, Presets &amp; Sheet Sync" onclick="toggleSettingsPanel()">
           &#x2699;<span id="settingsDot" class="icon-dot"></span>
         </button>
         <button class="icon-btn" title="Refresh sheets &amp; columns" onclick="initAllTabs()">&#x21bb;</button>
       </div>
+    </div>
+
+    <!-- Setup Mode Sub-Bar (shown only when Setup tab is active) -->
+    <div id="setupSubbar" class="setup-subbar visible">
+      <button type="button" class="setup-subbtn active" id="setup-sub-generator" onclick="switchTab('generator')">Generate &amp; Share</button>
+      <button type="button" class="setup-subbtn" id="setup-sub-copysheet" onclick="switchTab('copysheet')">Copy Tabs</button>
     </div>
 
     <!-- ==================== SETTINGS VIEW: COURSE DEFAULTS & PRESETS ==================== -->
@@ -985,6 +1077,186 @@
           <button type="button" class="btn btn-primary btn-full" id="cfg-openSheetSyncBtn" onclick="cfgOpenSheetSyncHub()">Open Sheet Sync Hub&#x2026;</button>
           <div id="cfg-sheetSyncStatus" class="status-box" style="margin-top: 8px; margin-bottom: 0;"></div>
         </div>
+      </div>
+    </div>
+
+    <!-- ==================== TAB: WEEKLY REVIEW ROUND-TRIP ==================== -->
+    <div id="tab-review" class="panel">
+      <div class="panel-body">
+        <div class="preset-wrap">
+          <div class="preset-bar">
+            <select class="preset-select" id="rv-presetSelect" title="Switch saved weekly review preset">
+              <option value="">No saved presets yet</option>
+            </select>
+            <button type="button" class="preset-btn" id="rv-presetSaveBtn" title="Update selected preset" disabled>Save</button>
+            <button type="button" class="preset-btn" id="rv-presetNewBtn" title="Save as new preset">+</button>
+            <button type="button" class="preset-btn" id="rv-presetRenameBtn" title="Rename selected preset" disabled>&#x270E;</button>
+            <button type="button" class="preset-btn danger" id="rv-presetDelBtn" title="Delete selected preset" disabled>&#x2715;</button>
+          </div>
+          <div class="preset-new-row" id="rv-presetNewRow" style="display: none;">
+            <div class="preset-new-inputs">
+              <input type="text" id="rv-presetNameInput" placeholder="e.g. Weekly Plan &amp; Reflection" maxlength="80">
+              <button type="button" class="preset-btn primary" id="rv-presetCreateBtn">Save</button>
+              <button type="button" class="preset-btn" id="rv-presetCancelBtn">Cancel</button>
+            </div>
+            <div class="preset-status" id="rv-presetStatus"></div>
+          </div>
+        </div>
+
+        <details class="card" id="rv-rosterDetails">
+          <summary>
+            <span>Roster &amp; Filter</span>
+            <span class="summary-meta" id="rv-rosterMeta">Configure</span>
+          </summary>
+          <div class="details-body">
+            <div class="form-group">
+              <label for="rv-masterSheet">Master Sheet</label>
+              <select id="rv-masterSheet"><option value="">Loading...</option></select>
+            </div>
+            <div class="form-grid-3">
+              <div>
+                <label for="rv-headerRow">Header Row</label>
+                <input type="number" id="rv-headerRow" value="1" min="1">
+              </div>
+              <div>
+                <label for="rv-startRow">Start Row</label>
+                <input type="number" id="rv-startRow" value="2" min="1">
+              </div>
+              <div>
+                <label for="rv-endRow">End Row</label>
+                <input type="number" id="rv-endRow" placeholder="All" min="1">
+              </div>
+            </div>
+            <div class="form-inline" style="margin-top: 6px;">
+              <label for="rv-nameCol">Student Name Col</label>
+              <select id="rv-nameCol"><option value="">Loading...</option></select>
+            </div>
+            <div class="form-inline">
+              <label for="rv-workbookCol">Workbook (ID/URL)</label>
+              <select id="rv-workbookCol"><option value="">Loading...</option></select>
+            </div>
+            <div class="form-group" style="margin-top: 8px; border-top: 1px solid #eef1f5; padding-top: 8px;">
+              <label>Only Include If (Opt)</label>
+              <div class="filter-row">
+                <select id="rv-filterCol"><option value="">(All students)</option></select>
+                <select id="rv-filterOp" style="display: none;">
+                  <option value="is">is</option>
+                  <option value="is_not">is not</option>
+                  <option value="contains">contains</option>
+                  <option value="not_empty">is not blank</option>
+                  <option value="empty">is blank</option>
+                  <option value="checked">is checked</option>
+                  <option value="unchecked">is unchecked</option>
+                </select>
+                <input type="text" id="rv-filterValue" placeholder="Value..." style="display: none;">
+              </div>
+              <button type="button" class="mini-btn subtle" id="rv-addFilter2Btn" onclick="rvToggleFilter2(true)" style="margin-top: 5px; display: none;">+ AND condition</button>
+              <div id="rv-filter2Wrap" style="display: none; margin-top: 6px;">
+                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 3px;">
+                  <span style="font-size: 10px; font-weight: 700; color: #1a73e8;">AND</span>
+                  <button type="button" class="mini-btn subtle" onclick="rvToggleFilter2(false)">Remove</button>
+                </div>
+                <div class="filter-row">
+                  <select id="rv-filter2Col"><option value="">(None)</option></select>
+                  <select id="rv-filter2Op" style="display: none;">
+                    <option value="is">is</option>
+                    <option value="is_not">is not</option>
+                    <option value="contains">contains</option>
+                    <option value="not_empty">is not blank</option>
+                    <option value="empty">is blank</option>
+                    <option value="checked">is checked</option>
+                    <option value="unchecked">is unchecked</option>
+                  </select>
+                  <input type="text" id="rv-filter2Value" placeholder="Value..." style="display: none;">
+                </div>
+              </div>
+            </div>
+            <label class="checkbox-label" style="margin-top: 4px;">
+              <input type="checkbox" id="rv-selectedOnly">
+              <span>Selected rows only</span>
+            </label>
+          </div>
+        </details>
+
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Weekly Activity Pattern</div>
+            <button type="button" class="mini-btn subtle" onclick="rvCheckColumns(true)" title="Create any missing columns on your master sheet now">Create Cols</button>
+          </div>
+
+          <div class="form-group">
+            <label for="rv-weekLabel">Week / Match Label <span class="help-tip" tabindex="0" data-tip="Change just this value each week (e.g. Week 7). It matches the row in each student's workbook AND replaces {{Week}} in your master column headers.">?</span></label>
+            <input type="text" id="rv-weekLabel" placeholder="e.g. Week 7">
+          </div>
+
+          <div class="form-grid-2">
+            <div>
+              <label for="rv-studentSheetName">Student Tab Name</label>
+              <input type="text" id="rv-studentSheetName" placeholder="e.g. Reflections">
+            </div>
+            <div>
+              <label for="rv-matchCol">Match Col <span class="help-tip" tabindex="0" data-tip="Column in the student's tab that holds the week label (e.g. A).">?</span></label>
+              <input type="text" id="rv-matchCol" value="A" placeholder="A">
+            </div>
+          </div>
+
+          <div style="margin-top: 10px; border-top: 1px solid #eef1f5; padding-top: 8px;">
+            <div class="card-header" style="margin-bottom: 4px;">
+              <label style="margin: 0;">Pull Cells (Same Row)</label>
+              <button type="button" class="mini-btn" onclick="rvAddPullRow()">+ Add Cell</button>
+            </div>
+            <div style="display: grid; grid-template-columns: 52px 1fr 1fr 22px; gap: 4px; font-size: 10px; color: #5f6368; margin-bottom: 3px;">
+              <span>Stu Col</span>
+              <span>Label</span>
+              <span>Master Header</span>
+              <span></span>
+            </div>
+            <div id="rv-pullRows"></div>
+          </div>
+
+          <div style="margin-top: 8px; border-top: 1px solid #eef1f5; padding-top: 8px;">
+            <label style="margin-bottom: 4px;">Push Feedback (Same Row)</label>
+            <div class="form-grid-2">
+              <div>
+                <label for="rv-feedbackPattern" style="font-weight: 400; font-size: 10.5px;">Master Header Pattern</label>
+                <input type="text" id="rv-feedbackPattern" value="{{Week}} Feedback" placeholder="{{Week}} Feedback">
+              </div>
+              <div>
+                <label for="rv-studentFeedbackCol" style="font-weight: 400; font-size: 10.5px;">Student Feedback Col</label>
+                <input type="text" id="rv-studentFeedbackCol" value="D" placeholder="D">
+              </div>
+            </div>
+            <div class="form-grid-2" style="margin-top: 6px;">
+              <div>
+                <label for="rv-writeMode" style="font-weight: 400; font-size: 10.5px;">Write Mode</label>
+                <select id="rv-writeMode">
+                  <option value="overwrite">Overwrite</option>
+                  <option value="append">Append [MM/dd]</option>
+                  <option value="skip_non_empty">Skip if filled</option>
+                </select>
+              </div>
+              <div>
+                <label for="rv-studentDateCol" style="font-weight: 400; font-size: 10.5px;">Student Date Col (Opt)</label>
+                <input type="text" id="rv-studentDateCol" placeholder="e.g. E">
+              </div>
+            </div>
+            <div class="form-group" style="margin-top: 6px; margin-bottom: 0;">
+              <label for="rv-datePushedPattern" style="font-weight: 400; font-size: 10.5px;">Master Date Pushed Header (Opt)</label>
+              <input type="text" id="rv-datePushedPattern" placeholder="e.g. {{Week}} Pushed (leave blank to skip)">
+            </div>
+          </div>
+
+          <div id="rv-colPreview" class="rv-col-summary">Enter a Week Label to preview columns.</div>
+        </div>
+      </div>
+
+      <div class="panel-footer">
+        <div id="rv-status" class="status-box" style="margin-bottom: 7px;"></div>
+        <div class="rv-step-grid">
+          <button type="button" class="btn btn-secondary" id="rv-pullBtn" onclick="rvRunPull()">1. Pull Answers</button>
+          <button type="button" class="btn btn-primary" id="rv-deckBtn" onclick="rvOpenDeck()">2. Review Deck</button>
+        </div>
+        <button type="button" class="btn btn-success btn-full" id="rv-pushBtn" onclick="rvRunPush()">3. Push Feedback to Workbooks &#x2192;</button>
       </div>
     </div>
 
@@ -2315,18 +2587,34 @@ Here is a summary of what I currently have recorded for your work in the course.
         return cols;
       }
 
-      const VALID_TABS = ['generator', 'feedback', 'copysheet', 'email', 'collect'];
+      const VALID_TABS = ['generator', 'copysheet', 'review', 'feedback', 'collect', 'email'];
+      let lastSetupSubTab = 'generator';
+
+      function switchSetupTab() {
+        switchTab(lastSetupSubTab || 'generator');
+      }
 
       function switchTab(tabId) {
         const target = VALID_TABS.includes(tabId) ? tabId : 'generator';
         lastActiveTab = target;
+        if (target === 'generator' || target === 'copysheet') {
+          lastSetupSubTab = target;
+        }
         try {
           localStorage.setItem('wbTools.lastActiveTab', target);
         } catch (e) {}
         document.getElementById('settingsToggleBtn').classList.remove('active');
+        const isSetup = target === 'generator' || target === 'copysheet';
         document.querySelectorAll('.tab-btn').forEach(btn => {
-          btn.classList.toggle('active', btn.dataset.tab === target);
+          const isMatch = isSetup ? btn.dataset.tab === 'setup' : btn.dataset.tab === target;
+          btn.classList.toggle('active', isMatch);
         });
+        const subbar = document.getElementById('setupSubbar');
+        if (subbar) {
+          subbar.classList.toggle('visible', isSetup);
+          document.getElementById('setup-sub-generator').classList.toggle('active', target === 'generator');
+          document.getElementById('setup-sub-copysheet').classList.toggle('active', target === 'copysheet');
+        }
         document.querySelectorAll('.panel').forEach(panel => {
           panel.classList.toggle('active', panel.id === 'tab-' + target);
         });
@@ -2340,6 +2628,8 @@ Here is a summary of what I currently have recorded for your work in the course.
         }
         document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
         document.querySelectorAll('.panel').forEach(panel => panel.classList.remove('active'));
+        const subbar = document.getElementById('setupSubbar');
+        if (subbar) subbar.classList.remove('visible');
         document.getElementById('tab-settings').classList.add('active');
         document.getElementById('settingsToggleBtn').classList.add('active');
         cfgRefreshDriveSummary();
@@ -2405,6 +2695,17 @@ Here is a summary of what I currently have recorded for your work in the course.
               ? (document.getElementById('cal-destCol').value ? `Booking:${document.getElementById('cal-destCol').value}` : '')
               : (document.getElementById('col-idCol').value ? `WB:${document.getElementById('col-idCol').value}` : ''))
         );
+
+        const rvMetaEl = document.getElementById('rv-rosterMeta');
+        if (rvMetaEl) {
+          rvMetaEl.textContent = formatRangeMeta(
+            document.getElementById('rv-masterSheet').value,
+            document.getElementById('rv-startRow').value,
+            document.getElementById('rv-endRow').value,
+            rvFilterSummary() ||
+              (document.getElementById('rv-workbookCol').value ? `WB:${document.getElementById('rv-workbookCol').value}` : '')
+          );
+        }
       }
 
       /**
@@ -2793,10 +3094,11 @@ Here is a summary of what I currently have recorded for your work in the course.
         }
       }
 
-      // ==================== NAMED PRESETS ENGINE (ALL 5 TABS) ====================
-      const PRESET_TOOLS = ['generator', 'feedback', 'copysheet', 'email', 'collect'];
+      // ==================== NAMED PRESETS ENGINE (ALL 6 TOOLS) ====================
+      const PRESET_TOOLS = ['generator', 'review', 'feedback', 'copysheet', 'email', 'collect'];
       let presetState = {
         generator: { activePreset: '', presets: {} },
+        review: { activePreset: '', presets: {} },
         feedback: { activePreset: '', presets: {} },
         copysheet: { activePreset: '', presets: {} },
         email: { activePreset: '', presets: {} },
@@ -2808,6 +3110,7 @@ Here is a summary of what I currently have recorded for your work in the course.
       function getPresetAdapter(tool) {
         const adapters = {
           generator: { prefix: 'gen', hasTemplate: true, collect: genCollectSettings, apply: genApplyConfig },
+          review: { prefix: 'rv', hasTemplate: false, collect: rvCollectConfig, apply: rvApplyConfig },
           feedback: { prefix: 'fb', hasTemplate: true, collect: fbCollectOptions, apply: fbApplyConfig },
           copysheet: { prefix: 'cs', hasTemplate: true, collect: csCollectSettings, apply: csApplyConfig },
           email: { prefix: 'em', hasTemplate: false, collect: emCollectOptions, apply: emApplyConfig },
@@ -6220,6 +6523,380 @@ Here is a summary of what I currently have recorded for your work in the course.
         }
       }
 
+      // ==================== WEEKLY REVIEW ROUND-TRIP TAB ====================
+      let rvCheckTimer = null;
+
+      function rvSyncFilterVisibility() {
+        syncFilterPair('rv');
+      }
+
+      function rvToggleFilter2(show) {
+        const wrap = document.getElementById('rv-filter2Wrap');
+        const btn = document.getElementById('rv-addFilter2Btn');
+        if (!show) {
+          document.getElementById('rv-filter2Col').value = '';
+          document.getElementById('rv-filter2Value').value = '';
+        }
+        if (wrap) wrap.style.display = show ? 'block' : 'none';
+        if (btn) btn.style.display = show ? 'none' : (document.getElementById('rv-filterCol').value ? 'inline-block' : 'none');
+        rvSyncFilterVisibility();
+        rvSaveSettings();
+      }
+
+      function rvFilterSummary() {
+        return formatFilterSummary('rv');
+      }
+
+      function rvAddPullRow(studentCol = '', label = '', masterHeaderPattern = '') {
+        const box = document.getElementById('rv-pullRows');
+        const row = document.createElement('div');
+        row.className = 'rv-pull-row';
+
+        const colInp = document.createElement('input');
+        colInp.type = 'text';
+        colInp.className = 'js-rv-scol';
+        colInp.placeholder = 'B';
+        colInp.value = studentCol;
+        colInp.addEventListener('input', rvDebouncedCheckColumns);
+
+        const lblInp = document.createElement('input');
+        lblInp.type = 'text';
+        lblInp.className = 'js-rv-lbl';
+        lblInp.placeholder = 'Plan';
+        lblInp.value = label;
+        lblInp.addEventListener('input', rvDebouncedCheckColumns);
+
+        const patInp = document.createElement('input');
+        patInp.type = 'text';
+        patInp.className = 'js-rv-pat';
+        patInp.placeholder = '{{Week}} Plan';
+        patInp.value = masterHeaderPattern;
+        patInp.addEventListener('input', rvDebouncedCheckColumns);
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'map-del';
+        delBtn.textContent = '✕';
+        delBtn.title = 'Remove pull cell';
+        delBtn.onclick = () => {
+          if (document.querySelectorAll('#rv-pullRows .rv-pull-row').length <= 1) return;
+          row.remove();
+          rvSaveSettings();
+          rvCheckColumns(false);
+        };
+
+        row.appendChild(colInp);
+        row.appendChild(lblInp);
+        row.appendChild(patInp);
+        row.appendChild(delBtn);
+        box.appendChild(row);
+      }
+
+      function rvCollectPullItems() {
+        return Array.from(document.querySelectorAll('#rv-pullRows .rv-pull-row'))
+          .map(r => ({
+            studentCol: r.querySelector('.js-rv-scol').value.trim().toUpperCase(),
+            label: r.querySelector('.js-rv-lbl').value.trim(),
+            masterHeaderPattern: r.querySelector('.js-rv-pat').value.trim()
+          }))
+          .filter(it => it.studentCol || it.label || it.masterHeaderPattern);
+      }
+
+      function rvCollectConfig() {
+        return {
+          masterSheetName: document.getElementById('rv-masterSheet').value,
+          headerRow: parseInt(document.getElementById('rv-headerRow').value, 10) || 1,
+          startRow: parseInt(document.getElementById('rv-startRow').value, 10) || 2,
+          endRow: document.getElementById('rv-endRow').value.trim(),
+          nameCol: document.getElementById('rv-nameCol').value,
+          workbookCol: document.getElementById('rv-workbookCol').value,
+          filterCol: document.getElementById('rv-filterCol').value,
+          filterOp: document.getElementById('rv-filterOp').value,
+          filterValue: document.getElementById('rv-filterValue').value,
+          filter2Col: document.getElementById('rv-filter2Col').value,
+          filter2Op: document.getElementById('rv-filter2Op').value,
+          filter2Value: document.getElementById('rv-filter2Value').value,
+          selectedOnly: document.getElementById('rv-selectedOnly').checked,
+          weekLabel: document.getElementById('rv-weekLabel').value.trim(),
+          studentSheetName: document.getElementById('rv-studentSheetName').value.trim(),
+          matchCol: document.getElementById('rv-matchCol').value.trim().toUpperCase() || 'A',
+          pullItems: rvCollectPullItems(),
+          feedbackHeaderPattern: document.getElementById('rv-feedbackPattern').value.trim() || '{{Week}} Feedback',
+          studentFeedbackCol: document.getElementById('rv-studentFeedbackCol').value.trim().toUpperCase() || 'D',
+          writeMode: document.getElementById('rv-writeMode').value || 'overwrite',
+          studentDateCol: document.getElementById('rv-studentDateCol').value.trim().toUpperCase(),
+          datePushedHeaderPattern: document.getElementById('rv-datePushedPattern').value.trim()
+        };
+      }
+
+      async function rvSaveSettings() {
+        const cfg = rvCollectConfig();
+        updateAllSummaryBadges();
+        presetUpdateDirtyState('review');
+        try {
+          await callBackend('saveReviewSettings', cfg);
+        } catch (_) {}
+      }
+
+      async function rvLoadColumns(savedOverride, { resetForNewSheet = false } = {}) {
+        const sheetName = document.getElementById('rv-masterSheet').value;
+        const headerRow = document.getElementById('rv-headerRow').value || 1;
+        if (!sheetName) return;
+        try {
+          const cols = await fetchSheetColumnsCached(sheetName, headerRow, { forceRefresh: resetForNewSheet });
+          const saved = savedOverride || {};
+          const curName = resetForNewSheet ? '' : (saved.nameCol || document.getElementById('rv-nameCol').value);
+          const curWb = resetForNewSheet ? '' : (saved.workbookCol || document.getElementById('rv-workbookCol').value);
+
+          populateColSelect(document.getElementById('rv-nameCol'), cols, {
+            includeNone: false,
+            selectedValue: curName || guessColumnLetter(cols, /name|student/i, 0)
+          });
+          populateColSelect(document.getElementById('rv-workbookCol'), cols, {
+            includeNone: false,
+            allowRoster: true,
+            selectedValue:
+              curWb ||
+              rosterFallbackIfConfigured(
+                sheetName,
+                guessColumnLetter(cols, /workbook|wkbk|tracker|sheet.*(?:id|url|link)|file.*(?:id|url|link)/i)
+              ) ||
+              guessColumnLetter(cols, /workbook/i, 1)
+          });
+          populateFilterPair('rv', cols, saved, resetForNewSheet);
+          updateAllSummaryBadges();
+        } catch (_) {}
+      }
+
+      async function rvApplyConfig(cfg) {
+        const s = cfg || {};
+        const sheetSel = document.getElementById('rv-masterSheet');
+        if (s.masterSheetName && Array.from(sheetSel.options).some(o => o.value === s.masterSheetName)) {
+          sheetSel.value = s.masterSheetName;
+        }
+        if (s.headerRow) document.getElementById('rv-headerRow').value = s.headerRow;
+        if (s.startRow) document.getElementById('rv-startRow').value = s.startRow;
+        document.getElementById('rv-endRow').value = s.endRow || '';
+        document.getElementById('rv-selectedOnly').checked = Boolean(s.selectedOnly);
+        document.getElementById('rv-weekLabel').value = s.weekLabel || '';
+        document.getElementById('rv-studentSheetName').value = s.studentSheetName || '';
+        document.getElementById('rv-matchCol').value = s.matchCol || 'A';
+        document.getElementById('rv-feedbackPattern').value = s.feedbackHeaderPattern || '{{Week}} Feedback';
+        document.getElementById('rv-studentFeedbackCol').value = s.studentFeedbackCol || 'D';
+        document.getElementById('rv-writeMode').value = s.writeMode || 'overwrite';
+        document.getElementById('rv-studentDateCol').value = s.studentDateCol || '';
+        document.getElementById('rv-datePushedPattern').value = s.datePushedHeaderPattern || '';
+
+        const pullBox = document.getElementById('rv-pullRows');
+        pullBox.innerHTML = '';
+        const items =
+          Array.isArray(s.pullItems) && s.pullItems.length > 0
+            ? s.pullItems
+            : [
+                { studentCol: 'B', label: 'Plan', masterHeaderPattern: '{{Week}} Plan' },
+                { studentCol: 'C', label: 'Reflection', masterHeaderPattern: '{{Week}} Reflection' }
+              ];
+        items.forEach(it => rvAddPullRow(it.studentCol, it.label, it.masterHeaderPattern));
+
+        await rvLoadColumns(s);
+        await rvCheckColumns(false);
+      }
+
+      async function rvInit() {
+        try {
+          const [info, saved] = await Promise.all([
+            callBackend('getSheetInfo'),
+            callBackend('getSavedReviewSettings')
+          ]);
+          const sel = document.getElementById('rv-masterSheet');
+          sel.innerHTML = '';
+          (info.sheets || []).forEach(name => {
+            const opt = document.createElement('option');
+            opt.value = name;
+            opt.text = name;
+            sel.appendChild(opt);
+          });
+          if (info.activeSheet) sel.value = info.activeSheet;
+          await rvApplyConfig(saved || {});
+        } catch (err) {
+          document.getElementById('rv-status').textContent = 'Init error: ' + err.message;
+        }
+      }
+
+      function rvDebouncedCheckColumns() {
+        clearTimeout(rvCheckTimer);
+        rvCheckTimer = setTimeout(() => {
+          rvSaveSettings();
+          rvCheckColumns(false);
+        }, 280);
+      }
+
+      async function rvCheckColumns(createMissing) {
+        const previewEl = document.getElementById('rv-colPreview');
+        const cfg = rvCollectConfig();
+        if (!cfg.weekLabel) {
+          previewEl.innerHTML = 'Enter a <strong>Week / Match Label</strong> (e.g. <code>Week 7</code>) to preview master columns.';
+          return null;
+        }
+        try {
+          const res = await callBackend('ensureReviewColumns', Object.assign({}, cfg, { createMissing: Boolean(createMissing) }));
+          const lines = [];
+          (res.pullCols || []).forEach(c => {
+            const badge = c.exists
+              ? `<span style="color:#137333;font-weight:700;">Col ${escapeHtml(c.masterCol)} &#x2713;</span>`
+              : `<span style="color:#b06000;font-weight:600;">will create</span>`;
+            lines.push(`<div>&#x2193; <strong>${escapeHtml(c.headerName)}</strong> (${escapeHtml(c.studentCol)}) &rarr; ${badge}</div>`);
+          });
+          if (res.feedbackCol) {
+            const c = res.feedbackCol;
+            const badge = c.exists
+              ? `<span style="color:#137333;font-weight:700;">Col ${escapeHtml(c.masterCol)} &#x2713;</span>`
+              : `<span style="color:#b06000;font-weight:600;">will create</span>`;
+            lines.push(`<div>&#x2191; <strong>${escapeHtml(c.headerName)}</strong> &rarr; Stu ${escapeHtml(cfg.studentFeedbackCol)} (${badge})</div>`);
+          }
+          if (res.datePushedCol) {
+            const c = res.datePushedCol;
+            const badge = c.exists
+              ? `<span style="color:#137333;font-weight:700;">Col ${escapeHtml(c.masterCol)} &#x2713;</span>`
+              : `<span style="color:#b06000;font-weight:600;">will create</span>`;
+            lines.push(`<div>&#x1F4C5; <strong>${escapeHtml(c.headerName)}</strong> (${badge})</div>`);
+          }
+          previewEl.innerHTML = lines.join('') || 'No columns configured.';
+          if (createMissing && res.createdCount > 0) {
+            document.getElementById('rv-status').innerHTML = `<span style="color:#137333;">Created ${res.createdCount} column(s) on ${escapeHtml(cfg.masterSheetName)}.</span>`;
+          }
+          return res;
+        } catch (err) {
+          previewEl.innerHTML = `<span style="color:#c5221f;">${escapeHtml(err.message)}</span>`;
+          return null;
+        }
+      }
+
+      async function rvRunPull() {
+        const cfg = rvCollectConfig();
+        const statusDiv = document.getElementById('rv-status');
+        if (!cfg.weekLabel || !cfg.studentSheetName) {
+          statusDiv.innerHTML = '<span style="color:#c5221f;">Enter both Week / Match Label and Student Tab Name first.</span>';
+          return;
+        }
+
+        await withPanelLock('#tab-review', async () => {
+          statusDiv.innerHTML = 'Preparing columns &amp; scanning students…';
+          const preview = await callBackend('previewReviewTargets', Object.assign({}, cfg, { createMissing: true }));
+          await rvCheckColumns(false);
+          const targets = preview.targets || [];
+          const pullCols = (preview.columns && preview.columns.pullCols) || [];
+
+          if (targets.length === 0) {
+            statusDiv.innerHTML = '<span style="color:#b06000;">No matching students found.</span>';
+            return;
+          }
+          if (pullCols.length === 0) {
+            statusDiv.innerHTML = '<span style="color:#c5221f;">Add at least one Pull Cell first.</span>';
+            return;
+          }
+
+          await runBatchWithProgress({
+            items: targets,
+            statusDiv: statusDiv,
+            panelSelector: '#tab-review',
+            actionLabel: `Pulling ${cfg.weekLabel}`,
+            doneVerb: 'Processed',
+            formatItemLabel: t => `Row ${t.row} (${t.name})`,
+            processItem: async t => {
+              const res = await callBackend('pullReviewSingleStudent', {
+                row: t.row,
+                name: t.name,
+                workbookId: t.workbookId,
+                masterSheetName: cfg.masterSheetName,
+                studentSheetName: cfg.studentSheetName,
+                matchCol: cfg.matchCol,
+                weekLabel: cfg.weekLabel,
+                pullCols: pullCols
+              });
+              if (res.status === 'error' || res.status === 'not_found') {
+                return { success: false, errors: [`Row ${t.row} (${t.name}): ${res.detail}`] };
+              }
+              return { success: true };
+            }
+          });
+        });
+      }
+
+      async function rvOpenDeck() {
+        const cfg = rvCollectConfig();
+        const statusDiv = document.getElementById('rv-status');
+        if (!cfg.weekLabel) {
+          statusDiv.innerHTML = '<span style="color:#c5221f;">Enter a Week / Match Label first.</span>';
+          return;
+        }
+        await withPanelLock('#tab-review', async () => {
+          statusDiv.innerHTML = 'Opening Review Deck…';
+          try {
+            await callBackend('openReviewDeckDialog', cfg);
+            await rvCheckColumns(false);
+            statusDiv.innerHTML = `<span style="color:#137333;">Review Deck opened for ${escapeHtml(cfg.weekLabel)}.</span>`;
+          } catch (err) {
+            statusDiv.innerHTML = `<span style="color:#c5221f;">Error: ${escapeHtml(err.message)}</span>`;
+          }
+        });
+      }
+
+      async function rvRunPush() {
+        const cfg = rvCollectConfig();
+        const statusDiv = document.getElementById('rv-status');
+        if (!cfg.weekLabel || !cfg.studentSheetName || !cfg.studentFeedbackCol) {
+          statusDiv.innerHTML = '<span style="color:#c5221f;">Enter Week Label, Student Tab Name, and Student Feedback Col first.</span>';
+          return;
+        }
+
+        await withPanelLock('#tab-review', async () => {
+          statusDiv.innerHTML = 'Scanning students for feedback to push…';
+          const preview = await callBackend('previewReviewTargets', Object.assign({}, cfg, { createMissing: true }));
+          const targets = preview.targets || [];
+          const fbCol = preview.columns && preview.columns.feedbackCol;
+          const dateCol = preview.columns && preview.columns.datePushedCol;
+
+          if (targets.length === 0) {
+            statusDiv.innerHTML = '<span style="color:#b06000;">No matching students found.</span>';
+            return;
+          }
+          if (!fbCol || !fbCol.colIndex) {
+            statusDiv.innerHTML = '<span style="color:#c5221f;">Feedback column not found.</span>';
+            return;
+          }
+
+          await runBatchWithProgress({
+            items: targets,
+            statusDiv: statusDiv,
+            panelSelector: '#tab-review',
+            actionLabel: `Pushing ${cfg.weekLabel} Feedback`,
+            doneVerb: 'Processed',
+            formatItemLabel: t => `Row ${t.row} (${t.name})`,
+            processItem: async t => {
+              const res = await callBackend('pushReviewSingleStudent', {
+                row: t.row,
+                name: t.name,
+                workbookId: t.workbookId,
+                masterSheetName: cfg.masterSheetName,
+                feedbackColIndex: fbCol.colIndex,
+                datePushedColIndex: dateCol ? dateCol.colIndex : null,
+                studentSheetName: cfg.studentSheetName,
+                matchCol: cfg.matchCol,
+                weekLabel: cfg.weekLabel,
+                studentFeedbackCol: cfg.studentFeedbackCol,
+                studentDateCol: cfg.studentDateCol,
+                writeMode: cfg.writeMode
+              });
+              if (res.status === 'error' || res.status === 'not_found') {
+                return { success: false, errors: [`Row ${t.row} (${t.name}): ${res.detail}`] };
+              }
+              return { success: true };
+            }
+          });
+        });
+      }
+
       async function initAllTabs() {
         showSidebarLoader('Preparing your workspace…');
         setLoaderStep(1);
@@ -6228,7 +6905,7 @@ Here is a summary of what I currently have recorded for your work in the course.
           await Promise.allSettled([cfgInit(), presetInitAll()]);
           setLoaderStep(2);
           showSidebarLoader('Loading columns for all tabs…');
-          await Promise.allSettled([genInit(), fbInit(), csInit(), emInit(), colInit()]);
+          await Promise.allSettled([genInit(), rvInit(), fbInit(), csInit(), emInit(), colInit()]);
           try { updateAllSummaryBadges(); } catch (e) {}
           try { presetRenderAll(); } catch (e) {}
           try { emPopulatePreSyncCalDropdown(); } catch (e) {}
@@ -6272,6 +6949,36 @@ Here is a summary of what I currently have recorded for your work in the course.
         // Course Defaults — Central Roster Sheet
         document.getElementById('cfg-rosterSheetName').addEventListener('change', () => cfgLoadRosterColumns());
         document.getElementById('cfg-rosterHeaderRow').addEventListener('change', () => cfgLoadRosterColumns());
+
+        // Review (Weekly Round-Trip)
+        document.getElementById('rv-masterSheet').addEventListener('change', async () => {
+          await rvLoadColumns(null, { resetForNewSheet: true });
+          rvSaveSettings();
+          rvCheckColumns(false);
+        });
+        document.getElementById('rv-headerRow').addEventListener('change', async () => {
+          await rvLoadColumns(null, { resetForNewSheet: true });
+          rvSaveSettings();
+          rvCheckColumns(false);
+        });
+        ['rv-filterCol', 'rv-filterOp', 'rv-filter2Col', 'rv-filter2Op'].forEach(id => {
+          document.getElementById(id).addEventListener('change', rvSyncFilterVisibility);
+        });
+        ['rv-weekLabel', 'rv-feedbackPattern', 'rv-datePushedPattern'].forEach(id => {
+          document.getElementById(id).addEventListener('input', rvDebouncedCheckColumns);
+        });
+        document.getElementById('tab-review').addEventListener('change', e => {
+          if (
+            e.target &&
+            e.target.matches('input, select') &&
+            !e.target.closest('.preset-wrap') &&
+            e.target.id !== 'rv-masterSheet' &&
+            e.target.id !== 'rv-headerRow'
+          ) {
+            rvSaveSettings();
+            rvCheckColumns(false);
+          }
+        });
 
         // Generator
         document.getElementById('gen-sheetName').addEventListener('change', async () => {

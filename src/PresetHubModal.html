@@ -353,10 +353,11 @@
       <div class="filter-pills" id="hub-filterPills">
         <button type="button" class="pill active" data-tool="all" onclick="setToolFilter('all')">All</button>
         <button type="button" class="pill" data-tool="generator" onclick="setToolFilter('generator')">Generate</button>
-        <button type="button" class="pill" data-tool="feedback" onclick="setToolFilter('feedback')">Feedback</button>
         <button type="button" class="pill" data-tool="copysheet" onclick="setToolFilter('copysheet')">Copy</button>
+        <button type="button" class="pill" data-tool="review" onclick="setToolFilter('review')">Review</button>
+        <button type="button" class="pill" data-tool="feedback" onclick="setToolFilter('feedback')">Push</button>
+        <button type="button" class="pill" data-tool="collect" onclick="setToolFilter('collect')">Pull</button>
         <button type="button" class="pill" data-tool="email" onclick="setToolFilter('email')">Email</button>
-        <button type="button" class="pill" data-tool="collect" onclick="setToolFilter('collect')">Collect</button>
       </div>
       <div class="toolbar-right">
         <label class="reset-check" title="Clears Course Label, Calendar Date Range, End Row, and template URL overrides when loading into a new course">
@@ -425,13 +426,14 @@
     </div>
 
     <script>
-      const TOOLS = ['generator', 'feedback', 'copysheet', 'email', 'collect'];
+      const TOOLS = ['generator', 'copysheet', 'review', 'feedback', 'collect', 'email'];
       const TOOL_LABELS = {
         generator: 'Generate',
-        feedback: 'Feedback',
         copysheet: 'Copy Sheet',
-        email: 'Email',
-        collect: 'Collect'
+        review: 'Review',
+        feedback: 'Push',
+        collect: 'Pull',
+        email: 'Email'
       };
       const QUICK_FIELD_DEFS = [
         { key: 'subject', label: 'Email Subject', type: 'text' },

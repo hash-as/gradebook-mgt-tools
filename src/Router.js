@@ -106,6 +106,18 @@ const ACTION_REGISTRY = {
   getSheetHeaderDiff: (payload) => getSheetHeaderDiff(payload),
   syncTabOrderBetweenWorkbooks: (payload) => syncTabOrderBetweenWorkbooks(payload),
   syncSheetsBetweenWorkbooks: (payload) => syncSheetsBetweenWorkbooks(payload),
+
+  // Weekly Review Round-Trip & Review Deck (ReviewManager.js)
+  getSavedReviewSettings: () => getSavedReviewSettings(),
+  saveReviewSettings: (payload) => saveReviewSettings(payload),
+  saveQuickComments: (payload) => saveQuickComments(payload),
+  ensureReviewColumns: (payload) => ensureReviewColumns(payload),
+  previewReviewTargets: (payload) => previewReviewTargets(payload),
+  pullReviewSingleStudent: (payload) => pullReviewSingleStudent(payload),
+  openReviewDeckDialog: (payload) => openReviewDeckDialog(payload),
+  getReviewDeckData: () => getReviewDeckData(),
+  saveReviewDeckFeedback: (payload) => saveReviewDeckFeedback(payload),
+  pushReviewSingleStudent: (payload) => pushReviewSingleStudent(payload),
 };
 
 /**

@@ -1,0 +1,604 @@
+/**
+ * Weekly Review Round-Trip Manager (Pull → Review Deck → Push Feedback)
+ *
+ * Designed for recurring weekly activities stored on ONE tab in each student's
+ * workbook (one row per week, matched by Match Col + Week Label), where the
+ * instructor pulls 1+ answer cells (e.g. Plan & Reflection) into separate
+ * weekly columns on one master sheet, reviews them (in the sheet or in the
+ * SpeedGrader-style Review Deck modal), and pushes feedback back to the exact
+ * same matched row in each student's workbook.
+ */
+
+const REVIEW_SETTINGS_KEY_ = 'REVIEW_SETTINGS';
+const REVIEW_QUICK_COMMENTS_KEY_ = 'REVIEW_QUICK_COMMENTS';
+const ACTIVE_REVIEW_DECK_CTX_KEY_ = 'ACTIVE_REVIEW_DECK_CTX';
+
+const DEFAULT_QUICK_COMMENTS_ = [
+  'Great specificity and clear plan!',
+  'Nice reflection on what worked and what to adjust.',
+  'Try adding a concrete next step or deadline for this week.',
+  'Please expand a bit more on your reflection next time.',
+];
+
+/* ==================== SETTINGS & QUICK COMMENTS ==================== */
+
+function getSavedReviewSettings() {
+  const props = PropertiesService.getDocumentProperties();
+  const raw = props.getProperty(REVIEW_SETTINGS_KEY_);
+  if (!raw) return {};
+  try {
+    return JSON.parse(raw) || {};
+  } catch (_) {
+    return {};
+  }
+}
+
+function saveReviewSettings(config) {
+  const props = PropertiesService.getDocumentProperties();
+  props.setProperty(REVIEW_SETTINGS_KEY_, JSON.stringify(config || {}));
+  return { saved: true };
+}
+
+function getQuickComments_() {
+  const props = PropertiesService.getDocumentProperties();
+  const raw = props.getProperty(REVIEW_QUICK_COMMENTS_KEY_);
+  if (!raw) return DEFAULT_QUICK_COMMENTS_.slice();
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter(c => String(c || '').trim()) : DEFAULT_QUICK_COMMENTS_.slice();
+  } catch (_) {
+    return DEFAULT_QUICK_COMMENTS_.slice();
+  }
+}
+
+function saveQuickComments(payload) {
+  const list = Array.isArray(payload && payload.comments) ? payload.comments : [];
+  const cleaned = list.map(c => String(c || '').trim()).filter(Boolean).slice(0, 30);
+  PropertiesService.getDocumentProperties().setProperty(REVIEW_QUICK_COMMENTS_KEY_, JSON.stringify(cleaned));
+  return { comments: cleaned };
+}
+
+/* ==================== COLUMN RESOLUTION ==================== */
+
+function applyWeekPattern_(pattern, weekLabel) {
+  const pat = String(pattern || '').trim();
+  const wk = String(weekLabel || '').trim();
+  if (!pat) return '';
+  return pat.replace(/\{\{\s*week\s*\}\}/gi, wk).replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * Resolves (and optionally creates) the weekly Pull, Feedback, and Date Pushed columns
+ * on the master sheet based on either explicit column letters or {{Week}} header patterns.
+ */
+function resolveReviewColumns_(masterSheet, config, createMissing) {
+  const headerRow = Math.max(1, parseInt(config.headerRow, 10) || 1);
+  const weekLabel = String(config.weekLabel || '').trim();
+  const lastCol = Math.max(masterSheet.getLastColumn(), 1);
+  const existingHeaders =
+    masterSheet.getLastColumn() >= 1
+      ? masterSheet.getRange(headerRow, 1, 1, lastCol).getDisplayValues()[0].map(v => String(v || '').trim())
+      : [];
+
+  const headerIndexByLower = {};
+  existingHeaders.forEach((h, idx) => {
+    if (h) headerIndexByLower[h.toLowerCase()] = idx + 1;
+  });
+
+  let nextNewCol = masterSheet.getLastColumn() + 1;
+  let createdCount = 0;
+
+  function resolveOne(explicitCol, headerPattern, fallbackLabel) {
+    const cleanExplicit = String(explicitCol || '').trim().toUpperCase();
+    if (cleanExplicit && /^[A-Z]+$/.test(cleanExplicit)) {
+      const colIndex = letterToColumn(cleanExplicit);
+      const headerName = existingHeaders[colIndex - 1] || fallbackLabel || cleanExplicit;
+      return {
+        colIndex: colIndex,
+        masterCol: cleanExplicit,
+        headerName: headerName,
+        exists: true,
+        created: false,
+      };
+    }
+
+    const desiredHeader = applyWeekPattern_(headerPattern, weekLabel);
+    if (!desiredHeader) return null;
+
+    const existingIdx = headerIndexByLower[desiredHeader.toLowerCase()];
+    if (existingIdx) {
+      return {
+        colIndex: existingIdx,
+        masterCol: columnToLetter_(existingIdx),
+        headerName: existingHeaders[existingIdx - 1] || desiredHeader,
+        exists: true,
+        created: false,
+      };
+    }
+
+    if (!createMissing) {
+      return {
+        colIndex: null,
+        masterCol: '',
+        headerName: desiredHeader,
+        exists: false,
+        created: false,
+      };
+    }
+
+    // Create the missing column at the right edge of the sheet
+    const colIndex = nextNewCol++;
+    const cell = masterSheet.getRange(headerRow, colIndex);
+    cell.setValue(desiredHeader);
+    try {
+      cell.setFontWeight('bold');
+    } catch (_) {
+      // Optional styling
+    }
+    headerIndexByLower[desiredHeader.toLowerCase()] = colIndex;
+    createdCount++;
+
+    return {
+      colIndex: colIndex,
+      masterCol: columnToLetter_(colIndex),
+      headerName: desiredHeader,
+      exists: true,
+      created: true,
+    };
+  }
+
+  const rawPullItems = Array.isArray(config.pullItems) ? config.pullItems : [];
+  const pullCols = [];
+  rawPullItems.forEach((item, idx) => {
+    const studentCol = String(item && item.studentCol || '').trim().toUpperCase();
+    if (!studentCol) return;
+    const label = String(item.label || `Answer ${idx + 1}`).trim();
+    const pattern = String(item.masterHeaderPattern || `{{Week}} ${label}`).trim();
+    const resolved = resolveOne(item.masterCol, pattern, label);
+    if (resolved) {
+      pullCols.push({
+        studentCol: studentCol,
+        label: label,
+        headerName: resolved.headerName,
+        masterCol: resolved.masterCol,
+        colIndex: resolved.colIndex,
+        exists: resolved.exists,
+        created: resolved.created,
+      });
+    }
+  });
+
+  const feedbackCol = resolveOne(
+    config.feedbackMasterCol,
+    config.feedbackHeaderPattern || '{{Week}} Feedback',
+    'Feedback'
+  );
+
+  const datePushedCol =
+    config.datePushedMasterCol || config.datePushedHeaderPattern
+      ? resolveOne(config.datePushedMasterCol, config.datePushedHeaderPattern, 'Date Pushed')
+      : null;
+
+  return {
+    weekLabel: weekLabel,
+    headerRow: headerRow,
+    pullCols: pullCols,
+    feedbackCol: feedbackCol,
+    datePushedCol: datePushedCol,
+    createdCount: createdCount,
+  };
+}
+
+function ensureReviewColumns(payload) {
+  const cfg = payload || {};
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = cfg.masterSheetName ? ss.getSheetByName(cfg.masterSheetName) : ss.getActiveSheet();
+  if (!sheet) throw new Error(`Master sheet "${cfg.masterSheetName}" not found.`);
+  return resolveReviewColumns_(sheet, cfg, Boolean(cfg.createMissing));
+}
+
+/* ==================== TARGET SCANNING ==================== */
+
+function scanReviewTargets_(sheet, cfg) {
+  const headerRow = Math.max(1, parseInt(cfg.headerRow, 10) || 1);
+  const startRow = Math.max(headerRow + 1, parseInt(cfg.startRow, 10) || headerRow + 1);
+  const lastRow = sheet.getLastRow();
+  const endRow = cfg.endRow ? Math.min(parseInt(cfg.endRow, 10) || lastRow, lastRow) : lastRow;
+
+  if (endRow < startRow) return [];
+
+  const numRows = endRow - startRow + 1;
+  const maxCol = Math.max(sheet.getLastColumn(), 1);
+  const allDisplay = sheet.getRange(startRow, 1, numRows, maxCol).getDisplayValues();
+
+  const nameColIdx = cfg.nameCol ? letterToColumn(cfg.nameCol) : 1;
+  const useRoster = cfg.workbookCol === ROSTER_COL_SENTINEL_;
+  const rosterMap = useRoster ? loadCentralRosterMap_(SpreadsheetApp.getActiveSpreadsheet()) : null;
+
+  let wbIds = [];
+  let wbUrls = [];
+  if (!useRoster && cfg.workbookCol) {
+    const wbColIdx = letterToColumn(cfg.workbookCol);
+    wbIds = readColumnIds_(sheet, startRow, wbColIdx, numRows);
+    wbUrls = readColumnUrls_(sheet, startRow, wbColIdx, numRows);
+  }
+
+  const selectedSet = cfg.selectedOnly ? getSelectedRowSet_(sheet) : null;
+  const targets = [];
+
+  for (let i = 0; i < numRows; i++) {
+    const rowNum = startRow + i;
+    if (selectedSet && !selectedSet.has(rowNum)) continue;
+
+    const rowArr = allDisplay[i] || [];
+    if (!rowMatchesColumnFilter_(rowArr, cfg)) continue;
+
+    const name = String(rowArr[nameColIdx - 1] || '').trim();
+    if (!name) continue;
+
+    let workbookId = '';
+    let workbookUrl = '';
+    if (useRoster) {
+      const entry = lookupCentralRosterEntry_(rosterMap, name);
+      if (entry) {
+        workbookId = entry.workbookId || '';
+        workbookUrl = entry.workbookUrl || (workbookId ? `https://docs.google.com/spreadsheets/d/${workbookId}/edit` : '');
+      }
+    } else {
+      workbookId = wbIds[i] || '';
+      workbookUrl = wbUrls[i] || (workbookId ? `https://docs.google.com/spreadsheets/d/${workbookId}/edit` : '');
+    }
+
+    if (!workbookId) continue;
+
+    targets.push({
+      row: rowNum,
+      name: name,
+      workbookId: workbookId,
+      workbookUrl: workbookUrl,
+    });
+  }
+
+  return targets;
+}
+
+function previewReviewTargets(payload) {
+  const cfg = payload || {};
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = cfg.masterSheetName ? ss.getSheetByName(cfg.masterSheetName) : ss.getActiveSheet();
+  if (!sheet) throw new Error(`Master sheet "${cfg.masterSheetName}" not found.`);
+
+  const cols = resolveReviewColumns_(sheet, cfg, Boolean(cfg.createMissing));
+  const targets = scanReviewTargets_(sheet, cfg);
+
+  return {
+    masterSheetName: sheet.getName(),
+    totalStudents: targets.length,
+    targets: targets,
+    columns: cols,
+  };
+}
+
+/* ==================== STUDENT ROW MATCHING HELPER ==================== */
+
+function findStudentMatchedRow_(studentSs, studentSheetName, matchCol, matchLabel) {
+  const targetName = String(studentSheetName || '').trim();
+  let sh = studentSs.getSheetByName(targetName);
+  if (!sh && targetName) {
+    const lower = targetName.toLowerCase();
+    sh = (studentSs.getSheets() || []).find(s => s.getName().trim().toLowerCase() === lower) || null;
+  }
+  if (!sh) {
+    return { error: `Tab "${targetName}" not found.` };
+  }
+
+  const lastRow = sh.getLastRow();
+  if (lastRow < 1) {
+    return { sheet: sh, error: `Tab "${sh.getName()}" is empty.` };
+  }
+
+  const matchColIdx = letterToColumn(matchCol || 'A');
+  const needle = String(matchLabel || '').trim().toLowerCase();
+  const colVals = sh.getRange(1, matchColIdx, lastRow, 1).getDisplayValues();
+
+  for (let r = 0; r < colVals.length; r++) {
+    if (String(colVals[r][0] || '').trim().toLowerCase() === needle) {
+      return { sheet: sh, matchedRow: r + 1 };
+    }
+  }
+  return { sheet: sh, error: `Row "${matchLabel}" not found in col ${matchCol || 'A'} of "${sh.getName()}".` };
+}
+
+/* ==================== 1. PULL ANSWERS (PER STUDENT) ==================== */
+
+function pullReviewSingleStudent(payload) {
+  const cfg = payload || {};
+  const rowNum = parseInt(cfg.row, 10);
+  const name = String(cfg.name || `Row ${rowNum}`);
+  const workbookId = String(cfg.workbookId || '').trim();
+  const pullCols = Array.isArray(cfg.pullCols) ? cfg.pullCols : [];
+
+  if (!workbookId) return { row: rowNum, name: name, status: 'error', detail: 'Missing workbook ID' };
+  if (pullCols.length === 0) return { row: rowNum, name: name, status: 'error', detail: 'No pull columns configured' };
+
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const masterSheet = cfg.masterSheetName ? ss.getSheetByName(cfg.masterSheetName) : ss.getActiveSheet();
+  if (!masterSheet) return { row: rowNum, name: name, status: 'error', detail: 'Master sheet not found' };
+
+  try {
+    const studentSs = SpreadsheetApp.openById(workbookId);
+    const found = findStudentMatchedRow_(studentSs, cfg.studentSheetName, cfg.matchCol, cfg.weekLabel);
+    if (found.error) {
+      return { row: rowNum, name: name, status: 'not_found', detail: found.error };
+    }
+
+    const studentSheet = found.sheet;
+    const matchedRow = found.matchedRow;
+    let pulledCount = 0;
+    let nonEmptyCount = 0;
+
+    pullCols.forEach(colDef => {
+      const sColIdx = letterToColumn(colDef.studentCol);
+      const mColIdx = colDef.colIndex || letterToColumn(colDef.masterCol);
+      const rawVal = String(studentSheet.getRange(matchedRow, sColIdx).getDisplayValue() || '').trim();
+      if (rawVal) nonEmptyCount++;
+
+      const destCell = masterSheet.getRange(rowNum, mColIdx);
+      const existingVal = String(destCell.getDisplayValue() || '').trim();
+      if (rawVal !== existingVal) {
+        destCell.setValue(rawVal);
+        try {
+          destCell.setWrap(true);
+        } catch (_) {
+          // Optional
+        }
+        pulledCount++;
+      }
+    });
+
+    if (nonEmptyCount === 0) {
+      return { row: rowNum, name: name, status: 'blank', detail: 'Blank submission' };
+    }
+    if (pulledCount === 0) {
+      return { row: rowNum, name: name, status: 'skipped_unchanged', detail: 'Already up to date' };
+    }
+    return { row: rowNum, name: name, status: 'pulled', detail: `Pulled ${pulledCount} cell(s)` };
+  } catch (err) {
+    return { row: rowNum, name: name, status: 'error', detail: err.message };
+  }
+}
+
+/* ==================== 2. REVIEW DECK MODAL ==================== */
+
+function openReviewDeckDialog(payload) {
+  const cfg = payload || {};
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = cfg.masterSheetName ? ss.getSheetByName(cfg.masterSheetName) : ss.getActiveSheet();
+  if (!sheet) throw new Error(`Master sheet "${cfg.masterSheetName}" not found.`);
+
+  const cols = resolveReviewColumns_(sheet, cfg, true);
+  if (!cols.feedbackCol || !cols.feedbackCol.colIndex) {
+    throw new Error('Could not resolve Feedback column. Enter a Week Label or Feedback column pattern.');
+  }
+
+  const ctx = {
+    masterSheetName: sheet.getName(),
+    headerRow: cols.headerRow,
+    startRow: cfg.startRow,
+    endRow: cfg.endRow,
+    nameCol: cfg.nameCol || 'A',
+    workbookCol: cfg.workbookCol || '',
+    filterCol: cfg.filterCol || '',
+    filterOp: cfg.filterOp || 'is',
+    filterValue: cfg.filterValue || '',
+    filter2Col: cfg.filter2Col || '',
+    filter2Op: cfg.filter2Op || 'is',
+    filter2Value: cfg.filter2Value || '',
+    selectedOnly: Boolean(cfg.selectedOnly),
+    studentSheetName: cfg.studentSheetName || '',
+    matchCol: cfg.matchCol || 'A',
+    weekLabel: cols.weekLabel,
+    studentFeedbackCol: cfg.studentFeedbackCol || '',
+    studentDateCol: cfg.studentDateCol || '',
+    writeMode: cfg.writeMode || 'overwrite',
+    pullCols: cols.pullCols,
+    feedbackCol: cols.feedbackCol,
+    datePushedCol: cols.datePushedCol,
+  };
+
+  PropertiesService.getUserProperties().setProperty(ACTIVE_REVIEW_DECK_CTX_KEY_, JSON.stringify(ctx));
+
+  const html = HtmlService.createHtmlOutputFromFile('ReviewDeckModal')
+    .setWidth(940)
+    .setHeight(650);
+  SpreadsheetApp.getUi().showModalDialog(html, `Review Deck — ${cols.weekLabel || sheet.getName()}`);
+  return { opened: true, columns: cols };
+}
+
+function getReviewDeckData() {
+  const raw = PropertiesService.getUserProperties().getProperty(ACTIVE_REVIEW_DECK_CTX_KEY_);
+  if (!raw) throw new Error('No active Review Deck session found. Re-open from the Review tab.');
+  const ctx = JSON.parse(raw);
+
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(ctx.masterSheetName) || ss.getActiveSheet();
+  if (!sheet) throw new Error(`Master sheet "${ctx.masterSheetName}" not found.`);
+
+  const targets = scanReviewTargets_(sheet, ctx);
+  const maxCol = Math.max(sheet.getLastColumn(), 1);
+  const lastRow = sheet.getLastRow();
+  const startRow = Math.max(ctx.headerRow + 1, parseInt(ctx.startRow, 10) || ctx.headerRow + 1);
+  const allDisplay =
+    lastRow >= startRow
+      ? sheet.getRange(startRow, 1, lastRow - startRow + 1, maxCol).getDisplayValues()
+      : [];
+
+  const students = targets.map(t => {
+    const rowArr = allDisplay[t.row - startRow] || [];
+    const answers = (ctx.pullCols || []).map(pc => ({
+      label: pc.label || pc.headerName,
+      headerName: pc.headerName,
+      masterCol: pc.masterCol,
+      text: pc.colIndex ? String(rowArr[pc.colIndex - 1] || '').trim() : '',
+    }));
+    const feedback = ctx.feedbackCol && ctx.feedbackCol.colIndex
+      ? String(rowArr[ctx.feedbackCol.colIndex - 1] || '').trim()
+      : '';
+    const datePushed = ctx.datePushedCol && ctx.datePushedCol.colIndex
+      ? String(rowArr[ctx.datePushedCol.colIndex - 1] || '').trim()
+      : '';
+    const hasAnswer = answers.some(a => Boolean(a.text));
+
+    return {
+      row: t.row,
+      name: t.name,
+      workbookId: t.workbookId,
+      workbookUrl: t.workbookUrl,
+      answers: answers,
+      hasAnswer: hasAnswer,
+      feedback: feedback,
+      datePushed: datePushed,
+    };
+  });
+
+  return {
+    context: ctx,
+    students: students,
+    quickComments: getQuickComments_(),
+  };
+}
+
+function saveReviewDeckFeedback(payload) {
+  const opts = payload || {};
+  const raw = PropertiesService.getUserProperties().getProperty(ACTIVE_REVIEW_DECK_CTX_KEY_);
+  if (!raw) throw new Error('No active Review Deck session found.');
+  const ctx = JSON.parse(raw);
+
+  const rowNum = parseInt(opts.row, 10);
+  const feedbackText = String(opts.feedbackText != null ? opts.feedbackText : '');
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(ctx.masterSheetName) || ss.getActiveSheet();
+  if (!sheet) throw new Error(`Master sheet "${ctx.masterSheetName}" not found.`);
+
+  const fbCell = sheet.getRange(rowNum, ctx.feedbackCol.colIndex);
+  fbCell.setValue(feedbackText);
+  try {
+    fbCell.setWrap(true);
+  } catch (_) {
+    // Optional
+  }
+
+  let pushed = false;
+  let pushDetail = '';
+  let datePushed = '';
+
+  if (opts.pushNow && opts.workbookId && ctx.studentFeedbackCol && feedbackText.trim()) {
+    const pushRes = pushReviewSingleStudent({
+      row: rowNum,
+      name: opts.name || `Row ${rowNum}`,
+      workbookId: opts.workbookId,
+      masterSheetName: ctx.masterSheetName,
+      feedbackColIndex: ctx.feedbackCol.colIndex,
+      datePushedColIndex: ctx.datePushedCol ? ctx.datePushedCol.colIndex : null,
+      studentSheetName: ctx.studentSheetName,
+      matchCol: ctx.matchCol,
+      weekLabel: ctx.weekLabel,
+      studentFeedbackCol: ctx.studentFeedbackCol,
+      studentDateCol: ctx.studentDateCol,
+      writeMode: ctx.writeMode || 'overwrite',
+    });
+    pushed = pushRes.status === 'pushed';
+    pushDetail = pushRes.detail || '';
+    datePushed = pushRes.datePushed || '';
+    if (pushRes.status === 'error' || pushRes.status === 'not_found') {
+      throw new Error(`Saved to sheet, but push failed: ${pushRes.detail}`);
+    }
+  }
+
+  return { saved: true, pushed: pushed, pushDetail: pushDetail, datePushed: datePushed };
+}
+
+/* ==================== 3. PUSH FEEDBACK (PER STUDENT) ==================== */
+
+function pushReviewSingleStudent(payload) {
+  const cfg = payload || {};
+  const rowNum = parseInt(cfg.row, 10);
+  const name = String(cfg.name || `Row ${rowNum}`);
+  const workbookId = String(cfg.workbookId || '').trim();
+  const writeMode = cfg.writeMode || 'overwrite';
+
+  if (!workbookId) return { row: rowNum, name: name, status: 'error', detail: 'Missing workbook ID' };
+  if (!cfg.studentFeedbackCol) return { row: rowNum, name: name, status: 'error', detail: 'Missing student feedback column' };
+
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const masterSheet = cfg.masterSheetName ? ss.getSheetByName(cfg.masterSheetName) : ss.getActiveSheet();
+  if (!masterSheet) return { row: rowNum, name: name, status: 'error', detail: 'Master sheet not found' };
+
+  const fbColIdx = cfg.feedbackColIndex || letterToColumn(cfg.feedbackMasterCol);
+  const sourceCell = masterSheet.getRange(rowNum, fbColIdx);
+  const feedbackText = String(sourceCell.getDisplayValue() || '').trim();
+  if (!feedbackText) {
+    return { row: rowNum, name: name, status: 'skipped_blank', detail: 'No feedback to push' };
+  }
+
+  try {
+    const studentSs = SpreadsheetApp.openById(workbookId);
+    const found = findStudentMatchedRow_(studentSs, cfg.studentSheetName, cfg.matchCol, cfg.weekLabel);
+    if (found.error) {
+      return { row: rowNum, name: name, status: 'not_found', detail: found.error };
+    }
+
+    const studentSheet = found.sheet;
+    const matchedRow = found.matchedRow;
+    const destColIdx = letterToColumn(cfg.studentFeedbackCol);
+    const destCell = studentSheet.getRange(matchedRow, destColIdx);
+    const existingText = String(destCell.getDisplayValue() || '').trim();
+
+    if (writeMode === 'skip_non_empty' && existingText) {
+      return { row: rowNum, name: name, status: 'skipped_existing', detail: 'Student cell already has feedback' };
+    }
+
+    const now = new Date();
+    const tz = Session.getScriptTimeZone();
+    const shortStamp = Utilities.formatDate(now, tz, 'M/d h:mm a');
+    const dateTag = Utilities.formatDate(now, tz, 'MM/dd');
+
+    if (writeMode === 'append' && existingText) {
+      destCell.setValue(`${existingText}\n[${dateTag}] ${feedbackText}`);
+    } else {
+      // Preserve clickable RichText links if present
+      let wroteRich = false;
+      try {
+        const rich = sourceCell.getRichTextValue();
+        if (rich && rich.getRuns().some(r => r.getLinkUrl())) {
+          destCell.setRichTextValue(rich);
+          wroteRich = true;
+        }
+      } catch (_) {
+        // Fallback to plain text
+      }
+      if (!wroteRich) {
+        destCell.setValue(feedbackText);
+      }
+    }
+
+    try {
+      destCell.setWrap(true);
+    } catch (_) {
+      // Optional
+    }
+
+    if (cfg.studentDateCol) {
+      const sDateColIdx = letterToColumn(cfg.studentDateCol);
+      studentSheet.getRange(matchedRow, sDateColIdx).setValue(shortStamp);
+    }
+
+    if (cfg.datePushedColIndex) {
+      masterSheet.getRange(rowNum, cfg.datePushedColIndex).setValue(shortStamp);
+    }
+
+    return { row: rowNum, name: name, status: 'pushed', detail: `Pushed to ${studentSheet.getName()}!${cfg.studentFeedbackCol}${matchedRow}`, datePushed: shortStamp };
+  } catch (err) {
+    return { row: rowNum, name: name, status: 'error', detail: err.message };
+  }
+}

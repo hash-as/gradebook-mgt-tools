@@ -10,7 +10,7 @@
  *   (or `Workbook Tools` in Drive root otherwise).
  */
 
-const PRESET_TOOLS_ = ['generator', 'feedback', 'copysheet', 'email', 'collect'];
+const PRESET_TOOLS_ = ['generator', 'review', 'feedback', 'copysheet', 'email', 'collect'];
 const PRESET_KEY_PREFIX_ = 'PRESET::';
 const PRESET_ACTIVE_PREFIX_ = 'PRESET_ACTIVE::';
 const DRIVE_PRESETS_FILE_ID_KEY_ = 'DRIVE_PRESETS_FILE_ID';
