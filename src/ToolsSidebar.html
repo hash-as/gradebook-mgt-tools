@@ -978,6 +978,13 @@
             <button type="button" class="btn btn-full" id="cfg-importBtn" onclick="cfgImportPresets()">Import JSON</button>
           </details>
         </div>
+
+        <div class="card">
+          <div class="card-title">Sheet Sync</div>
+          <span class="sub-label" style="margin-bottom: 8px;">Compare tabs side-by-side and push or pull sheets between this workbook and another course workbook (Full Tab or Headers &amp; Layout Only).</span>
+          <button type="button" class="btn btn-primary btn-full" id="cfg-openSheetSyncBtn" onclick="cfgOpenSheetSyncHub()">Open Sheet Sync Hub&#x2026;</button>
+          <div id="cfg-sheetSyncStatus" class="status-box" style="margin-top: 8px; margin-bottom: 0;"></div>
+        </div>
       </div>
     </div>
 
@@ -2683,6 +2690,21 @@ Here is a summary of what I currently have recorded for your work in the course.
           presetRenderAll();
         } catch (err) {
           metaEl.innerHTML = '<span style="color:#d93025;">Error reading Drive: ' + escapeHtml(err.message) + '</span>';
+        }
+      }
+
+      async function cfgOpenSheetSyncHub() {
+        const btn = document.getElementById('cfg-openSheetSyncBtn');
+        const status = document.getElementById('cfg-sheetSyncStatus');
+        btn.disabled = true;
+        status.innerHTML = '<span style="color:#1a73e8;">Opening Sheet Sync Hub…</span>';
+        try {
+          await callBackend('showSheetSyncHubModal');
+          status.textContent = '';
+        } catch (err) {
+          status.innerHTML = '<span style="color:#d93025;">Error: ' + escapeHtml(err.message) + '</span>';
+        } finally {
+          btn.disabled = false;
         }
       }
 

@@ -2021,3 +2021,129 @@ test('Central Roster Lookup resolves Email, Workbook ID/URL, and Roster placehol
   assert.equal(calPrev.booked[0].name, 'Alice Chen');
   assert.equal(calPrev.unbooked[0].name, 'Bob Patel');
 });
+
+test('SheetSyncManager links/unlinks workbooks and syncs tabs in Full and Layout-Only modes', () => {
+  const store = {};
+  let layoutHeaderCopied = false;
+  let formatPasted = false;
+  let validationPasted = false;
+  let deletedTemp = false;
+
+  const makeSheet = (id, name) => ({
+    _id: id,
+    _name: name,
+    getSheetId: () => id,
+    getName: () => name,
+    setName: n => (name = n),
+    isSheetHidden: () => false,
+    getLastRow: () => 5,
+    getLastColumn: () => 3,
+    getMaxRows: () => 10,
+    getMaxColumns: () => 4,
+    getFrozenRows: () => 1,
+    getFrozenColumns: () => 0,
+    setFrozenRows: () => {},
+    setFrozenColumns: () => {},
+    hasHiddenGridlines: () => false,
+    setHiddenGridlines: () => {},
+    getTabColor: () => '#1a73e8',
+    getTabColorObject: () => null,
+    setTabColor: () => {},
+    getRowHeight: () => 21,
+    setRowHeight: () => {},
+    getColumnWidth: () => 100,
+    setColumnWidth: () => {},
+    clearConditionalFormatRules: () => {},
+    getConditionalFormatRules: () => [],
+    setConditionalFormatRules: () => {},
+    getProtections: () => [],
+    getRange: (r, _c, nr) => ({
+      copyTo: (_dest, pasteType) => {
+        if (r === 1 && nr === 1) layoutHeaderCopied = true;
+        if (pasteType === 'PASTE_FORMAT') formatPasted = true;
+        if (pasteType === 'PASTE_DATA_VALIDATION') validationPasted = true;
+      },
+    }),
+    copyTo: () => makeSheet(999, 'Temp Copy'),
+  });
+
+  const localSheetA = makeSheet(10, 'HW Progress');
+  const localSheetNew = makeSheet(20, 'New Rubric');
+  const targetSheetA = makeSheet(30, 'HW Progress');
+
+  const localSs = {
+    getId: () => '1LOCAL_WB_ID_000000001',
+    getName: () => 'COMP 123 Sec 1',
+    getUrl: () => 'https://docs.google.com/spreadsheets/d/1LOCAL_WB_ID_000000001/edit',
+    getSheets: () => [localSheetA, localSheetNew],
+  };
+
+  const targetSheets = [targetSheetA];
+  const targetSs = {
+    getId: () => '1TARGET_WB_ID_00000002',
+    getName: () => 'COMP 123 Sec 2',
+    getUrl: () => 'https://docs.google.com/spreadsheets/d/1TARGET_WB_ID_00000002/edit',
+    getSheets: () => targetSheets,
+    deleteSheet: () => {
+      deletedTemp = true;
+    },
+  };
+
+  const ctx = loadContext(['Utils.js', 'SheetCopyManager.js', 'SheetSyncManager.js'], {
+    PropertiesService: {
+      getDocumentProperties: () => ({
+        getProperty: k => (Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null),
+        setProperty: (k, v) => (store[k] = String(v)),
+      }),
+    },
+    SpreadsheetApp: {
+      ProtectionType: { RANGE: 'RANGE', SHEET: 'SHEET' },
+      CopyPasteType: { PASTE_FORMAT: 'PASTE_FORMAT', PASTE_DATA_VALIDATION: 'PASTE_DATA_VALIDATION' },
+      getActiveSpreadsheet: () => localSs,
+      openById: id => {
+        if (id === '1TARGET_WB_ID_00000002') return targetSs;
+        throw new Error('Not found');
+      },
+    },
+  });
+
+  // 1. Link target workbook by URL
+  const linked = plain(
+    ctx.linkSyncWorkbook({ urlOrId: 'https://docs.google.com/spreadsheets/d/1TARGET_WB_ID_00000002/edit' })
+  );
+  assert.equal(linked.linkedWorkbooks.length, 1);
+  assert.equal(linked.targetWorkbook.name, 'COMP 123 Sec 2');
+
+  // 2. Push HW Progress in layout_only mode (preserves target student rows while syncing header + formats + validations)
+  const layoutRes = plain(
+    ctx.syncSheetsBetweenWorkbooks({
+      direction: 'push',
+      targetWorkbookId: '1TARGET_WB_ID_00000002',
+      sheetIds: [10],
+      mode: 'layout_only',
+      headerRows: 1,
+    })
+  );
+  assert.equal(layoutRes.updatedCount, 1);
+  assert.equal(layoutRes.createdCount, 0);
+  assert.equal(layoutHeaderCopied, true);
+  assert.equal(formatPasted, true);
+  assert.equal(validationPasted, true);
+  assert.equal(deletedTemp, true);
+
+  // 3. Push brand-new tab ("New Rubric") creates it cleanly
+  const newRes = plain(
+    ctx.syncSheetsBetweenWorkbooks({
+      direction: 'push',
+      targetWorkbookId: '1TARGET_WB_ID_00000002',
+      sheetIds: [20],
+      mode: 'full',
+    })
+  );
+  assert.equal(newRes.createdCount, 1);
+
+  // 4. Unlink removes it cleanly from saved list
+  const unlinked = plain(ctx.unlinkSyncWorkbook({ workbookId: '1TARGET_WB_ID_00000002' }));
+  assert.equal(unlinked.linkedWorkbooks.length, 0);
+  assert.equal(unlinked.targetWorkbook, null);
+});

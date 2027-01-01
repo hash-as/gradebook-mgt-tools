@@ -96,6 +96,13 @@ const ACTION_REGISTRY = {
   saveScheduledRemindersConfig: (payload) => saveScheduledRemindersConfig(payload),
   runScheduledReminders: (payload) => runScheduledReminders(payload),
   syncCalendarByPresetName: (payload) => syncCalendarByPresetName(payload),
+
+  // Workbook-to-Workbook Sheet Sync Hub (SheetSyncManager.js)
+  showSheetSyncHubModal: () => showSheetSyncHubModal(),
+  getSheetSyncHubData: (payload) => getSheetSyncHubData(payload),
+  linkSyncWorkbook: (payload) => linkSyncWorkbook(payload),
+  unlinkSyncWorkbook: (payload) => unlinkSyncWorkbook(payload),
+  syncSheetsBetweenWorkbooks: (payload) => syncSheetsBetweenWorkbooks(payload),
 };
 
 /**

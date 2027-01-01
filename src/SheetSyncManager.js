@@ -1,0 +1,327 @@
+/**
+ * Workbook-to-Workbook Sheet Sync Hub Manager
+ *
+ * Lets instructors link other course workbooks (remembered per workbook in DocumentProperties),
+ * compare tabs side-by-side in `SheetSyncHubModal.html`, and Push or Pull individual or
+ * multiple tabs in either:
+ *   - "full":        Exact clone preserving target GID, formulas, formatting, conditional
+ *                    formatting, filters, bandings, frozen panes, tab color, and protections.
+ *   - "layout_only": Syncs header row(s), column widths, frozen panes, gridlines, tab color,
+ *                    conditional formatting, and data validations while keeping target student
+ *                    rows below `headerRows` intact.
+ */
+
+const LINKED_SYNC_WORKBOOKS_KEY_ = 'LINKED_SYNC_WORKBOOKS';
+
+function loadLinkedSyncWorkbooks_() {
+  const props = PropertiesService.getDocumentProperties();
+  const raw = props.getProperty(LINKED_SYNC_WORKBOOKS_KEY_);
+  let parsed = {};
+  try {
+    parsed = raw ? JSON.parse(raw) : {};
+  } catch (e) {}
+  return {
+    activeId: String(parsed.activeId || '').trim(),
+    workbooks: Array.isArray(parsed.workbooks) ? parsed.workbooks : [],
+  };
+}
+
+function saveLinkedSyncWorkbooks_(state) {
+  PropertiesService.getDocumentProperties().setProperty(LINKED_SYNC_WORKBOOKS_KEY_, JSON.stringify(state));
+}
+
+function serializeWorkbookSheets_(ss) {
+  const sheets = (ss.getSheets() || []).map(s => {
+    let tabColor = '';
+    try {
+      tabColor = s.getTabColor() || '';
+    } catch (e) {}
+    return {
+      id: s.getSheetId(),
+      name: s.getName(),
+      isHidden: typeof s.isSheetHidden === 'function' ? Boolean(s.isSheetHidden()) : false,
+      rows: typeof s.getLastRow === 'function' ? s.getLastRow() : 0,
+      cols: typeof s.getLastColumn === 'function' ? s.getLastColumn() : 0,
+      tabColor: tabColor,
+    };
+  });
+  return {
+    id: typeof ss.getId === 'function' ? ss.getId() : '',
+    name: typeof ss.getName === 'function' ? ss.getName() : 'Workbook',
+    url: typeof ss.getUrl === 'function' ? ss.getUrl() : '',
+    sheets: sheets,
+  };
+}
+
+/**
+ * Opens the interactive Sheet Sync Hub modal dialog inside Google Sheets.
+ */
+function showSheetSyncHubModal() {
+  const html = HtmlService.createHtmlOutputFromFile('SheetSyncHubModal').setWidth(760).setHeight(600);
+  SpreadsheetApp.getUi().showModalDialog(html, 'Sheet Sync Hub');
+  return { opened: true };
+}
+
+/**
+ * Returns complete side-by-side data for the Sheet Sync Hub modal.
+ */
+function getSheetSyncHubData(payload) {
+  const opts = payload || {};
+  const localSs = SpreadsheetApp.getActiveSpreadsheet();
+  const localWorkbook = serializeWorkbookSheets_(localSs);
+
+  const saved = loadLinkedSyncWorkbooks_();
+  const requestedId = String(opts.targetWorkbookId !== undefined ? opts.targetWorkbookId : saved.activeId || '').trim();
+
+  let targetWorkbook = null;
+  let targetError = '';
+
+  if (requestedId) {
+    if (requestedId === localWorkbook.id) {
+      targetError = 'That URL points to this same workbook. Link a different course workbook.';
+    } else {
+      try {
+        const targetSs = SpreadsheetApp.openById(requestedId);
+        targetWorkbook = serializeWorkbookSheets_(targetSs);
+
+        // Keep saved name/url fresh and remember activeId
+        const idx = saved.workbooks.findIndex(w => w.id === requestedId);
+        const entry = { id: targetWorkbook.id, name: targetWorkbook.name, url: targetWorkbook.url };
+        if (idx === -1) saved.workbooks.push(entry);
+        else saved.workbooks[idx] = entry;
+        saved.activeId = requestedId;
+        saveLinkedSyncWorkbooks_(saved);
+      } catch (e) {
+        targetError = `Could not open linked workbook (${e.message}). Check sharing permissions.`;
+      }
+    }
+  }
+
+  return {
+    localWorkbook: localWorkbook,
+    linkedWorkbooks: saved.workbooks,
+    activeTargetId: targetWorkbook ? targetWorkbook.id : requestedId,
+    targetWorkbook: targetWorkbook,
+    targetError: targetError,
+  };
+}
+
+/**
+ * Links a Google Spreadsheet by URL or ID, saves it to the workbook's linked list,
+ * selects it as active, and returns refreshed Hub data.
+ */
+function linkSyncWorkbook(payload) {
+  const opts = payload || {};
+  const raw = String(opts.urlOrId || opts.workbookId || '').trim();
+  const id = extractId_(raw) || raw;
+  if (!id) throw new Error('Enter a valid Google Spreadsheet URL or ID.');
+
+  const localSs = SpreadsheetApp.getActiveSpreadsheet();
+  const localId = typeof localSs.getId === 'function' ? localSs.getId() : '';
+  if (localId && id === localId) {
+    throw new Error('Cannot link this workbook to itself. Paste another course workbook URL or ID.');
+  }
+
+  let targetSs;
+  try {
+    targetSs = SpreadsheetApp.openById(id);
+  } catch (e) {
+    throw new Error('Could not open that Google Spreadsheet. Check the URL/ID and make sure you have edit access.');
+  }
+
+  const saved = loadLinkedSyncWorkbooks_();
+  const entry = {
+    id: typeof targetSs.getId === 'function' ? targetSs.getId() : id,
+    name: typeof targetSs.getName === 'function' ? targetSs.getName() : 'Linked Workbook',
+    url: typeof targetSs.getUrl === 'function' ? targetSs.getUrl() : `https://docs.google.com/spreadsheets/d/${id}/edit`,
+  };
+  const idx = saved.workbooks.findIndex(w => w.id === entry.id);
+  if (idx === -1) saved.workbooks.push(entry);
+  else saved.workbooks[idx] = entry;
+  saved.workbooks.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
+  saved.activeId = entry.id;
+  saveLinkedSyncWorkbooks_(saved);
+
+  return getSheetSyncHubData({ targetWorkbookId: entry.id });
+}
+
+/**
+ * Removes a workbook from this workbook's saved linked list.
+ */
+function unlinkSyncWorkbook(payload) {
+  const id = String((payload && payload.workbookId) || '').trim();
+  const saved = loadLinkedSyncWorkbooks_();
+  saved.workbooks = saved.workbooks.filter(w => w.id !== id);
+  if (saved.activeId === id) {
+    saved.activeId = saved.workbooks.length > 0 ? saved.workbooks[0].id : '';
+  }
+  saveLinkedSyncWorkbooks_(saved);
+  return getSheetSyncHubData({ targetWorkbookId: saved.activeId });
+}
+
+/**
+ * Syncs one or more sheets between This Workbook and a Linked Workbook.
+ *
+ * @param {{
+ *   direction: 'push'|'pull',
+ *   targetWorkbookId: string,
+ *   sheetIds: Array<number|string>,
+ *   mode?: 'full'|'layout_only',
+ *   headerRows?: number,
+ *   makeVisible?: boolean,
+ *   tabPosition?: 'default'|'first'
+ * }} payload
+ */
+function syncSheetsBetweenWorkbooks(payload) {
+  const opts = payload || {};
+  const direction = opts.direction === 'pull' ? 'pull' : 'push';
+  const mode = opts.mode === 'layout_only' ? 'layout_only' : 'full';
+  const headerRows = Math.max(1, parseInt(opts.headerRows, 10) || 1);
+  const targetId = String(opts.targetWorkbookId || '').trim();
+  if (!targetId) throw new Error('Select or link another workbook first.');
+
+  const gids = Array.isArray(opts.sheetIds)
+    ? opts.sheetIds.map(v => parseInt(v, 10)).filter(n => !isNaN(n))
+    : [];
+  if (gids.length === 0) throw new Error('Select at least one sheet to sync.');
+
+  const localSs = SpreadsheetApp.getActiveSpreadsheet();
+  const targetSs = SpreadsheetApp.openById(targetId);
+
+  const sourceSs = direction === 'push' ? localSs : targetSs;
+  const destSs = direction === 'push' ? targetSs : localSs;
+
+  const sourceSheets = sourceSs.getSheets() || [];
+  const selectedSheets = gids
+    .map(gid => sourceSheets.find(s => s.getSheetId() === gid))
+    .filter(Boolean);
+
+  if (selectedSheets.length === 0) {
+    throw new Error('Could not find the selected sheet(s) in the source workbook.');
+  }
+
+  let createdCount = 0;
+  let updatedCount = 0;
+  const errors = [];
+  const moveFirst = opts.tabPosition === 'first';
+
+  selectedSheets.forEach((srcSheet, idx) => {
+    const srcName = srcSheet.getName();
+    const srcGid = srcSheet.getSheetId();
+    const existingDest = (destSs.getSheets() || []).find(s => s.getName() === srcName);
+    const targetPos = moveFirst ? idx + 1 : 0;
+
+    if (mode === 'layout_only' && existingDest) {
+      try {
+        syncSheetLayoutOnly_(srcSheet, existingDest, destSs, headerRows, opts, targetPos);
+        updatedCount++;
+      } catch (e) {
+        errors.push(`"${srcName}": ${e.message}`);
+      }
+      return;
+    }
+
+    // Full tab copy/overwrite (or creating a brand-new sheet in layout_only mode)
+    const res = copySingleSheetIntoOpenWorkbook_(
+      srcSheet,
+      destSs,
+      srcName,
+      existingDest ? existingDest.getSheetId() : srcGid,
+      idx + 1,
+      { allowNewSheet: true, makeVisible: Boolean(opts.makeVisible) },
+      targetPos
+    );
+    if (res && res.success) {
+      if (existingDest) updatedCount++;
+      else createdCount++;
+    } else if (res && res.errors && res.errors.length) {
+      errors.push.apply(errors, res.errors);
+    }
+  });
+
+  return {
+    direction: direction,
+    mode: mode,
+    syncedCount: createdCount + updatedCount,
+    createdCount: createdCount,
+    updatedCount: updatedCount,
+    errors: errors,
+    hubData: getSheetSyncHubData({ targetWorkbookId: targetId }),
+  };
+}
+
+/**
+ * Syncs header rows (1..headerRows), column widths, frozen panes, gridlines, tab color,
+ * conditional formatting rules, and data validations from `srcSheet` into `destSheet`
+ * while preserving all student data rows below `headerRows`.
+ */
+function syncSheetLayoutOnly_(srcSheet, destSheet, destSs, headerRows, opts, targetPos) {
+  const tempSheet = srcSheet.copyTo(destSs);
+  try {
+    const srcMaxCols = tempSheet.getMaxColumns();
+    const curCols = destSheet.getMaxColumns();
+    if (curCols < srcMaxCols) {
+      destSheet.insertColumnsAfter(curCols, srcMaxCols - curCols);
+    }
+
+    const effectiveHeaderRows = Math.min(headerRows, tempSheet.getMaxRows());
+    if (destSheet.getMaxRows() < effectiveHeaderRows) {
+      destSheet.insertRowsAfter(destSheet.getMaxRows(), effectiveHeaderRows - destSheet.getMaxRows());
+    }
+
+    // 1. Copy header rows (values, formulas, formatting, merges)
+    if (effectiveHeaderRows > 0 && srcMaxCols > 0) {
+      tempSheet.getRange(1, 1, effectiveHeaderRows, srcMaxCols).copyTo(destSheet.getRange(1, 1));
+      for (let r = 1; r <= effectiveHeaderRows; r++) {
+        if (typeof tempSheet.getRowHeight === 'function' && typeof destSheet.setRowHeight === 'function') {
+          destSheet.setRowHeight(r, tempSheet.getRowHeight(r));
+        }
+      }
+    }
+
+    // 2. Sync column widths & view settings
+    for (let c = 1; c <= srcMaxCols; c++) {
+      if (typeof tempSheet.getColumnWidth === 'function' && typeof destSheet.setColumnWidth === 'function') {
+        destSheet.setColumnWidth(c, tempSheet.getColumnWidth(c));
+      }
+    }
+    if (typeof destSheet.setFrozenRows === 'function') destSheet.setFrozenRows(tempSheet.getFrozenRows());
+    if (typeof destSheet.setFrozenColumns === 'function') destSheet.setFrozenColumns(tempSheet.getFrozenColumns());
+    if (typeof destSheet.setHiddenGridlines === 'function') {
+      destSheet.setHiddenGridlines(tempSheet.hasHiddenGridlines());
+    }
+    syncTabColor_(srcSheet, destSheet);
+
+    // 3. Copy conditional formatting rules
+    if (typeof destSheet.clearConditionalFormatRules === 'function') {
+      destSheet.clearConditionalFormatRules();
+    }
+    copyConditionalFormatting_(tempSheet, destSheet);
+
+    // 4. Copy data validations & cell formatting on data rows (without touching cell values!)
+    const dataStartRow = effectiveHeaderRows + 1;
+    const sharedRows = Math.min(tempSheet.getMaxRows(), destSheet.getMaxRows()) - effectiveHeaderRows;
+    if (sharedRows > 0 && srcMaxCols > 0) {
+      const srcDataRange = tempSheet.getRange(dataStartRow, 1, sharedRows, srcMaxCols);
+      const destDataRange = destSheet.getRange(dataStartRow, 1, sharedRows, srcMaxCols);
+      if (typeof srcDataRange.copyTo === 'function' && typeof SpreadsheetApp !== 'undefined' && SpreadsheetApp.CopyPasteType) {
+        srcDataRange.copyTo(destDataRange, SpreadsheetApp.CopyPasteType.PASTE_FORMAT, false);
+        srcDataRange.copyTo(destDataRange, SpreadsheetApp.CopyPasteType.PASTE_DATA_VALIDATION, false);
+      }
+    }
+
+    if (opts && opts.makeVisible && typeof destSheet.showSheet === 'function') {
+      destSheet.showSheet();
+    }
+    if (targetPos > 0 && typeof destSs.setActiveSheet === 'function' && typeof destSs.moveActiveSheet === 'function') {
+      try {
+        destSs.setActiveSheet(destSheet);
+        destSs.moveActiveSheet(targetPos);
+      } catch (e) {}
+    }
+  } finally {
+    try {
+      destSs.deleteSheet(tempSheet);
+    } catch (e) {}
+  }
+}
