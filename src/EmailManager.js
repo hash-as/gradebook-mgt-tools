@@ -54,6 +54,8 @@ function previewProgressEmails(options) {
     skippedFilter: scan.skippedFilter,
     skippedNoThread: scan.skippedNoThread || 0,
     skippedMaxReminders: scan.skippedMaxReminders || 0,
+    skippedMissingRoster: scan.skippedMissingRoster || 0,
+    missingRosterNames: scan.missingRosterNames || [],
     missingThreads: scan.missingThreads || [],
     remainingQuota: getRemainingEmailQuota_(),
     sectionSummaries: scan.sections.map(sec => ({
@@ -244,17 +246,37 @@ function sendSingleProgressEmail(options) {
   const rowValues = sheet.getRange(rowNum, 1, 1, lastCol).getDisplayValues()[0];
 
   const nameColIdx = letterToColumn(options.nameCol);
-  const emailColIdx = letterToColumn(options.emailCol);
+  const useRosterEmail = isRosterSentinel_(options.emailCol);
+  const emailColIdx = useRosterEmail ? 0 : letterToColumn(options.emailCol);
   const dateColIdx = options.dateCol ? letterToColumn(options.dateCol) : 0;
-  const workbookColIdx = options.workbookCol ? letterToColumn(options.workbookCol) : 0;
+  const useRosterWorkbook = isRosterSentinel_(options.workbookCol);
 
   const rawName = nameColIdx ? String(rowValues[nameColIdx - 1] || '').trim() : '';
-  const email = emailColIdx ? String(rowValues[emailColIdx - 1] || '').trim() : '';
+  const rosterMap = loadCentralRosterMap_(ss);
+  const rosterEntry = rosterMap ? lookupCentralRosterEntry_(rosterMap, rawName) : null;
+
+  if ((useRosterEmail || useRosterWorkbook) && !rosterMap) {
+    return {
+      success: 0,
+      errors: [`Row ${rowNum}: Central Roster sheet is not configured in ⚙ Course Defaults.`],
+    };
+  }
+
+  const email = useRosterEmail
+    ? (rosterEntry ? rosterEntry.email : '')
+    : (emailColIdx ? String(rowValues[emailColIdx - 1] || '').trim() : '');
   const usePreferred = options.usePreferredName !== false;
   const parsedName = parseStudentName_(rawName, usePreferred);
 
   if (!rowMatchesEmailFilter_(rowValues, options)) {
     return { success: 0, skipped: 1, errors: [] };
+  }
+
+  if (useRosterEmail && !rosterEntry) {
+    return {
+      success: 0,
+      errors: [`Row ${rowNum} (${rawName || 'blank name'}): Not found in Central Roster ("${rosterMap.sheetName}").`],
+    };
   }
 
   if (!isValidEmail_(email)) {
@@ -297,7 +319,9 @@ function sendSingleProgressEmail(options) {
       }
     }
 
-    const workbookUrl = resolveSingleCtaUrl_(sheet, rowNum, rowValues, options);
+    const workbookUrl = useRosterWorkbook
+      ? (rosterEntry ? rosterEntry.workbookUrl : '')
+      : resolveSingleCtaUrl_(sheet, rowNum, rowValues, options);
 
     const student = {
       row: rowNum,
@@ -308,6 +332,8 @@ function sendSingleProgressEmail(options) {
       email: email,
       workbookUrl: workbookUrl,
       rowValues: rowValues,
+      rosterHeaders: rosterMap ? rosterMap.headers : [],
+      rosterValues: rosterEntry ? rosterEntry.rowValues : null,
     };
 
     const builtSections = buildStudentSections_(rowValues, sections, Boolean(options.skipBlankItems));
@@ -440,11 +466,22 @@ function scanEmailRecipients_(options) {
   }
 
   const nameColIdx = options.nameCol ? letterToColumn(options.nameCol) : 0;
-  const emailColIdx = letterToColumn(options.emailCol);
+  const useRosterEmail = isRosterSentinel_(options.emailCol);
+  const emailColIdx = useRosterEmail ? 0 : letterToColumn(options.emailCol);
   const dateColIdx = options.dateCol ? letterToColumn(options.dateCol) : 0;
   const ctaMode = resolveCtaMode_(options);
-  const workbookColIdx = ctaMode === 'column' && options.workbookCol ? letterToColumn(options.workbookCol) : 0;
+  const useRosterWorkbook = ctaMode === 'column' && isRosterSentinel_(options.workbookCol);
+  const workbookColIdx =
+    ctaMode === 'column' && !useRosterWorkbook && options.workbookCol ? letterToColumn(options.workbookCol) : 0;
   const fixedCtaUrl = ctaMode === 'fixed' ? normalizeDirectUrl_(options.ctaFixedUrl) : '';
+
+  const rosterMap = loadCentralRosterMap_(ss);
+  if ((useRosterEmail || useRosterWorkbook) && !rosterMap) {
+    throw new Error('Central Roster sheet is not configured. Set it in ⚙ Course Defaults, or choose a column on this sheet.');
+  }
+  if (useRosterEmail && !nameColIdx) {
+    throw new Error('Select a Name Col so students can be matched to the Central Roster.');
+  }
 
   const referencedCols = findReferencedColumnIndices_(
     [options.subject, options.introText, options.closingText],
@@ -460,6 +497,7 @@ function scanEmailRecipients_(options) {
   const maxReminders = parseInt(options.maxReminders, 10) || 0;
   const recipients = [];
   const missingThreads = [];
+  const missingRosterNames = [];
   let skippedSent = 0;
   let skippedDrafts = 0;
   let skippedBlankContent = 0;
@@ -467,6 +505,7 @@ function scanEmailRecipients_(options) {
   let skippedFilter = 0;
   let skippedNoThread = 0;
   let skippedMaxReminders = 0;
+  let skippedMissingRoster = 0;
   const usePreferred = options.usePreferredName !== false;
 
   for (let i = 0; i < data.length; i++) {
@@ -474,13 +513,22 @@ function scanEmailRecipients_(options) {
     if (selectedRowSet && !selectedRowSet[rowNum]) continue;
     const rowValues = data[i];
     const rawName = nameColIdx ? String(rowValues[nameColIdx - 1] || '').trim() : '';
-    const email = String(rowValues[emailColIdx - 1] || '').trim();
+    const rosterEntry = rosterMap ? lookupCentralRosterEntry_(rosterMap, rawName) : null;
+    const email = useRosterEmail
+      ? (rosterEntry ? rosterEntry.email : '')
+      : (emailColIdx ? String(rowValues[emailColIdx - 1] || '').trim() : '');
     const dateSent = dateColIdx ? String(rowValues[dateColIdx - 1] || '').trim() : '';
 
     if (!rawName && !email) continue;
 
     if (!rowMatchesEmailFilter_(rowValues, options)) {
       skippedFilter++;
+      continue;
+    }
+
+    if (useRosterEmail && !rosterEntry) {
+      skippedMissingRoster++;
+      missingRosterNames.push({ row: rowNum, name: rawName });
       continue;
     }
 
@@ -524,6 +572,8 @@ function scanEmailRecipients_(options) {
     let workbookUrl = '';
     if (ctaMode === 'fixed') {
       workbookUrl = fixedCtaUrl;
+    } else if (useRosterWorkbook) {
+      workbookUrl = rosterEntry ? rosterEntry.workbookUrl : '';
     } else if (workbookColIdx) {
       workbookUrl = workbookUrls[i] || '';
     }
@@ -537,6 +587,8 @@ function scanEmailRecipients_(options) {
       email: email,
       workbookUrl: workbookUrl,
       rowValues: rowValues,
+      rosterHeaders: rosterMap ? rosterMap.headers : [],
+      rosterValues: rosterEntry ? rosterEntry.rowValues : null,
       matchedThreadId: '',
       matchedThreadSubject: '',
       matchedThreadDate: '',
@@ -572,6 +624,8 @@ function scanEmailRecipients_(options) {
     skippedFilter: skippedFilter,
     skippedNoThread: skippedNoThread,
     skippedMaxReminders: skippedMaxReminders,
+    skippedMissingRoster: skippedMissingRoster,
+    missingRosterNames: missingRosterNames,
   };
 }
 
@@ -1537,9 +1591,23 @@ function applyEmailPlaceholders_(text, student, headers) {
     if (lower === 'firstname') return parsed.firstName;
     if (lower === 'workbookurl') return (student && student.workbookUrl) || '';
 
+    // Explicit Central Roster prefix: {{Roster:GitHub}} or {{Roster:Section}}
+    const rosterPrefix = key.match(/^roster\s*:\s*(.+)$/i);
+    if (rosterPrefix && student && Array.isArray(student.rosterValues) && Array.isArray(student.rosterHeaders)) {
+      const rIdx = resolveHeaderTokenIndex_(rosterPrefix[1], student.rosterHeaders);
+      if (rIdx !== -1) return String(student.rosterValues[rIdx] || '').trim();
+      return match;
+    }
+
     const idx = resolveHeaderTokenIndex_(key, headers);
     if (idx !== -1 && student && Array.isArray(student.rowValues)) {
       return String(student.rowValues[idx] || '').trim();
+    }
+
+    // Fallback to Central Roster headers if column isn't on the active sheet
+    if (student && Array.isArray(student.rosterValues) && Array.isArray(student.rosterHeaders)) {
+      const rIdx = resolveHeaderTokenIndex_(key, student.rosterHeaders);
+      if (rIdx !== -1) return String(student.rosterValues[rIdx] || '').trim();
     }
     return match;
   });

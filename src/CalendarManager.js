@@ -238,10 +238,18 @@ function scanCalendarBookings_(options) {
   const sheet = ss.getSheetByName(opts.sheetName) || ss.getActiveSheet();
   if (!sheet) throw new Error(`Sheet "${opts.sheetName || ''}" not found.`);
 
-  const emailColIdx = letterToColumn(opts.emailCol);
-  if (!emailColIdx) throw new Error('Please select a valid Email Column.');
+  const useRosterEmail = isRosterSentinel_(opts.emailCol);
+  const emailColIdx = useRosterEmail ? 0 : letterToColumn(opts.emailCol);
+  if (!useRosterEmail && !emailColIdx) throw new Error('Please select a valid Email Column.');
   const nameColIdx = opts.nameCol ? letterToColumn(opts.nameCol) : 0;
   const destColIdx = opts.destCol ? letterToColumn(opts.destCol) : 0;
+  const rosterMap = useRosterEmail ? loadCentralRosterMap_(ss) : null;
+  if (useRosterEmail && !rosterMap) {
+    throw new Error('Central Roster sheet is not configured. Set it in ⚙ Course Defaults, or choose a column on this sheet.');
+  }
+  if (useRosterEmail && !nameColIdx) {
+    throw new Error('Select a Name Col so students can be matched to the Central Roster.');
+  }
 
   const headerRow = Math.max(1, parseInt(opts.headerRow, 10) || 1);
   const lastRow = sheet.getLastRow();
@@ -332,8 +340,11 @@ function scanCalendarBookings_(options) {
     const rowNum = startRow + i;
     if (selectedRowSet && !selectedRowSet[rowNum]) continue;
     const rowValues = data[i];
-    const email = String(rowValues[emailColIdx - 1] || '').trim();
     const rawName = nameColIdx && nameColIdx <= rowValues.length ? String(rowValues[nameColIdx - 1] || '').trim() : '';
+    const rosterEntry = rosterMap ? lookupCentralRosterEntry_(rosterMap, rawName) : null;
+    const email = useRosterEmail
+      ? (rosterEntry ? rosterEntry.email : '')
+      : String(rowValues[emailColIdx - 1] || '').trim();
 
     if (!email || !isValidEmail_(email)) continue;
 

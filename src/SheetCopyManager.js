@@ -86,14 +86,20 @@ function previewStudentsToAffect(options) {
     return { total: 0, skippedFilter: 0, skippedCopied: 0, students: [] };
   }
 
-  const idColIndex = letterToColumn(studentIdCol);
-  if (!idColIndex) throw new Error('Valid Student Workbook ID Column letter is required.');
+  const useRosterId = isRosterSentinel_(studentIdCol);
+  const idColIndex = useRosterId ? 0 : letterToColumn(studentIdCol);
+  if (!useRosterId && !idColIndex) throw new Error('Valid Student Workbook ID Column letter is required.');
   const nameColIndex = letterToColumn(studentNameCol) || 1;
   const dateColIndex = options.dateCol ? letterToColumn(options.dateCol) : 0;
 
+  const rosterMap = useRosterId ? loadCentralRosterMap_(activeSs) : null;
+  if (useRosterId && !rosterMap) {
+    throw new Error('Central Roster sheet is not configured. Set it in ⚙ Course Defaults, or choose a column on this sheet.');
+  }
+
   const rowsCount = actualEnd - actualStart + 1;
   const rawData = infoSheet.getRange(actualStart, 1, rowsCount, infoSheet.getLastColumn()).getDisplayValues();
-  const workbookIds = readColumnIds_(infoSheet, actualStart, rowsCount, idColIndex, rawData);
+  const workbookIds = idColIndex ? readColumnIds_(infoSheet, actualStart, rowsCount, idColIndex, rawData) : [];
   const selectedRowSet = getSelectedRowSet_(infoSheet, options);
 
   const studentList = [];
@@ -103,7 +109,9 @@ function previewStudentsToAffect(options) {
   rawData.forEach((row, idx) => {
     const rowNum = actualStart + idx;
     if (selectedRowSet && !selectedRowSet[rowNum]) return;
-    const wbId = workbookIds[idx];
+    const rawName = nameColIndex <= row.length ? row[nameColIndex - 1] : '';
+    const rosterEntry = rosterMap ? lookupCentralRosterEntry_(rosterMap, rawName) : null;
+    const wbId = useRosterId ? (rosterEntry ? rosterEntry.workbookId : '') : workbookIds[idx];
     if (!wbId) return;
 
     if (!rowMatchesColumnFilter_(row, options)) {
@@ -116,7 +124,6 @@ function previewStudentsToAffect(options) {
       return;
     }
 
-    const rawName = nameColIndex <= row.length ? row[nameColIndex - 1] : '';
     const studentName = rawName ? String(rawName).trim() : `Row ${rowNum}`;
 
     studentList.push({
@@ -179,7 +186,9 @@ function copyTemplateSheetToSingleStudent(options) {
 
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const rosterSheet = ss.getSheetByName(options.studentSheetName) || ss.getActiveSheet();
-  const idColIdx = letterToColumn(options.studentIdCol);
+  const useRosterId = isRosterSentinel_(options.studentIdCol);
+  const idColIdx = useRosterId ? 0 : letterToColumn(options.studentIdCol);
+  const nameColIdx = letterToColumn(options.studentNameCol || 'A') || 1;
   const dateColIdx = options.dateCol ? letterToColumn(options.dateCol) : 0;
 
   const lastCol = rosterSheet.getLastColumn();
@@ -191,7 +200,15 @@ function copyTemplateSheetToSingleStudent(options) {
     return { success: 0, skipped: 1, errors: [] };
   }
 
-  const studentId = readSingleCellId_(rosterSheet, rowNum, idColIdx, rowValues[idColIdx - 1]);
+  let studentId = '';
+  if (useRosterId) {
+    const rosterMap = loadCentralRosterMap_(ss);
+    const rawName = nameColIdx <= rowValues.length ? rowValues[nameColIdx - 1] : '';
+    const entry = rosterMap ? lookupCentralRosterEntry_(rosterMap, rawName) : null;
+    studentId = entry ? entry.workbookId : '';
+  } else {
+    studentId = readSingleCellId_(rosterSheet, rowNum, idColIdx, rowValues[idColIdx - 1]);
+  }
   if (!studentId) {
     return { success: 0, skipped: 1, errors: [] };
   }

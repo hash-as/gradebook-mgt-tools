@@ -116,13 +116,21 @@ function previewFeedbackPush(options) {
   const sourceSheet = ss.getSheetByName(options.studentSheetName) || ss.getActiveSheet();
   if (!sourceSheet) throw new Error('Sheet not found.');
 
-  const idColIdx = letterToColumn(options.studentIdCol);
+  const useRosterId = isRosterSentinel_(options.studentIdCol);
+  const idColIdx = useRosterId ? 0 : letterToColumn(options.studentIdCol);
   const nameColIdx = options.studentNameCol ? letterToColumn(options.studentNameCol) : 0;
   const dateColIdx = options.dateCol ? letterToColumn(options.dateCol) : 0;
   const items = normalizeFeedbackItems_(options);
 
-  if (!idColIdx || items.length === 0) {
+  if ((!useRosterId && !idColIdx) || items.length === 0) {
     throw new Error('Valid Workbook ID Column and at least one Feedback Column are required.');
+  }
+  const rosterMap = useRosterId ? loadCentralRosterMap_(ss) : null;
+  if (useRosterId && !rosterMap) {
+    throw new Error('Central Roster sheet is not configured. Set it in ⚙ Course Defaults, or choose a column on this sheet.');
+  }
+  if (useRosterId && !nameColIdx) {
+    throw new Error('Select a Name Col so students can be matched to the Central Roster.');
   }
   for (let i = 0; i < items.length; i++) {
     if (!items[i].dest) {
@@ -151,7 +159,7 @@ function previewFeedbackPush(options) {
 
   const numRows = endRow - startRow + 1;
   const rowsData = sourceSheet.getRange(startRow, 1, numRows, lastCol).getDisplayValues();
-  const workbookIds = readColumnIds_(sourceSheet, startRow, numRows, idColIdx, rowsData);
+  const workbookIds = idColIdx ? readColumnIds_(sourceSheet, startRow, numRows, idColIdx, rowsData) : [];
   const selectedRowSet = getSelectedRowSet_(sourceSheet, options);
 
   const students = [];
@@ -162,8 +170,9 @@ function previewFeedbackPush(options) {
     const rowNum = startRow + i;
     if (selectedRowSet && !selectedRowSet[rowNum]) continue;
     const rowValues = rowsData[i];
-    const studentId = workbookIds[i];
     const rawName = nameColIdx && nameColIdx <= rowValues.length ? String(rowValues[nameColIdx - 1] || '').trim() : '';
+    const rosterEntry = rosterMap ? lookupCentralRosterEntry_(rosterMap, rawName) : null;
+    const studentId = useRosterId ? (rosterEntry ? rosterEntry.workbookId : '') : workbookIds[i];
     const datePushed = dateColIdx ? String(rowValues[dateColIdx - 1] || '').trim() : '';
 
     const nonEmptyTexts = items
@@ -209,13 +218,14 @@ function runFeedbackPush(options) {
   const sourceSheet = ss.getSheetByName(options.studentSheetName) || ss.getActiveSheet();
   if (!sourceSheet) return { success: 0, errors: ['Sheet not found.'] };
 
-  const idColIdx = letterToColumn(options.studentIdCol);
+  const useRosterId = isRosterSentinel_(options.studentIdCol);
+  const idColIdx = useRosterId ? 0 : letterToColumn(options.studentIdCol);
   const nameColIdx = options.studentNameCol ? letterToColumn(options.studentNameCol) : 0;
   const dateColIdx = options.dateCol ? letterToColumn(options.dateCol) : 0;
   const headerRow = Math.max(1, parseInt(options.headerRow, 10) || 1);
   const items = normalizeFeedbackItems_(options);
 
-  if (!idColIdx || items.length === 0) {
+  if ((!useRosterId && !idColIdx) || items.length === 0) {
     return { success: 0, errors: ['Valid Workbook ID Column and at least one Feedback Column are required.'] };
   }
 
@@ -247,8 +257,15 @@ function runFeedbackPush(options) {
     return { success: 0, skipped: 1, errors: [] };
   }
 
-  const studentId = idColIdx ? readSingleCellId_(sourceSheet, r, idColIdx, rowValues[idColIdx - 1]) : '';
   const studentName = nameColIdx && nameColIdx <= rowValues.length ? String(rowValues[nameColIdx - 1] || '').trim() : '';
+  let studentId = '';
+  if (useRosterId) {
+    const rosterMap = loadCentralRosterMap_(ss);
+    const entry = rosterMap ? lookupCentralRosterEntry_(rosterMap, studentName) : null;
+    studentId = entry ? entry.workbookId : '';
+  } else {
+    studentId = idColIdx ? readSingleCellId_(sourceSheet, r, idColIdx, rowValues[idColIdx - 1]) : '';
+  }
   const rowLabel = studentName ? `Row ${r} (${studentName})` : `Row ${r}`;
   const datePushed = dateColIdx ? String(rowValues[dateColIdx - 1] || '').trim() : '';
 

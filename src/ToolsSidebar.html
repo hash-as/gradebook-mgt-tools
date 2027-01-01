@@ -920,7 +920,31 @@
             <input type="text" id="cfg-templateId" placeholder="Paste Student Template Sheet URL or ID">
           </div>
 
-          <button class="btn btn-primary btn-full" id="cfg-applyBtn" onclick="cfgSaveAndApplyToAll()">Save &amp; Apply Template</button>
+          <div style="border-top: 1px solid #eef1f5; margin: 10px 0; padding-top: 10px;">
+            <label for="cfg-rosterSheetName">Central Roster Sheet (Opt) <span class="help-tip" tabindex="0" data-tip="Optional single sheet holding student Names, Emails, and Workbook IDs/URLs. When set, other sheets only need a Name column — Email & Workbook dropdowns gain a 'From Central Roster' option.">?</span></label>
+            <select id="cfg-rosterSheetName"><option value="">(None — columns on each sheet)</option></select>
+
+            <div id="cfg-rosterFields" style="display: none; margin-top: 8px;">
+              <div class="form-inline">
+                <label for="cfg-rosterHeaderRow">Header Row</label>
+                <input type="number" id="cfg-rosterHeaderRow" value="1" min="1">
+              </div>
+              <div class="form-inline">
+                <label for="cfg-rosterNameCol">Name Key Col</label>
+                <select id="cfg-rosterNameCol"><option value="">Loading...</option></select>
+              </div>
+              <div class="form-inline">
+                <label for="cfg-rosterEmailCol">Email Col</label>
+                <select id="cfg-rosterEmailCol"><option value="">(None)</option></select>
+              </div>
+              <div class="form-inline">
+                <label for="cfg-rosterWorkbookCol">Workbook (ID/URL)</label>
+                <select id="cfg-rosterWorkbookCol"><option value="">(None)</option></select>
+              </div>
+            </div>
+          </div>
+
+          <button class="btn btn-primary btn-full" id="cfg-applyBtn" onclick="cfgSaveAndApplyToAll()">Save &amp; Apply Defaults</button>
           <div id="cfg-status" class="status-box" style="margin-top: 8px; margin-bottom: 0;"></div>
         </div>
 
@@ -2214,8 +2238,10 @@ Here is a summary of what I currently have recorded for your work in the course.
         }
       }
 
-      function populateColSelect(selectEl, columns, { includeNone = false, selectedValue = '' } = {}) {
-        const normalizedVal = String(selectedValue || '').trim().toUpperCase();
+      function populateColSelect(selectEl, columns, { includeNone = false, selectedValue = '', allowRoster = false } = {}) {
+        const rawVal = String(selectedValue || '').trim();
+        const isRosterSelected = rawVal.toUpperCase() === '__ROSTER__';
+        const normalizedVal = isRosterSelected ? '__ROSTER__' : rawVal.toUpperCase();
         selectEl.innerHTML = '';
         if (includeNone) {
           const noneOpt = document.createElement('option');
@@ -2223,13 +2249,22 @@ Here is a summary of what I currently have recorded for your work in the course.
           noneOpt.text = '(None)';
           selectEl.appendChild(noneOpt);
         }
+        const rosterSheet = String((sharedCourseDefaults && sharedCourseDefaults.rosterSheetName) || '').trim();
+        if (allowRoster && (rosterSheet || isRosterSelected)) {
+          const rosterOpt = document.createElement('option');
+          rosterOpt.value = '__ROSTER__';
+          rosterOpt.text = rosterSheet
+            ? `★ From Central Roster (${rosterSheet})`
+            : '★ From Central Roster (not configured)';
+          selectEl.appendChild(rosterOpt);
+        }
         (columns || []).forEach(c => {
           const opt = document.createElement('option');
           opt.value = c.colLetter;
           opt.text = `${c.colLetter}: ${c.header}`;
           selectEl.appendChild(opt);
         });
-        if (normalizedVal && !(columns || []).some(c => c.colLetter === normalizedVal)) {
+        if (normalizedVal && !isRosterSelected && !(columns || []).some(c => c.colLetter === normalizedVal)) {
           const fallbackOpt = document.createElement('option');
           fallbackOpt.value = normalizedVal;
           fallbackOpt.text = `${normalizedVal}: (blank header)`;
@@ -2240,6 +2275,15 @@ Here is a summary of what I currently have recorded for your work in the course.
         } else if (includeNone) {
           selectEl.value = '';
         }
+      }
+
+      function rosterFallbackIfConfigured(sheetName, matchedCol) {
+        if (matchedCol) return matchedCol;
+        const rosterSheet = String((sharedCourseDefaults && sharedCourseDefaults.rosterSheetName) || '').trim();
+        if (rosterSheet && sheetName && rosterSheet !== sheetName) {
+          return '__ROSTER__';
+        }
+        return '';
       }
 
       function guessColumnLetter(columns, regex, fallbackIdx) {
@@ -2486,7 +2530,12 @@ Here is a summary of what I currently have recorded for your work in the course.
       // ==================== SHARED COURSE DEFAULTS & PRESET TRANSFER ====================
       function cfgCollectDefaults() {
         return {
-          templateId: document.getElementById('cfg-templateId').value.trim()
+          templateId: document.getElementById('cfg-templateId').value.trim(),
+          rosterSheetName: document.getElementById('cfg-rosterSheetName').value,
+          rosterHeaderRow: document.getElementById('cfg-rosterHeaderRow').value || '1',
+          rosterNameCol: document.getElementById('cfg-rosterNameCol').value,
+          rosterEmailCol: document.getElementById('cfg-rosterEmailCol').value,
+          rosterWorkbookCol: document.getElementById('cfg-rosterWorkbookCol').value
         };
       }
 
@@ -2496,11 +2545,53 @@ Here is a summary of what I currently have recorded for your work in the course.
         dot.style.display = configured ? 'none' : 'block';
       }
 
+      async function cfgLoadRosterColumns(savedOverride) {
+        const sheetName = document.getElementById('cfg-rosterSheetName').value;
+        const fieldsWrap = document.getElementById('cfg-rosterFields');
+        if (!sheetName) {
+          fieldsWrap.style.display = 'none';
+          return;
+        }
+        fieldsWrap.style.display = 'block';
+        const headerRow = document.getElementById('cfg-rosterHeaderRow').value || '1';
+        try {
+          const cols = await fetchSheetColumnsCached(sheetName, headerRow);
+          const s = savedOverride || {};
+          populateColSelect(document.getElementById('cfg-rosterNameCol'), cols, {
+            includeNone: false,
+            selectedValue: s.rosterNameCol || document.getElementById('cfg-rosterNameCol').value || guessColumnLetter(cols, /name|student/i, 0)
+          });
+          populateColSelect(document.getElementById('cfg-rosterEmailCol'), cols, {
+            includeNone: true,
+            selectedValue: s.rosterEmailCol !== undefined
+              ? s.rosterEmailCol
+              : (document.getElementById('cfg-rosterEmailCol').value || guessColumnLetter(cols, /e-?mail/i))
+          });
+          populateColSelect(document.getElementById('cfg-rosterWorkbookCol'), cols, {
+            includeNone: true,
+            selectedValue: s.rosterWorkbookCol !== undefined
+              ? s.rosterWorkbookCol
+              : (document.getElementById('cfg-rosterWorkbookCol').value || guessColumnLetter(cols, /workbook|wkbk|tracker|sheet.*(?:id|url|link)|file.*(?:id|url|link)/i))
+          });
+        } catch (err) {}
+      }
+
       async function cfgInit() {
         try {
           const saved = await callBackend('getCourseDefaults');
           sharedCourseDefaults = saved || {};
           document.getElementById('cfg-templateId').value = saved.templateId || '';
+          const rosterSel = document.getElementById('cfg-rosterSheetName');
+          rosterSel.innerHTML = '<option value="">(None — columns on each sheet)</option>';
+          (saved.sheets || []).forEach(name => {
+            const opt = document.createElement('option');
+            opt.value = name;
+            opt.text = name;
+            rosterSel.appendChild(opt);
+          });
+          rosterSel.value = saved.rosterSheetName || '';
+          document.getElementById('cfg-rosterHeaderRow').value = saved.rosterHeaderRow || '1';
+          await cfgLoadRosterColumns(saved);
           cfgUpdateDotIndicator(saved);
         } catch (err) {}
       }
@@ -2510,27 +2601,28 @@ Here is a summary of what I currently have recorded for your work in the course.
         const status = document.getElementById('cfg-status');
         const btn = document.getElementById('cfg-applyBtn');
         btn.disabled = true;
-        status.innerHTML = '<span style="color:#1a73e8;">Saving and applying template across tabs...</span>';
+        status.innerHTML = '<span style="color:#1a73e8;">Saving and applying course defaults across tabs...</span>';
 
         try {
           await callBackend('saveCourseDefaults', defaults);
           sharedCourseDefaults = Object.assign({}, sharedCourseDefaults, defaults);
           cfgUpdateDotIndicator(defaults);
 
-          document.getElementById('gen-templateId').value = defaults.templateId;
-          genSaveSettings();
+          if (defaults.templateId) {
+            document.getElementById('gen-templateId').value = defaults.templateId;
+            genSaveSettings();
+            document.getElementById('fb-templateId').value = defaults.templateId;
+            fbSaveSettings();
+            document.getElementById('cs-templateId').value = defaults.templateId;
+            csSaveSettings();
+            document.getElementById('col-templateId').value = defaults.templateId;
+            colSaveSettings();
+          }
 
-          document.getElementById('fb-templateId').value = defaults.templateId;
-          fbSaveSettings();
-
-          document.getElementById('cs-templateId').value = defaults.templateId;
-          csSaveSettings();
-
-          document.getElementById('col-templateId').value = defaults.templateId;
-          colSaveSettings();
-
+          await Promise.allSettled([fbLoadColumns(), csLoadColumns(), emLoadColumns(), colLoadColumns()]);
           presetRenderAll();
-          status.innerHTML = '<span style="color:#137333;"><strong>Saved!</strong> Applied template across tabs.</span>';
+          const rosterNote = defaults.rosterSheetName ? ` + Central Roster ("${escapeHtml(defaults.rosterSheetName)}")` : '';
+          status.innerHTML = `<span style="color:#137333;"><strong>Saved!</strong> Applied defaults${rosterNote} across tabs.</span>`;
         } catch (err) {
           status.innerHTML = '<span style="color:#d93025;">Error: ' + escapeHtml(err.message) + '</span>';
         } finally {
@@ -3472,7 +3564,8 @@ Here is a summary of what I currently have recorded for your work in the course.
           });
           populateColSelect(document.getElementById('fb-idColumn'), cols, {
             includeNone: false,
-            selectedValue: curId || guessColumnLetter(cols, /workbook|wkbk|tracker|sheet.*(?:id|url|link)|file.*(?:id|url|link)/i, 1)
+            allowRoster: true,
+            selectedValue: curId || rosterFallbackIfConfigured(sheetName, guessColumnLetter(cols, /workbook|wkbk|tracker|sheet.*(?:id|url|link)|file.*(?:id|url|link)/i)) || guessColumnLetter(cols, /workbook/i, 1)
           });
           populateColSelect(document.getElementById('fb-dateCol'), cols, {
             includeNone: true,
@@ -3732,7 +3825,8 @@ Here is a summary of what I currently have recorded for your work in the course.
           });
           populateColSelect(document.getElementById('cs-idColumn'), cols, {
             includeNone: false,
-            selectedValue: curId || guessColumnLetter(cols, /workbook|wkbk|tracker|sheet.*(?:id|url|link)|file.*(?:id|url|link)/i, 1)
+            allowRoster: true,
+            selectedValue: curId || rosterFallbackIfConfigured(sheetName, guessColumnLetter(cols, /workbook|wkbk|tracker|sheet.*(?:id|url|link)|file.*(?:id|url|link)/i)) || guessColumnLetter(cols, /workbook/i, 1)
           });
           populateColSelect(document.getElementById('cs-dateCol'), cols, {
             includeNone: true,
@@ -4584,13 +4678,15 @@ Here is a summary of what I currently have recorded for your work in the course.
           });
           populateColSelect(document.getElementById('em-emailCol'), emLoadedColumns, {
             includeNone: false,
-            selectedValue: currentEmail || guessColumnLetter(emLoadedColumns, /e-?mail/i, 1)
+            allowRoster: true,
+            selectedValue: currentEmail || rosterFallbackIfConfigured(sheetName, guessColumnLetter(emLoadedColumns, /e-?mail/i)) || guessColumnLetter(emLoadedColumns, /e-?mail/i, 1)
           });
           populateColSelect(document.getElementById('em-workbookCol'), emLoadedColumns, {
             includeNone: true,
+            allowRoster: true,
             selectedValue: !resetForNewSheet && saved.workbookCol !== undefined
               ? currentWorkbook
-              : (currentWorkbook || guessColumnLetter(emLoadedColumns, /workbook|wkbk|tracker|sheet.*(?:id|url|link)|file.*(?:id|url|link)/i))
+              : (currentWorkbook || rosterFallbackIfConfigured(sheetName, guessColumnLetter(emLoadedColumns, /workbook|wkbk|tracker|sheet.*(?:id|url|link)|file.*(?:id|url|link)/i)))
           });
           emSyncWorkbookButtonVisibility();
           populateColSelect(document.getElementById('em-dateCol'), emLoadedColumns, {
@@ -4807,19 +4903,28 @@ Here is a summary of what I currently have recorded for your work in the course.
           const skippedParts = [];
           if (res.skippedSent > 0) skippedParts.push(`${res.skippedSent} ${res.emailMode === 'reply' ? 'already reminded' : 'sent'}`);
           if (res.skippedDrafts > 0) skippedParts.push(`${res.skippedDrafts} drafted`);
+          if (res.skippedMissingRoster > 0) skippedParts.push(`${res.skippedMissingRoster} not in Central Roster`);
           if (res.skippedNoThread > 0) skippedParts.push(`${res.skippedNoThread} no prior email`);
           if (res.skippedBlankContent > 0) skippedParts.push(`${res.skippedBlankContent} blank cell`);
           if (res.skippedInvalid > 0) skippedParts.push(`${res.skippedInvalid} invalid email`);
           if (res.skippedFilter > 0) skippedParts.push(`${res.skippedFilter} not matching filter`);
           const skippedNote = skippedParts.length ? ` (Skipped: ${skippedParts.join(', ')})` : '';
 
+          const missingRosterHtml =
+            res.missingRosterNames && res.missingRosterNames.length > 0
+              ? `<br><span style="color:#c5221f;"><strong>Not found in Central Roster (${res.missingRosterNames.length}):</strong></span><br>` +
+                res.missingRosterNames
+                  .map(m => `• Row ${m.row}: ${escapeHtml(m.name)}`)
+                  .join('<br>')
+              : '';
           const missingHtml =
-            res.missingThreads && res.missingThreads.length > 0
+            missingRosterHtml +
+            (res.missingThreads && res.missingThreads.length > 0
               ? `<br><span style="color:#b06000;"><strong>No prior email found (${res.missingThreads.length}):</strong></span><br>` +
                 res.missingThreads
                   .map(m => `• Row ${m.row}: ${escapeHtml(m.name)} &lt;${escapeHtml(m.email)}&gt;`)
                   .join('<br>')
-              : '';
+              : '');
 
           if (!res || res.total === 0) {
             pDiv.innerHTML = `${calBanner}<strong>No eligible recipients found.</strong>${escapeHtml(skippedNote)}${missingHtml}`;
@@ -5458,11 +5563,13 @@ Here is a summary of what I currently have recorded for your work in the course.
           });
           populateColSelect(document.getElementById('col-idCol'), cols, {
             includeNone: false,
-            selectedValue: curId || guessColumnLetter(cols, /workbook|wkbk|tracker|sheet.*(?:id|url|link)|file.*(?:id|url|link)/i, 1)
+            allowRoster: true,
+            selectedValue: curId || rosterFallbackIfConfigured(sheetName, guessColumnLetter(cols, /workbook|wkbk|tracker|sheet.*(?:id|url|link)|file.*(?:id|url|link)/i)) || guessColumnLetter(cols, /workbook/i, 1)
           });
           populateColSelect(document.getElementById('col-emailCol'), cols, {
             includeNone: false,
-            selectedValue: curEmail || guessColumnLetter(cols, /e-?mail/i, 1)
+            allowRoster: true,
+            selectedValue: curEmail || rosterFallbackIfConfigured(sheetName, guessColumnLetter(cols, /e-?mail/i)) || guessColumnLetter(cols, /e-?mail/i, 1)
           });
           populateColSelect(document.getElementById('cal-destCol'), cols, {
             includeNone: true,
@@ -6139,6 +6246,10 @@ Here is a summary of what I currently have recorded for your work in the course.
       }
 
       function wireSidebarEvents() {
+
+        // Course Defaults — Central Roster Sheet
+        document.getElementById('cfg-rosterSheetName').addEventListener('change', () => cfgLoadRosterColumns());
+        document.getElementById('cfg-rosterHeaderRow').addEventListener('change', () => cfgLoadRosterColumns());
 
         // Generator
         document.getElementById('gen-sheetName').addEventListener('change', async () => {

@@ -3,7 +3,7 @@
 Google Apps Script tools for managing course workbooks in Google Sheets (designed for ungrading and portfolio/workbook-based courses):
 
 - **Named Task Presets & Interactive Preset Manager Hub** — Save multiple reusable configurations per tool across all 5 tabs, switch tasks in one click, and open the **Preset Manager Hub** modal from **⚙ Settings** to choose or create Google Drive `.json` preset library files, compare **This Workbook** vs. **Google Drive** presets side by side, and **Load**, **Save**, **Edit** (name, key fields, or raw JSON), or **Delete** any preset individually or in bulk.
-- **Shared Template Default & Header Dropdowns** — Set your Student Template Workbook once in **⚙ Course Defaults** and pick human-readable column headers on any sheet. Supports raw IDs, full URLs, RichText hyperlinks, Google Sheets smart chips, and `=HYPERLINK()` formulas everywhere.
+- **Shared Template Default, Central Roster Lookup & Header Dropdowns** — Set your Student Template Workbook and an optional **Central Roster Sheet** (e.g. `Student Info` holding Name, Email, Workbook ID/URL, Section, GitHub) once in **⚙ Course Defaults**. Activity sheets then only need a single validated **Name** column — Email, Feedback, Copy, Collect, and Calendar Bookings automatically resolve emails, workbook IDs/URLs, and `{{Roster:Column}}` placeholders from your Central Roster, while still supporting per-sheet columns everywhere.
 - **Workbook Generator & Sharing** — Generate individual student Google Spreadsheets from a template into a target Drive folder (scoped to your course workbook's folder by default), apply custom cell mappings (`A1` or `SheetName!A1`), log clickable workbook links back to your roster, filter with **"Only If"** or **Selected rows only**, and optionally **auto-share immediately after generating** (or share separately as Editor, Commenter, or Viewer) with live progress, Stop, and one-click **Retry Failed** controls.
 - **Push Feedback** — Push one or multiple columns per student in a single workbook open (matching by Sheet GID or Sheet Name, Match Col + optional Match Label override, or fixed cells like `B2`) with **Overwrite / Append with date (`[MM/dd]`) / Skip if non-empty** modes, **"Push Only If"** row filter, **Selected rows only**, clickable RichText link preservation + text wrapping, optional student-sheet Date Updated stamp, richer student-name preview, live progress, and Retry Failed.
 - **Copy Sheet to Student Workbooks** — Copy or cleanly overwrite one or **multiple template tabs in a single workbook open** (clearing stale rules/filters/bandings and syncing dimensions, layout, frozen panes, tab color, conditional formatting, filters, hidden rows/columns, and protections), optionally **move copied tabs to the front (`Position 1`)**, filter with **"Copy Only If"** or **Selected rows only**, and track **Date Copied** to skip already-copied students on late-add re-runs.
@@ -36,7 +36,7 @@ This repository uses a **Standalone Apps Script Library + Set-and-Forget Thin Wr
 ## Adding to a Course Workbook Spreadsheet
 
 ### Option A: One-Click Template Copy (Easiest for New Semesters)
-Start a new course workbook pre-wired with **Workbook Tools** (pinned to Library v47):
+Start a new course workbook pre-wired with **Workbook Tools** (pinned to Library v48):
 
 - **Make a copy:** https://docs.google.com/spreadsheets/d/1xqCC0nzxvQ7SKAVyfAV7H_vDeJsnpzDYNPuQup0LQYA/copy
 
@@ -45,7 +45,7 @@ Start a new course workbook pre-wired with **Workbook Tools** (pinned to Library
 To generate your own pre-wired template spreadsheet from this repo:
 
 ```bash
-npm run create-sheet -- --title "Workbook Template" --version 47
+npm run create-sheet -- --title "Workbook Template" --version 48
 ```
 
 ### Option B: One-Command Attach (or Batch Upgrade Multiple Workbooks)

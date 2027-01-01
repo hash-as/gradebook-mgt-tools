@@ -1868,3 +1868,156 @@ test('ScheduleManager saves/triggers daily schedule, respects maxReminders & sto
   const postState = plain(ctx.getScheduledRemindersState());
   assert.equal(postState.config.jobs[1].active, false); // expired job auto-paused
 });
+
+test('Central Roster Lookup resolves Email, Workbook ID/URL, and Roster placeholders across Email, Feedback, Copy, Collect, and Calendar', () => {
+  const rosterInfoSheet = createMockSheet('Student Info', [
+    ['Name', 'Email', 'Workbook', 'Section', 'GitHub'],
+    ['Alice Chen', 'alice@school.edu', 'https://docs.google.com/spreadsheets/d/1WB_ALICE_00000000001/edit#gid=99', 'Sec 1', 'alice-gh'],
+    ['Bob Patel', 'bob@school.edu', '1WB_BOB_0000000000002', 'Sec 2', 'bob-gh'],
+  ]);
+
+  // Clean activity sheet with ONLY Name + task columns (no Email or Workbook columns!)
+  const activitySheet = createMockSheet('HW Progress', [
+    ['Name', 'HW1', 'Feedback', 'Booking'],
+    ['Alice Chen', '100%', 'Great work!', ''],
+    ['Bob Patel', '80%', 'Revise Q2', ''],
+    ['Unknown Student', '50%', 'Hello', ''],
+  ]);
+
+  const propsStore = {
+    COURSE_DEFAULTS: JSON.stringify({
+      rosterSheetName: 'Student Info',
+      rosterHeaderRow: '1',
+      rosterNameCol: 'A',
+      rosterEmailCol: 'B',
+      rosterWorkbookCol: 'C',
+    }),
+  };
+
+  const sentEmails = [];
+  const ctx = loadContext(
+    ['Utils.js', 'EmailManager.js', 'FeedbackManager.js', 'SheetCopyManager.js', 'CollectManager.js', 'CalendarManager.js'],
+    {
+      PropertiesService: {
+        getDocumentProperties: () => ({
+          getProperty: k => (Object.prototype.hasOwnProperty.call(propsStore, k) ? propsStore[k] : null),
+          setProperty: (k, v) => (propsStore[k] = String(v)),
+        }),
+      },
+      SpreadsheetApp: {
+        getActiveSpreadsheet: () => ({
+          getSheetByName: name => (name === 'Student Info' ? rosterInfoSheet : activitySheet),
+          getActiveSheet: () => activitySheet,
+        }),
+      },
+      GmailApp: {
+        sendEmail: (to, subject, body, opts) => sentEmails.push({ to, subject, body, opts }),
+      },
+      CalendarApp: {
+        GuestStatus: { YES: 'YES', NO: 'NO' },
+        getDefaultCalendar: () => ({
+          getEvents: () => [
+            {
+              getTitle: () => 'EoS Check In (Alice Chen)',
+              getStartTime: () => new Date('2027-01-05T15:00:00Z'),
+              getGuestList: () => [{ getEmail: () => 'alice@school.edu', getGuestStatus: () => 'YES' }],
+            },
+          ],
+        }),
+      },
+      MailApp: { getRemainingDailyQuota: () => 100 },
+      Utilities: { formatDate: () => '1/5 3:00 PM' },
+      Session: { getScriptTimeZone: () => 'UTC' },
+    }
+  );
+
+  // 1. Email: resolves Email + Workbook URL (#gid=99 preserved!) + {{GitHub}} & {{Roster:Section}} from Student Info, and flags Unknown Student
+  const emPrev = plain(
+    ctx.previewProgressEmails({
+      sheetName: 'HW Progress',
+      headerRow: 1,
+      nameCol: 'A',
+      emailCol: '__ROSTER__',
+      ctaMode: 'column',
+      workbookCol: '__ROSTER__',
+      introText: 'Hi <FirstName> ({{Roster:Section}}, @{{GitHub}}), HW1: {{HW1}}',
+    })
+  );
+  assert.equal(emPrev.total, 2);
+  assert.equal(emPrev.skippedMissingRoster, 1);
+  assert.equal(emPrev.missingRosterNames[0].name, 'Unknown Student');
+  assert.equal(emPrev.recipients[0].email, 'alice@school.edu');
+  assert.equal(emPrev.recipients[0].workbookUrl, 'https://docs.google.com/spreadsheets/d/1WB_ALICE_00000000001/edit#gid=99');
+
+  const emSend = plain(
+    ctx.sendSingleProgressEmail({
+      sheetName: 'HW Progress',
+      headerRow: 1,
+      nameCol: 'A',
+      emailCol: '__ROSTER__',
+      ctaMode: 'column',
+      workbookCol: '__ROSTER__',
+      subject: 'Update ({{Section}})',
+      introText: 'Hi <FirstName> ({{Roster:Section}}, @{{GitHub}}), HW1: {{HW1}}',
+      currentRow: 2,
+    })
+  );
+  assert.equal(emSend.success, 1);
+  assert.equal(sentEmails[0].to, '"Alice Chen" <alice@school.edu>');
+  assert.equal(sentEmails[0].subject, 'Update (Sec 1)');
+  assert.ok(sentEmails[0].body.includes('Hi Alice (Sec 1, @alice-gh), HW1: 100%'));
+
+  // 2. Push Feedback: resolves Workbook IDs from Student Info
+  const fbPrev = plain(
+    ctx.previewFeedbackPush({
+      studentSheetName: 'HW Progress',
+      headerRow: 1,
+      studentNameCol: 'A',
+      studentIdCol: '__ROSTER__',
+      pushItems: [{ sourceCol: 'C', dest: 'B' }],
+      targetSheetName: 'Feedback',
+    })
+  );
+  assert.equal(fbPrev.total, 2);
+  assert.equal(fbPrev.students[0].name, 'Alice Chen');
+
+  // 3. Copy Sheet: resolves Workbook IDs from Student Info
+  const csPrev = plain(
+    ctx.previewStudentsToAffect({
+      studentSheetName: 'HW Progress',
+      studentNameCol: 'A',
+      studentIdCol: '__ROSTER__',
+    })
+  );
+  assert.equal(csPrev.total, 2);
+  assert.equal(csPrev.students[0].id, '1WB_ALICE_00000000001');
+
+  // 4. Collect: resolves Workbook IDs from Student Info
+  const colPrev = plain(
+    ctx.previewCollectTargets({
+      studentSheetName: 'HW Progress',
+      studentNameCol: 'A',
+      studentIdCol: '__ROSTER__',
+    })
+  );
+  assert.equal(colPrev.total, 2);
+  assert.equal(colPrev.students[1].id, '1WB_BOB_0000000000002');
+
+  // 5. Calendar Bookings: resolves Emails from Student Info
+  const calPrev = plain(
+    ctx.previewCalendarBookings({
+      sheetName: 'HW Progress',
+      headerRow: 1,
+      nameCol: 'A',
+      emailCol: '__ROSTER__',
+      destCol: 'D',
+      titleFilter: 'EoS Check In',
+      startDate: '2027-01-01',
+      endDate: '2027-01-10',
+    })
+  );
+  assert.equal(calPrev.bookedCount, 1);
+  assert.equal(calPrev.unbookedCount, 1);
+  assert.equal(calPrev.booked[0].name, 'Alice Chen');
+  assert.equal(calPrev.unbooked[0].name, 'Bob Patel');
+});

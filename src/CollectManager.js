@@ -31,10 +31,15 @@ function previewCollectTargets(options) {
   const rosterSheet = ss.getSheetByName(options.studentSheetName) || ss.getActiveSheet();
   if (!rosterSheet) throw new Error(`Sheet "${options.studentSheetName}" not found.`);
 
-  const idColIdx = letterToColumn(options.studentIdCol);
-  if (!idColIdx) throw new Error('A valid Workbook ID Column is required.');
+  const useRosterId = isRosterSentinel_(options.studentIdCol);
+  const idColIdx = useRosterId ? 0 : letterToColumn(options.studentIdCol);
+  if (!useRosterId && !idColIdx) throw new Error('A valid Workbook ID Column is required.');
 
   const nameColIdx = letterToColumn(options.studentNameCol) || 1;
+  const rosterMap = useRosterId ? loadCentralRosterMap_(ss) : null;
+  if (useRosterId && !rosterMap) {
+    throw new Error('Central Roster sheet is not configured. Set it in ⚙ Course Defaults, or choose a column on this sheet.');
+  }
   const items = normalizeCollectItems_(options);
   const destColIndices = items.map(it => letterToColumn(it.destCol)).filter(Boolean);
   const headerRow = Math.max(1, parseInt(options.headerRow, 10) || 1);
@@ -49,7 +54,7 @@ function previewCollectTargets(options) {
 
   const numRows = endRow - startRow + 1;
   const rowsData = rosterSheet.getRange(startRow, 1, numRows, lastCol).getDisplayValues();
-  const workbookIds = readColumnIds_(rosterSheet, startRow, numRows, idColIdx, rowsData);
+  const workbookIds = idColIdx ? readColumnIds_(rosterSheet, startRow, numRows, idColIdx, rowsData) : [];
   const selectedRowSet = getSelectedRowSet_(rosterSheet, options);
 
   const students = [];
@@ -60,7 +65,9 @@ function previewCollectTargets(options) {
     const rowNum = startRow + i;
     if (selectedRowSet && !selectedRowSet[rowNum]) continue;
     const rowValues = rowsData[i];
-    const wbId = workbookIds[i];
+    const rawName = nameColIdx <= rowValues.length ? rowValues[nameColIdx - 1] : '';
+    const rosterEntry = rosterMap ? lookupCentralRosterEntry_(rosterMap, rawName) : null;
+    const wbId = useRosterId ? (rosterEntry ? rosterEntry.workbookId : '') : workbookIds[i];
     if (!wbId) continue;
 
     if (!rowMatchesColumnFilter_(rowValues, options)) {
@@ -76,7 +83,6 @@ function previewCollectTargets(options) {
       }
     }
 
-    const rawName = nameColIdx <= rowValues.length ? rowValues[nameColIdx - 1] : '';
     const studentName = rawName ? String(rawName).trim() : `Row ${rowNum}`;
 
     students.push({
@@ -114,8 +120,11 @@ function collectFromSingleStudent(options) {
   const rosterSheet = ss.getSheetByName(options.studentSheetName) || ss.getActiveSheet();
   if (!rosterSheet) return { success: 0, errors: ['Roster sheet not found.'] };
 
-  const idColIdx = letterToColumn(options.studentIdCol);
-  const emailColIdx = options.studentEmailCol ? letterToColumn(options.studentEmailCol) : 0;
+  const useRosterId = isRosterSentinel_(options.studentIdCol);
+  const useRosterEmail = isRosterSentinel_(options.studentEmailCol);
+  const idColIdx = useRosterId ? 0 : letterToColumn(options.studentIdCol);
+  const nameColIdx = letterToColumn(options.studentNameCol) || 1;
+  const emailColIdx = !useRosterEmail && options.studentEmailCol ? letterToColumn(options.studentEmailCol) : 0;
   const items = normalizeCollectItems_(options);
   const destColIdx = options.destCol ? letterToColumn(options.destCol) : (items[0] ? letterToColumn(items[0].destCol) : 0);
   const lastModColIdx = options.lastModifiedCol ? letterToColumn(options.lastModifiedCol) : 0;
@@ -128,7 +137,12 @@ function collectFromSingleStudent(options) {
   if (!rowMatchesColumnFilter_(rowValues, options)) {
     return { success: 0, skipped: 1, errors: [] };
   }
-  const studentId = idColIdx ? readSingleCellId_(rosterSheet, rowNum, idColIdx, rowValues[idColIdx - 1]) : '';
+  const rawName = nameColIdx <= rowValues.length ? String(rowValues[nameColIdx - 1] || '').trim() : '';
+  const rosterMap = useRosterId || useRosterEmail ? loadCentralRosterMap_(ss) : null;
+  const rosterEntry = rosterMap ? lookupCentralRosterEntry_(rosterMap, rawName) : null;
+  const studentId = useRosterId
+    ? (rosterEntry ? rosterEntry.workbookId : '')
+    : (idColIdx ? readSingleCellId_(rosterSheet, rowNum, idColIdx, rowValues[idColIdx - 1]) : '');
 
   if (!studentId) {
     return { success: 0, skipped: 1, errors: [] };
@@ -144,7 +158,9 @@ function collectFromSingleStudent(options) {
 
   try {
     if (mode === 'health_check') {
-      const studentEmail = emailColIdx ? String(rowValues[emailColIdx - 1] || '').trim().toLowerCase() : '';
+      const studentEmail = useRosterEmail
+        ? String((rosterEntry && rosterEntry.email) || '').trim().toLowerCase()
+        : (emailColIdx ? String(rowValues[emailColIdx - 1] || '').trim().toLowerCase() : '');
       const staleDays = Math.max(1, parseInt(options.staleDays, 10) || 14);
       const audit = auditStudentWorkbookHealth_(studentId, studentEmail, staleDays);
 

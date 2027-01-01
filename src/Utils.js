@@ -743,6 +743,99 @@ function getSelectedRowSet_(sheet, options) {
 }
 
 /**
+ * Sentinel value used in Email Col / Workbook (ID/URL) dropdowns to indicate that
+ * the value should be looked up from the Central Roster Sheet configured in Course Defaults.
+ */
+const ROSTER_COL_SENTINEL_ = '__ROSTER__';
+
+function isRosterSentinel_(val) {
+  return String(val || '').trim().toUpperCase() === ROSTER_COL_SENTINEL_;
+}
+
+function normalizeRosterKey_(name) {
+  return String(name || '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
+/**
+ * Loads the Central Roster Sheet configured in Course Defaults (`COURSE_DEFAULTS`) into
+ * a fast name-keyed lookup map in a single batched read.
+ * Returns `null` if no Central Roster Sheet is configured.
+ *
+ * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} [ssOverride]
+ * @returns {{ sheetName: string, headers: string[], byName: Object<string, { row: number, name: string, email: string, workbookId: string, workbookUrl: string, rowValues: string[] }> } | null}
+ */
+function loadCentralRosterMap_(ssOverride) {
+  if (typeof PropertiesService === 'undefined') return null;
+  let defaults = {};
+  try {
+    const raw = PropertiesService.getDocumentProperties().getProperty('COURSE_DEFAULTS');
+    defaults = raw ? JSON.parse(raw) : {};
+  } catch (e) {}
+
+  const rosterSheetName = String(defaults.rosterSheetName || '').trim();
+  if (!rosterSheetName) return null;
+
+  const ss = ssOverride || SpreadsheetApp.getActiveSpreadsheet();
+  if (!ss) return null;
+  const rosterSheet = ss.getSheetByName(rosterSheetName);
+  if (!rosterSheet) {
+    throw new Error(`Central Roster sheet "${rosterSheetName}" was not found. Check ⚙ Course Defaults.`);
+  }
+
+  const headerRow = Math.max(1, parseInt(defaults.rosterHeaderRow, 10) || 1);
+  const lastRow = rosterSheet.getLastRow();
+  const lastCol = rosterSheet.getLastColumn();
+  if (lastCol < 1 || lastRow <= headerRow) {
+    return { sheetName: rosterSheetName, headers: [], byName: {} };
+  }
+
+  const headers = rosterSheet.getRange(headerRow, 1, 1, lastCol).getDisplayValues()[0];
+  const nameColIdx = letterToColumn(defaults.rosterNameCol || 'A');
+  const emailColIdx = defaults.rosterEmailCol ? letterToColumn(defaults.rosterEmailCol) : 0;
+  const wbColIdx = defaults.rosterWorkbookCol ? letterToColumn(defaults.rosterWorkbookCol) : 0;
+  if (!nameColIdx) {
+    throw new Error('Central Roster Name Key Column is invalid. Check ⚙ Course Defaults.');
+  }
+
+  const startRow = headerRow + 1;
+  const numRows = lastRow - startRow + 1;
+  const rowsData = rosterSheet.getRange(startRow, 1, numRows, lastCol).getDisplayValues();
+  const wbIds = wbColIdx ? readColumnIds_(rosterSheet, startRow, numRows, wbColIdx, rowsData) : [];
+  const wbUrls = wbColIdx ? readColumnUrls_(rosterSheet, startRow, numRows, wbColIdx, rowsData) : [];
+
+  const byName = {};
+  for (let i = 0; i < rowsData.length; i++) {
+    const rowValues = rowsData[i];
+    const rawName = String(rowValues[nameColIdx - 1] || '').trim();
+    const key = normalizeRosterKey_(rawName);
+    if (!key) continue;
+    byName[key] = {
+      row: startRow + i,
+      name: rawName,
+      email: emailColIdx ? String(rowValues[emailColIdx - 1] || '').trim() : '',
+      workbookId: wbColIdx ? (wbIds[i] || '') : '',
+      workbookUrl: wbColIdx ? (wbUrls[i] || '') : '',
+      rowValues: rowValues,
+    };
+  }
+
+  return { sheetName: rosterSheetName, headers: headers, byName: byName };
+}
+
+/**
+ * Looks up a student's Central Roster entry by name (case- and whitespace-insensitive).
+ */
+function lookupCentralRosterEntry_(rosterMap, rawName) {
+  if (!rosterMap || !rosterMap.byName) return null;
+  const key = normalizeRosterKey_(rawName);
+  if (!key) return null;
+  return rosterMap.byName[key] || null;
+}
+
+/**
  * Returns true if a RichTextValue contains any clickable hyperlink (whole-cell or partial run).
  *
  * @param {GoogleAppsScript.Spreadsheet.RichTextValue|null} richTextValue
