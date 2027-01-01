@@ -103,6 +103,8 @@ const ACTION_REGISTRY = {
   linkSyncWorkbook: (payload) => linkSyncWorkbook(payload),
   unlinkSyncWorkbook: (payload) => unlinkSyncWorkbook(payload),
   toggleIgnoreSyncSheet: (payload) => toggleIgnoreSyncSheet(payload),
+  getSheetHeaderDiff: (payload) => getSheetHeaderDiff(payload),
+  syncTabOrderBetweenWorkbooks: (payload) => syncTabOrderBetweenWorkbooks(payload),
   syncSheetsBetweenWorkbooks: (payload) => syncSheetsBetweenWorkbooks(payload),
 };
 

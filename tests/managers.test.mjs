@@ -35,6 +35,7 @@ function createMockSheet(name, rows, { richTextCols = {}, formulaCols = {}, shee
     getLastRow: () => data.length,
     getMaxRows: () => Math.max(data.length, 100),
     getLastColumn: () => Math.max(0, ...data.map(r => r.length)),
+    getMaxColumns: () => Math.max(10, ...data.map(r => r.length)),
     _data: data,
     _written: written,
     _richTextWritten: richTextWritten,
@@ -88,6 +89,24 @@ function createMockSheet(name, rows, { richTextCols = {}, formulaCols = {}, shee
           return out;
         },
         setValue: val => setCell(startRow, startCol, val),
+        getValues: () => {
+          const out = [];
+          for (let r = startRow; r < startRow + numRows; r++) {
+            const rowArr = [];
+            for (let c = startCol; c < startCol + numCols; c++) {
+              rowArr.push(getCell(r, c));
+            }
+            out.push(rowArr);
+          }
+          return out;
+        },
+        setValues: matrix => {
+          for (let r = 0; r < matrix.length; r++) {
+            for (let c = 0; c < matrix[r].length; c++) {
+              setCell(startRow + r, startCol + c, matrix[r][c]);
+            }
+          }
+        },
         setRichTextValue: rtv => {
           richTextWritten.push({ row: startRow, col: startCol, rtv });
           setCell(startRow, startCol, typeof rtv.getText === 'function' ? rtv.getText() : '[RichText]');
@@ -2152,4 +2171,111 @@ test('SheetSyncManager links/unlinks workbooks and syncs tabs in Full and Layout
   const unlinked = plain(ctx.unlinkSyncWorkbook({ workbookId: '1TARGET_WB_ID_00000002' }));
   assert.equal(unlinked.linkedWorkbooks.length, 0);
   assert.equal(unlinked.targetWorkbook, null);
+});
+
+test('SheetSyncManager supports Header Diff, Formula-Columns Sync, Tab Order Sync, and Multi-Workbook Push', () => {
+  const store = {};
+  const localSheet = createMockSheet(
+    'Progress',
+    [
+      ['Name', 'HW1', 'Total', 'Notes'],
+      ['Alice', '100', '=B2/100', 'Local note'],
+      ['Bob', '80', '=B3/100', 'Local note 2'],
+    ],
+    { formulaCols: { '2,3': '=B2/100', '3,3': '=B3/100' }, sheetId: 101 }
+  );
+  localSheet.getSheetId = () => 101;
+  localSheet.getTabColor = () => '#1a73e8';
+  localSheet.getTabColorObject = () => null;
+  localSheet.getFrozenRows = () => 1;
+  localSheet.getFrozenColumns = () => 0;
+  localSheet.hasHiddenGridlines = () => false;
+  localSheet.getColumnWidth = () => 100;
+  localSheet.getRowHeight = () => 21;
+  localSheet.getConditionalFormatRules = () => [];
+  localSheet.getProtections = () => [];
+  localSheet.copyTo = () => {
+    throw new Error('force api fallback');
+  };
+
+  const targetSheet = createMockSheet('Progress', [
+    ['Name', 'HW1', 'Total', 'OldCol'],
+    ['Cara', '90', '', 'Keep Cara manual note'],
+    ['Dan', '70', '', 'Keep Dan manual note'],
+  ]);
+  targetSheet.getSheetId = () => 201;
+  targetSheet.setTabColor = () => {};
+  targetSheet.setFrozenRows = () => {};
+  targetSheet.setFrozenColumns = () => {};
+  targetSheet.setColumnWidth = () => {};
+  targetSheet.getConditionalFormatRules = () => [];
+  targetSheet.setConditionalFormatRules = () => {};
+  targetSheet.clearConditionalFormatRules = () => {};
+
+  const movedTabs = [];
+  const targetSs = {
+    getId: () => '1TARGET_WB_ID_00000002',
+    getName: () => 'Class B',
+    getUrl: () => 'https://docs.google.com/spreadsheets/d/1TARGET_WB_ID_00000002/edit',
+    getSheets: () => [targetSheet],
+    getSheetByName: name => (name === 'Progress' ? targetSheet : null),
+    setActiveSheet: s => (targetSs._active = s),
+    moveActiveSheet: pos => movedTabs.push({ name: targetSs._active.getName(), pos }),
+  };
+
+  const localSs = {
+    getId: () => '1LOCAL_WB_ID_000000001',
+    getName: () => 'Class A',
+    getUrl: () => 'https://docs.google.com/spreadsheets/d/1LOCAL_WB_ID_000000001/edit',
+    getSheets: () => [localSheet],
+    getSheetByName: name => (name === 'Progress' ? localSheet : null),
+  };
+
+  const ctx = loadContext(['Utils.js', 'SheetCopyManager.js', 'SheetSyncManager.js'], {
+    PropertiesService: {
+      getDocumentProperties: () => ({
+        getProperty: k => (Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null),
+        setProperty: (k, v) => (store[k] = String(v)),
+      }),
+    },
+    SpreadsheetApp: {
+      ProtectionType: { RANGE: 'RANGE', SHEET: 'SHEET' },
+      getActiveSpreadsheet: () => localSs,
+      openById: id => (id === '1TARGET_WB_ID_00000002' ? targetSs : null),
+    },
+  });
+
+  // 1. Header Diff detects Notes vs OldCol in column D
+  const diff = plain(
+    ctx.getSheetHeaderDiff({ targetWorkbookId: '1TARGET_WB_ID_00000002', sheetName: 'Progress', headerRow: 1 })
+  );
+  assert.equal(diff.sameCount, 3);
+  assert.equal(diff.onlyInLocal[0].header, 'Notes');
+  assert.equal(diff.onlyInTarget[0].header, 'OldCol');
+  assert.equal(diff.positionDiffs[0].col, 'D');
+
+  // 2. layout_and_formulas copies header + formula column (C: =B2/100, =B3/100) while preserving Cara/Dan manual data!
+  const syncRes = plain(
+    ctx.syncSheetsBetweenWorkbooks({
+      direction: 'push',
+      targetWorkbookIds: ['1TARGET_WB_ID_00000002'],
+      sheetIds: [101],
+      mode: 'layout_and_formulas',
+      headerRows: 1,
+    })
+  );
+  assert.equal(syncRes.updatedCount, 1);
+  assert.equal(syncRes.workbooksUpdated, 1);
+  assert.equal(targetSheet._data[0][3], 'Notes'); // header updated
+  assert.equal(targetSheet._data[1][0], 'Cara'); // manual name preserved
+  assert.equal(targetSheet._data[1][3], 'Keep Cara manual note'); // manual notes preserved
+  assert.equal(targetSheet._data[1][2], '=B2/100'); // formula column synced!
+  assert.equal(targetSheet._data[2][2], '=B3/100');
+
+  // 3. Match Tab Order reorders shared tabs
+  const orderRes = plain(
+    ctx.syncTabOrderBetweenWorkbooks({ direction: 'push', targetWorkbookId: '1TARGET_WB_ID_00000002' })
+  );
+  assert.equal(orderRes.reorderedCount, 1);
+  assert.deepEqual(movedTabs, [{ name: 'Progress', pos: 1 }]);
 });

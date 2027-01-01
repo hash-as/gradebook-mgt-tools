@@ -179,13 +179,115 @@ function unlinkSyncWorkbook(payload) {
 }
 
 /**
- * Syncs one or more sheets between This Workbook and a Linked Workbook.
+ * Compares header row(s) of a shared tab between This Workbook and a Linked Workbook
+ * so the instructor can inspect added, missing, or changed columns before syncing.
+ */
+function getSheetHeaderDiff(payload) {
+  const opts = payload || {};
+  const targetId = String(opts.targetWorkbookId || '').trim();
+  const sheetName = String(opts.sheetName || '').trim();
+  const headerRow = Math.max(1, parseInt(opts.headerRow, 10) || 1);
+  if (!targetId || !sheetName) throw new Error('Target workbook and sheet name are required.');
+
+  const localSs = SpreadsheetApp.getActiveSpreadsheet();
+  const targetSs = SpreadsheetApp.openById(targetId);
+  const localSheet = localSs.getSheetByName(sheetName);
+  const targetSheet = targetSs.getSheetByName(sheetName);
+  if (!localSheet || !targetSheet) {
+    throw new Error(`Sheet "${sheetName}" must exist in both workbooks to compare headers.`);
+  }
+
+  const readHeaders = sh => {
+    const lc = sh.getLastColumn();
+    if (lc < 1 || headerRow > sh.getMaxRows()) return [];
+    return sh.getRange(headerRow, 1, 1, lc).getDisplayValues()[0].map(v => String(v || '').trim());
+  };
+
+  const localHeaders = readHeaders(localSheet);
+  const targetHeaders = readHeaders(targetSheet);
+  const localSet = new Set(localHeaders.filter(Boolean).map(h => h.toLowerCase()));
+  const targetSet = new Set(targetHeaders.filter(Boolean).map(h => h.toLowerCase()));
+
+  const onlyInLocal = localHeaders
+    .map((h, i) => ({ col: columnToLetter_(i + 1), header: h }))
+    .filter(x => x.header && !targetSet.has(x.header.toLowerCase()));
+  const onlyInTarget = targetHeaders
+    .map((h, i) => ({ col: columnToLetter_(i + 1), header: h }))
+    .filter(x => x.header && !localSet.has(x.header.toLowerCase()));
+
+  const maxLen = Math.max(localHeaders.length, targetHeaders.length);
+  const positionDiffs = [];
+  let sameCount = 0;
+  for (let i = 0; i < maxLen; i++) {
+    const l = localHeaders[i] || '';
+    const t = targetHeaders[i] || '';
+    if (l === t) {
+      if (l) sameCount++;
+    } else {
+      positionDiffs.push({ col: columnToLetter_(i + 1), local: l, target: t });
+    }
+  }
+
+  return {
+    sheetName: sheetName,
+    headerRow: headerRow,
+    localName: localSs.getName(),
+    targetName: targetSs.getName(),
+    sameCount: sameCount,
+    onlyInLocal: onlyInLocal,
+    onlyInTarget: onlyInTarget,
+    positionDiffs: positionDiffs,
+  };
+}
+
+/**
+ * Reorders shared tabs (matching by name) and syncs their tab colors from source → destination.
+ */
+function syncTabOrderBetweenWorkbooks(payload) {
+  const opts = payload || {};
+  const direction = opts.direction === 'pull' ? 'pull' : 'push';
+  const targetId = String(opts.targetWorkbookId || '').trim();
+  if (!targetId) throw new Error('Select or link another workbook first.');
+
+  const localSs = SpreadsheetApp.getActiveSpreadsheet();
+  const targetSs = SpreadsheetApp.openById(targetId);
+  const sourceSs = direction === 'push' ? localSs : targetSs;
+  const destSs = direction === 'push' ? targetSs : localSs;
+
+  const sourceSheets = sourceSs.getSheets() || [];
+  let reorderedCount = 0;
+  let pos = 1;
+
+  sourceSheets.forEach(srcSheet => {
+    const destSheet = destSs.getSheetByName(srcSheet.getName());
+    if (!destSheet) return;
+    syncTabColor_(srcSheet, destSheet);
+    if (typeof destSs.setActiveSheet === 'function' && typeof destSs.moveActiveSheet === 'function') {
+      try {
+        destSs.setActiveSheet(destSheet);
+        destSs.moveActiveSheet(pos);
+      } catch (e) {}
+    }
+    pos++;
+    reorderedCount++;
+  });
+
+  return {
+    direction: direction,
+    reorderedCount: reorderedCount,
+    hubData: getSheetSyncHubData({ targetWorkbookId: targetId }),
+  };
+}
+
+/**
+ * Syncs one or more sheets between This Workbook and one or more Linked Workbooks.
  *
  * @param {{
  *   direction: 'push'|'pull',
- *   targetWorkbookId: string,
+ *   targetWorkbookId?: string,
+ *   targetWorkbookIds?: string[],
  *   sheetIds: Array<number|string>,
- *   mode?: 'full'|'layout_only',
+ *   mode?: 'full'|'layout_only'|'layout_and_formulas',
  *   headerRows?: number,
  *   makeVisible?: boolean,
  *   tabPosition?: 'default'|'first'
@@ -194,10 +296,23 @@ function unlinkSyncWorkbook(payload) {
 function syncSheetsBetweenWorkbooks(payload) {
   const opts = payload || {};
   const direction = opts.direction === 'pull' ? 'pull' : 'push';
-  const mode = opts.mode === 'layout_only' ? 'layout_only' : 'full';
+  const mode =
+    opts.mode === 'layout_and_formulas'
+      ? 'layout_and_formulas'
+      : opts.mode === 'layout_only'
+        ? 'layout_only'
+        : 'full';
   const headerRows = Math.max(1, parseInt(opts.headerRows, 10) || 1);
-  const targetId = String(opts.targetWorkbookId || '').trim();
-  if (!targetId) throw new Error('Select or link another workbook first.');
+
+  const targetIds =
+    Array.isArray(opts.targetWorkbookIds) && opts.targetWorkbookIds.length > 0
+      ? opts.targetWorkbookIds.map(id => String(id || '').trim()).filter(Boolean)
+      : [String(opts.targetWorkbookId || '').trim()].filter(Boolean);
+
+  if (targetIds.length === 0) throw new Error('Select or link another workbook first.');
+  if (direction === 'pull' && targetIds.length > 1) {
+    throw new Error('Pulling from multiple workbooks at once is not supported. Select one workbook.');
+  }
 
   const gids = Array.isArray(opts.sheetIds)
     ? opts.sheetIds.map(v => parseInt(v, 10)).filter(n => !isNaN(n))
@@ -205,71 +320,145 @@ function syncSheetsBetweenWorkbooks(payload) {
   if (gids.length === 0) throw new Error('Select at least one sheet to sync.');
 
   const localSs = SpreadsheetApp.getActiveSpreadsheet();
-  const targetSs = SpreadsheetApp.openById(targetId);
-
-  const sourceSs = direction === 'push' ? localSs : targetSs;
-  const destSs = direction === 'push' ? targetSs : localSs;
-
-  const sourceSheets = sourceSs.getSheets() || [];
-  const selectedSheets = gids
-    .map(gid => sourceSheets.find(s => s.getSheetId() === gid))
-    .filter(Boolean);
-
-  if (selectedSheets.length === 0) {
-    throw new Error('Could not find the selected sheet(s) in the source workbook.');
-  }
-
   let createdCount = 0;
   let updatedCount = 0;
+  let workbooksUpdated = 0;
   const errors = [];
   const moveFirst = opts.tabPosition === 'first';
 
-  selectedSheets.forEach((srcSheet, idx) => {
-    const srcName = srcSheet.getName();
-    const srcGid = srcSheet.getSheetId();
-    const existingDest = (destSs.getSheets() || []).find(s => s.getName() === srcName);
-    const targetPos = moveFirst ? idx + 1 : 0;
-
-    if (mode === 'layout_only' && existingDest) {
-      try {
-        syncSheetLayoutOnly_(srcSheet, existingDest, destSs, headerRows, opts, targetPos);
-        updatedCount++;
-      } catch (e) {
-        errors.push(`"${srcName}": ${e.message}`);
-      }
+  targetIds.forEach(targetId => {
+    let targetSs;
+    try {
+      targetSs = SpreadsheetApp.openById(targetId);
+    } catch (e) {
+      errors.push(`Workbook (${targetId}): ${e.message}`);
       return;
     }
 
-    // Full tab copy/overwrite (or creating a brand-new sheet in layout_only mode)
-    const res = copySingleSheetIntoOpenWorkbook_(
-      srcSheet,
-      destSs,
-      srcName,
-      existingDest ? existingDest.getSheetId() : srcGid,
-      idx + 1,
-      { allowNewSheet: true, makeVisible: Boolean(opts.makeVisible) },
-      targetPos
-    );
-    if (res && res.success) {
-      if (existingDest) updatedCount++;
-      else createdCount++;
-    } else if (res && res.errors && res.errors.length) {
-      errors.push.apply(
-        errors,
-        res.errors.map(msg => `"${srcName}": ${String(msg).replace(/^Row \d+:\s*/i, '')}`)
-      );
+    const sourceSs = direction === 'push' ? localSs : targetSs;
+    const destSs = direction === 'push' ? targetSs : localSs;
+    const destLabel = targetIds.length > 1 ? `[${destSs.getName()}] ` : '';
+
+    const sourceSheets = sourceSs.getSheets() || [];
+    const selectedSheets = gids
+      .map(gid => sourceSheets.find(s => s.getSheetId() === gid))
+      .filter(Boolean);
+
+    if (selectedSheets.length === 0) {
+      errors.push(`${destLabel}Could not find the selected sheet(s) in the source workbook.`);
+      return;
     }
+
+    let wbHadSuccess = false;
+    selectedSheets.forEach((srcSheet, idx) => {
+      const srcName = srcSheet.getName();
+      const srcGid = srcSheet.getSheetId();
+      const existingDest = (destSs.getSheets() || []).find(s => s.getName() === srcName);
+      const targetPos = moveFirst ? idx + 1 : 0;
+
+      if ((mode === 'layout_only' || mode === 'layout_and_formulas') && existingDest) {
+        try {
+          syncSheetLayoutOnly_(srcSheet, existingDest, destSs, headerRows, opts, targetPos);
+          if (mode === 'layout_and_formulas') {
+            syncSheetFormulaColumns_(srcSheet, existingDest, headerRows);
+          }
+          updatedCount++;
+          wbHadSuccess = true;
+        } catch (e) {
+          errors.push(`${destLabel}"${srcName}": ${e.message}`);
+        }
+        return;
+      }
+
+      // Full tab copy/overwrite (or creating a brand-new sheet in layout/formula mode)
+      const res = copySingleSheetIntoOpenWorkbook_(
+        srcSheet,
+        destSs,
+        srcName,
+        existingDest ? existingDest.getSheetId() : srcGid,
+        idx + 1,
+        { allowNewSheet: true, makeVisible: Boolean(opts.makeVisible) },
+        targetPos
+      );
+      if (res && res.success) {
+        if (existingDest) updatedCount++;
+        else createdCount++;
+        wbHadSuccess = true;
+      } else if (res && res.errors && res.errors.length) {
+        errors.push.apply(
+          errors,
+          res.errors.map(msg => `${destLabel}"${srcName}": ${String(msg).replace(/^Row \d+:\s*/i, '')}`)
+        );
+      }
+    });
+
+    if (wbHadSuccess) workbooksUpdated++;
   });
 
+  const refreshTargetId = String(opts.targetWorkbookId || targetIds[0] || '').trim();
   return {
     direction: direction,
     mode: mode,
     syncedCount: createdCount + updatedCount,
     createdCount: createdCount,
     updatedCount: updatedCount,
+    workbooksUpdated: workbooksUpdated,
     errors: errors,
-    hubData: getSheetSyncHubData({ targetWorkbookId: targetId }),
+    hubData: getSheetSyncHubData({ targetWorkbookId: refreshTargetId }),
   };
+}
+
+/**
+ * Copies formula cells below `headerRows` from `srcSheet` into `destSheet` while preserving
+ * all manual (non-formula) student data in `destSheet`.
+ */
+function syncSheetFormulaColumns_(srcSheet, destSheet, headerRows) {
+  const startRow = headerRows + 1;
+  const srcLastRow = srcSheet.getLastRow();
+  const srcLastCol = srcSheet.getLastColumn();
+  if (srcLastRow < startRow || srcLastCol < 1) return;
+
+  const numRows = srcLastRow - startRow + 1;
+  const srcFormulas = srcSheet.getRange(startRow, 1, numRows, srcLastCol).getFormulas();
+
+  // Identify columns that contain at least one formula in the data area
+  const formulaCols = [];
+  for (let c = 0; c < srcLastCol; c++) {
+    let hasFormula = false;
+    for (let r = 0; r < numRows; r++) {
+      if (srcFormulas[r][c]) {
+        hasFormula = true;
+        break;
+      }
+    }
+    if (hasFormula) formulaCols.push(c);
+  }
+  if (formulaCols.length === 0) return;
+
+  const destMaxRows = destSheet.getMaxRows();
+  if (destMaxRows < srcLastRow) {
+    destSheet.insertRowsAfter(destMaxRows, srcLastRow - destMaxRows);
+  }
+  const destMaxCols = destSheet.getMaxColumns();
+  if (destMaxCols < srcLastCol) {
+    destSheet.insertColumnsAfter(destMaxCols, srcLastCol - destMaxCols);
+  }
+
+  // Write only formula cells per formula column, preserving existing non-formula values
+  formulaCols.forEach(c => {
+    const colRange = destSheet.getRange(startRow, c + 1, numRows, 1);
+    const destVals = colRange.getValues();
+    const destFms = colRange.getFormulas();
+    const merged = [];
+    for (let r = 0; r < numRows; r++) {
+      if (srcFormulas[r][c]) {
+        merged.push([srcFormulas[r][c]]);
+      } else {
+        merged.push([destFms[r][0] ? destFms[r][0] : destVals[r][0]]);
+      }
+    }
+    colRange.setValues(merged);
+  });
 }
 
 /**

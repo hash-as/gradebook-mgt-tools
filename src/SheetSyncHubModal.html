@@ -319,9 +319,199 @@
       }
       .status-line.ok { color: #137333; font-weight: 600; }
       .status-line.err { color: #c5221f; font-weight: 600; }
+
+      /* ==================== JAZZED-UP LOADING OVERLAY ==================== */
+      #syncLoadingOverlay {
+        position: fixed;
+        inset: 0;
+        z-index: 900;
+        background: rgba(244, 247, 254, 0.9);
+        backdrop-filter: blur(2px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        transition: opacity 0.2s ease;
+      }
+      #syncLoadingOverlay.hidden {
+        opacity: 0;
+        pointer-events: none;
+      }
+      .sync-loader-card {
+        width: 260px;
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 14px;
+        padding: 20px 18px 18px;
+        box-shadow: 0 12px 30px rgba(31, 58, 95, 0.12);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+      }
+      .sync-loader-icon {
+        position: relative;
+        width: 48px;
+        height: 48px;
+        border-radius: 13px;
+        background: linear-gradient(135deg, #1f3a5f 0%, #1a73e8 100%);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin-bottom: 12px;
+        box-shadow: 0 6px 16px rgba(26, 115, 232, 0.28);
+        animation: syncFloat 2s ease-in-out infinite;
+      }
+      .sync-loader-icon::after {
+        content: '';
+        position: absolute;
+        inset: -5px;
+        border-radius: 17px;
+        border: 2px solid rgba(26, 115, 232, 0.28);
+        animation: syncPulse 1.8s ease-out infinite;
+      }
+      @keyframes syncFloat {
+        0%, 100% { transform: translateY(0); }
+        50% { transform: translateY(-4px); }
+      }
+      @keyframes syncPulse {
+        0% { transform: scale(0.92); opacity: 0.75; }
+        100% { transform: scale(1.18); opacity: 0; }
+      }
+      .sync-loader-title { font-size: 13.5px; font-weight: 700; color: #0f172a; margin-bottom: 3px; }
+      .sync-loader-sub { font-size: 11.5px; color: #64748b; margin-bottom: 12px; }
+      .sync-loader-track {
+        width: 100%;
+        height: 5px;
+        border-radius: 99px;
+        background: #e8f0fe;
+        overflow: hidden;
+        position: relative;
+      }
+      .sync-loader-fill {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        width: 45%;
+        border-radius: 99px;
+        background: linear-gradient(90deg, #1a73e8, #4f9cf9, #1f3a5f);
+        animation: syncSlide 1.2s ease-in-out infinite;
+      }
+      @keyframes syncSlide {
+        0% { left: -45%; }
+        100% { left: 105%; }
+      }
+
+      /* ==================== INLINE MODAL OVERLAYS (DIFF & MULTI-PUSH) ==================== */
+      .modal-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 800;
+        background: rgba(15, 23, 42, 0.42);
+        display: none;
+        align-items: center;
+        justify-content: center;
+        padding: 18px;
+      }
+      .modal-box {
+        width: 100%;
+        max-width: 520px;
+        max-height: 440px;
+        background: #ffffff;
+        border-radius: 10px;
+        box-shadow: 0 14px 36px rgba(15, 23, 42, 0.24);
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+      .modal-head {
+        padding: 10px 14px;
+        background: #f8fafc;
+        border-bottom: 1px solid #e1e5eb;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-weight: 700;
+        font-size: 13px;
+      }
+      .modal-body {
+        padding: 12px 14px;
+        overflow-y: auto;
+        flex: 1;
+        font-size: 12px;
+        line-height: 1.5;
+      }
+      .modal-foot {
+        padding: 9px 14px;
+        border-top: 1px solid #e8ecf1;
+        background: #fafbfd;
+        display: flex;
+        justify-content: flex-end;
+        gap: 6px;
+      }
+      .diff-section { margin-bottom: 10px; }
+      .diff-section-title { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 4px; }
+      .diff-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 4px 7px;
+        border-radius: 5px;
+        background: #f8fafc;
+        margin-bottom: 3px;
+        font-size: 11.5px;
+      }
+      .diff-col { font-weight: 700; color: #1a73e8; min-width: 26px; }
     </style>
   </head>
   <body>
+    <!-- ==================== JAZZED-UP LOADING OVERLAY ==================== -->
+    <div id="syncLoadingOverlay" role="status" aria-live="polite">
+      <div class="sync-loader-card">
+        <div class="sync-loader-icon" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="17 1 21 5 17 9"></polyline>
+            <path d="M3 11V9a4 4 0 0 1 4-4h14"></path>
+            <polyline points="7 23 3 19 7 15"></polyline>
+            <path d="M21 13v2a4 4 0 0 1-4 4H3"></path>
+          </svg>
+        </div>
+        <div class="sync-loader-title" id="syncLoaderTitle">Sheet Sync Hub</div>
+        <div class="sync-loader-sub" id="syncLoaderSub">Loading workbook tabs&#x2026;</div>
+        <div class="sync-loader-track"><div class="sync-loader-fill"></div></div>
+      </div>
+    </div>
+
+    <!-- ==================== HEADER DIFF OVERLAY ==================== -->
+    <div id="diffOverlay" class="modal-backdrop">
+      <div class="modal-box">
+        <div class="modal-head">
+          <span id="diffTitle">Header Diff</span>
+          <button type="button" class="btn btn-xs" onclick="closeDiffModal()">&#x2715;</button>
+        </div>
+        <div class="modal-body" id="diffBody">Comparing headers&#x2026;</div>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-xs" onclick="closeDiffModal()">Close</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== MULTI-WORKBOOK PUSH OVERLAY ==================== -->
+    <div id="multiTargetOverlay" class="modal-backdrop">
+      <div class="modal-box">
+        <div class="modal-head">
+          <span>Push to Multiple Linked Workbooks</span>
+          <button type="button" class="btn btn-xs" onclick="closeMultiTargetModal()">&#x2715;</button>
+        </div>
+        <div class="modal-body">
+          <div style="margin-bottom: 8px; color: #5f6368;" id="multiTargetDesc">Choose which linked workbooks should receive the selected tab(s):</div>
+          <div id="multiTargetList"></div>
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-xs" onclick="closeMultiTargetModal()">Cancel</button>
+          <button type="button" class="btn btn-primary btn-xs" onclick="confirmMultiWorkbookPush()">Push to Selected &#x2192;</button>
+        </div>
+      </div>
+    </div>
     <div class="hub-top">
       <div class="wb-bar">
         <span class="wb-label">Other Workbook:</span>
@@ -346,7 +536,8 @@
             Mode:
             <select id="sync-mode" onchange="syncModeChanged()">
               <option value="full">Full Tab (Overwrite / Add)</option>
-              <option value="layout_only">Headers &amp; Layout Only (Keep Student Rows)</option>
+              <option value="layout_only">Headers &amp; Layout Only (Keep Data)</option>
+              <option value="layout_and_formulas">Headers, Layout &amp; Formulas (Keep Manual Data)</option>
             </select>
           </label>
           <label id="sync-headerRowsWrap" style="display: none;">
@@ -363,6 +554,7 @@
             <input type="checkbox" id="sync-makeVisible">
             <span>Make Visible</span>
           </label>
+          <button type="button" class="btn btn-xs" id="sync-matchOrderBtn" title="Reorder shared tabs &amp; sync tab colors in the other workbook to match this workbook" onclick="runMatchTabOrder()" disabled>Match Order &#x2192;</button>
         </div>
       </div>
 
@@ -393,7 +585,10 @@
         </div>
         <div class="col-foot">
           <span class="col-head-sub" id="sync-localSelInfo">0 selected</span>
-          <button type="button" class="btn btn-primary btn-xs" id="sync-pushBulkBtn" onclick="runSync('push')" disabled>Push Selected &#x2192;</button>
+          <div style="display: flex; gap: 5px;">
+            <button type="button" class="btn btn-xs" id="sync-pushMultiBtn" onclick="openMultiTargetModal()" style="display: none;" disabled>Push to Multi&#x2026;</button>
+            <button type="button" class="btn btn-primary btn-xs" id="sync-pushBulkBtn" onclick="runSync('push')" disabled>Push Selected &#x2192;</button>
+          </div>
         </div>
       </div>
 
@@ -475,8 +670,31 @@
         el.className = 'status-line' + (kind ? ' ' + kind : '');
       }
 
-      function setBusy(busy) {
+      function showLoader(title, sub) {
+        const el = document.getElementById('syncLoadingOverlay');
+        if (!el) return;
+        if (title) document.getElementById('syncLoaderTitle').textContent = title;
+        if (sub) document.getElementById('syncLoaderSub').textContent = sub;
+        el.style.display = 'flex';
+        el.classList.remove('hidden');
+      }
+
+      function hideLoader() {
+        const el = document.getElementById('syncLoadingOverlay');
+        if (!el) return;
+        el.classList.add('hidden');
+        setTimeout(() => {
+          if (el.classList.contains('hidden')) el.style.display = 'none';
+        }, 200);
+      }
+
+      function setBusy(busy, loaderTitle, loaderSub) {
         isBusy = busy;
+        if (busy && (loaderTitle || loaderSub)) {
+          showLoader(loaderTitle || 'Sheet Sync Hub', loaderSub || 'Working…');
+        } else if (!busy) {
+          hideLoader();
+        }
         document.querySelectorAll('button, select, input').forEach(el => {
           if (el.textContent === 'Close') return;
           el.disabled = busy;
@@ -485,8 +703,9 @@
       }
 
       function syncModeChanged() {
-        const isLayout = document.getElementById('sync-mode').value === 'layout_only';
-        document.getElementById('sync-headerRowsWrap').style.display = isLayout ? 'inline-flex' : 'none';
+        const mode = document.getElementById('sync-mode').value;
+        document.getElementById('sync-headerRowsWrap').style.display =
+          mode === 'layout_only' || mode === 'layout_and_formulas' ? 'inline-flex' : 'none';
       }
 
       function openLinkPrompt() {
@@ -547,7 +766,7 @@
       }
 
       async function refreshHub(overrideTargetId) {
-        setBusy(true);
+        setBusy(true, 'Sheet Sync Hub', 'Reading tabs from both workbooks…');
         setStatus('Loading sheets…');
         try {
           const payload = overrideTargetId !== undefined ? { targetWorkbookId: overrideTargetId } : {};
@@ -560,6 +779,131 @@
         } finally {
           setBusy(false);
         }
+      }
+
+      async function openHeaderDiff(sheetName) {
+        if (!hubData || !hubData.targetWorkbook) return;
+        const overlay = document.getElementById('diffOverlay');
+        const body = document.getElementById('diffBody');
+        document.getElementById('diffTitle').textContent = `Header Diff: ${sheetName}`;
+        body.innerHTML = 'Comparing column headers…';
+        overlay.style.display = 'flex';
+
+        try {
+          const headerRow = parseInt(document.getElementById('sync-headerRows').value, 10) || 1;
+          const res = await callBackend('getSheetHeaderDiff', {
+            targetWorkbookId: hubData.targetWorkbook.id,
+            sheetName: sheetName,
+            headerRow: headerRow
+          });
+
+          const parts = [];
+          parts.push(
+            `<div style="margin-bottom:10px;color:#475569;">Row ${res.headerRow}: <strong>${res.sameCount}</strong> identical column(s) · <strong>${res.positionDiffs.length}</strong> position diff(s)</div>`
+          );
+
+          if (res.onlyInLocal.length === 0 && res.onlyInTarget.length === 0 && res.positionDiffs.length === 0) {
+            parts.push('<div style="color:#137333;font-weight:600;">&#x2713; Headers match 100% in both workbooks!</div>');
+          } else {
+            if (res.onlyInLocal.length > 0) {
+              parts.push(
+                `<div class="diff-section"><div class="diff-section-title" style="color:#137333;">Only in ${escapeHtml(res.localName)} (${res.onlyInLocal.length})</div>` +
+                  res.onlyInLocal
+                    .map(x => `<div class="diff-row"><span class="diff-col">${escapeHtml(x.col)}</span><span>+ ${escapeHtml(x.header)}</span></div>`)
+                    .join('') +
+                  '</div>'
+              );
+            }
+            if (res.onlyInTarget.length > 0) {
+              parts.push(
+                `<div class="diff-section"><div class="diff-section-title" style="color:#c5221f;">Only in ${escapeHtml(res.targetName)} (${res.onlyInTarget.length})</div>` +
+                  res.onlyInTarget
+                    .map(x => `<div class="diff-row"><span class="diff-col">${escapeHtml(x.col)}</span><span>− ${escapeHtml(x.header)}</span></div>`)
+                    .join('') +
+                  '</div>'
+              );
+            }
+            if (res.positionDiffs.length > 0) {
+              parts.push(
+                `<div class="diff-section"><div class="diff-section-title" style="color:#b06000;">Column-by-Column Differences (${res.positionDiffs.length})</div>` +
+                  res.positionDiffs
+                    .map(
+                      d =>
+                        `<div class="diff-row"><span class="diff-col">${escapeHtml(d.col)}</span><span><strong>Here:</strong> ${escapeHtml(
+                          d.local || '(blank)'
+                        )} &nbsp;→&nbsp; <strong>There:</strong> ${escapeHtml(d.target || '(blank)')}</span></div>`
+                    )
+                    .join('') +
+                  '</div>'
+              );
+            }
+          }
+          body.innerHTML = parts.join('');
+        } catch (err) {
+          body.innerHTML = `<span style="color:#c5221f;">Error: ${escapeHtml(err.message)}</span>`;
+        }
+      }
+
+      function closeDiffModal() {
+        document.getElementById('diffOverlay').style.display = 'none';
+      }
+
+      async function runMatchTabOrder() {
+        if (!hubData || !hubData.targetWorkbook) return;
+        if (
+          !confirm(
+            `Reorder shared tabs and sync tab colors in "${hubData.targetWorkbook.name}" to match "${hubData.localWorkbook.name}"?`
+          )
+        ) {
+          return;
+        }
+        setBusy(true, 'Matching Tab Order', `Updating "${hubData.targetWorkbook.name}"…`);
+        setStatus('Matching tab order & colors…');
+        try {
+          const res = await callBackend('syncTabOrderBetweenWorkbooks', {
+            direction: 'push',
+            targetWorkbookId: hubData.targetWorkbook.id
+          });
+          if (res.hubData) {
+            hubData = res.hubData;
+            renderHub();
+          }
+          setStatus(`Matched order & tab colors for ${res.reorderedCount} shared tab(s).`, 'ok');
+        } catch (err) {
+          setStatus('Error: ' + err.message, 'err');
+        } finally {
+          setBusy(false);
+        }
+      }
+
+      function openMultiTargetModal() {
+        if (!hubData || !hubData.linkedWorkbooks || hubData.linkedWorkbooks.length < 2) return;
+        const checked = Array.from(document.querySelectorAll('.js-local-cb:checked'));
+        if (checked.length === 0) return;
+
+        document.getElementById('multiTargetDesc').textContent =
+          `Push ${checked.length} selected tab(s) to all checked linked workbooks:`;
+        const list = document.getElementById('multiTargetList');
+        list.innerHTML = '';
+        hubData.linkedWorkbooks.forEach(w => {
+          const lbl = document.createElement('label');
+          lbl.className = 'diff-row';
+          lbl.style.cursor = 'pointer';
+          lbl.innerHTML = `<input type="checkbox" class="js-multi-wb" value="${escapeHtml(w.id)}" checked style="accent-color:#1a73e8;"> <strong>${escapeHtml(w.name)}</strong>`;
+          list.appendChild(lbl);
+        });
+        document.getElementById('multiTargetOverlay').style.display = 'flex';
+      }
+
+      function closeMultiTargetModal() {
+        document.getElementById('multiTargetOverlay').style.display = 'none';
+      }
+
+      async function confirmMultiWorkbookPush() {
+        const wbIds = Array.from(document.querySelectorAll('.js-multi-wb:checked')).map(cb => cb.value);
+        if (wbIds.length === 0) return alert('Select at least one linked workbook.');
+        closeMultiTargetModal();
+        await runSync('push', null, null, wbIds);
       }
 
       function renderSheetList(side, sheets, otherByName, ignoredSet, canSync) {
@@ -628,6 +972,16 @@
           ignBtn.title = isIgnored ? 'Un-ignore this sheet' : 'Ignore this sheet in sync comparisons';
           ignBtn.onclick = () => toggleIgnoreSheet(s.name);
           actions.appendChild(ignBtn);
+
+          if (!isIgnored && inBoth && canSync) {
+            const diffBtn = document.createElement('button');
+            diffBtn.type = 'button';
+            diffBtn.className = 'btn-icon-muted';
+            diffBtn.textContent = 'Diff';
+            diffBtn.title = 'Compare column headers between both workbooks';
+            diffBtn.onclick = () => openHeaderDiff(s.name);
+            actions.appendChild(diffBtn);
+          }
 
           if (!isIgnored) {
             const btn = document.createElement('button');
@@ -753,6 +1107,7 @@
 
       function updateSelectionState() {
         const hasTarget = Boolean(hubData && hubData.targetWorkbook);
+        const linkedCount = (hubData && hubData.linkedWorkbooks && hubData.linkedWorkbooks.length) || 0;
         const localChecked = Array.from(document.querySelectorAll('.js-local-cb:checked'));
         const targetChecked = Array.from(document.querySelectorAll('.js-target-cb:checked'));
 
@@ -763,9 +1118,14 @@
         document.getElementById('sync-openTargetBtn').disabled = isBusy || !hasTarget;
         document.getElementById('sync-unlinkBtn').disabled = isBusy || !document.getElementById('sync-wbSelect').value;
         document.getElementById('sync-targetSelAllBtn').disabled = isBusy || !hasTarget;
+        document.getElementById('sync-matchOrderBtn').disabled = isBusy || !hasTarget;
+
+        const multiBtn = document.getElementById('sync-pushMultiBtn');
+        multiBtn.style.display = linkedCount >= 2 ? 'inline-block' : 'none';
+        multiBtn.disabled = isBusy || localChecked.length === 0;
       }
 
-      async function runSync(direction, overrideIds, overrideNames) {
+      async function runSync(direction, overrideIds, overrideNames, overrideTargetIds) {
         if (!hubData || !hubData.targetWorkbook) return;
         const boxes = Array.from(
           document.querySelectorAll(direction === 'push' ? '.js-local-cb:checked' : '.js-target-cb:checked')
@@ -774,26 +1134,35 @@
         const sheetNames = overrideNames || boxes.map(cb => cb.dataset.name);
         if (sheetIds.length === 0) return;
 
+        const targetIds = Array.isArray(overrideTargetIds) && overrideTargetIds.length > 0
+          ? overrideTargetIds
+          : [hubData.targetWorkbook.id];
         const mode = document.getElementById('sync-mode').value;
         const headerRows = parseInt(document.getElementById('sync-headerRows').value, 10) || 1;
-        const destName = direction === 'push' ? hubData.targetWorkbook.name : hubData.localWorkbook.name;
+        const destName =
+          targetIds.length > 1
+            ? `${targetIds.length} linked workbooks`
+            : (direction === 'push' ? hubData.targetWorkbook.name : hubData.localWorkbook.name);
         const modeDesc =
-          mode === 'layout_only'
-            ? `Headers & Layout Only (rows 1–${headerRows}, keeping student rows)`
-            : 'Full Tab (overwrites existing tabs with the same name)';
+          mode === 'layout_and_formulas'
+            ? `Headers, Layout & Formulas (rows 1–${headerRows} + formula columns, keeping manual data)`
+            : mode === 'layout_only'
+              ? `Headers & Layout Only (rows 1–${headerRows}, keeping student rows)`
+              : 'Full Tab (overwrites existing tabs with the same name)';
 
         const label = sheetNames.length === 1 ? `"${sheetNames[0]}"` : `${sheetNames.length} tab(s)`;
-        if (!confirm(`${direction === 'push' ? 'Push' : 'Pull'} ${label} into "${destName}"?\n\nMode: ${modeDesc}`)) {
+        if (!confirm(`${direction === 'push' ? 'Push' : 'Pull'} ${label} into ${destName}?\n\nMode: ${modeDesc}`)) {
           return;
         }
 
-        setBusy(true);
+        setBusy(true, direction === 'push' ? 'Pushing Tabs' : 'Pulling Tabs', `Syncing ${label}…`);
         setStatus(`${direction === 'push' ? 'Pushing' : 'Pulling'} ${label}…`);
 
         try {
           const res = await callBackend('syncSheetsBetweenWorkbooks', {
             direction: direction,
             targetWorkbookId: hubData.targetWorkbook.id,
+            targetWorkbookIds: targetIds,
             sheetIds: sheetIds,
             mode: mode,
             headerRows: headerRows,
@@ -810,7 +1179,8 @@
             const parts = [];
             if (res.createdCount > 0) parts.push(`${res.createdCount} created`);
             if (res.updatedCount > 0) parts.push(`${res.updatedCount} updated`);
-            setStatus(`Done! Synced ${res.syncedCount} tab(s) (${parts.join(', ')}).`, 'ok');
+            const wbNote = targetIds.length > 1 ? ` across ${res.workbooksUpdated} workbook(s)` : '';
+            setStatus(`Done! Synced ${res.syncedCount} tab(s)${wbNote} (${parts.join(', ')}).`, 'ok');
           }
         } catch (err) {
           setStatus('Error: ' + err.message, 'err');
