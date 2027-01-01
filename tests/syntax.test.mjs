@@ -82,7 +82,7 @@ test('ToolsSidebar.html DOM IDs are unique and every getElementById and callBack
   for (const m of script.matchAll(/getElementById\(\s*['"]([^'"]+)['"]\s*\)/g)) {
     if (!declaredIds.has(m[1])) missingIds.push(m[1]);
   }
-  // Check dynamic preset bar IDs across all 5 tabs
+  // Check dynamic preset bar & 2-condition filter IDs across all 6 tools
   const presetSuffixes = [
     'presetSelect',
     'presetSaveBtn',
@@ -94,8 +94,26 @@ test('ToolsSidebar.html DOM IDs are unique and every getElementById and callBack
     'presetConfirmNewBtn',
     'presetCancelNewBtn',
   ];
-  for (const prefix of ['gen', 'fb', 'cs', 'em', 'col']) {
+  const filterSuffixes = [
+    'filterCol',
+    'filterOp',
+    'filterValue',
+    'filterRuleRow',
+    'filterValueWrap',
+    'addFilter2Btn',
+    'filter2Wrap',
+    'filter2Col',
+    'filter2Op',
+    'filter2Value',
+    'filter2RuleRow',
+    'filter2ValueWrap',
+  ];
+  for (const prefix of ['gen', 'rv', 'fb', 'cs', 'em', 'col']) {
     for (const suffix of presetSuffixes) {
+      const id = `${prefix}-${suffix}`;
+      if (!declaredIds.has(id)) missingIds.push(id);
+    }
+    for (const suffix of filterSuffixes) {
       const id = `${prefix}-${suffix}`;
       if (!declaredIds.has(id)) missingIds.push(id);
     }
