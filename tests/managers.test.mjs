@@ -2278,4 +2278,26 @@ test('SheetSyncManager supports Header Diff, Formula-Columns Sync, Tab Order Syn
   );
   assert.equal(orderRes.reorderedCount, 1);
   assert.deepEqual(movedTabs, [{ name: 'Progress', pos: 1 }]);
+
+  // 4. restoreCorruptedFormulas_ repairs #REF! formulas back to exact source formula strings
+  const brokenDest = createMockSheet(
+    'EoS',
+    [
+      ['Name', 'Lookup'],
+      ['Alice', '#REF!'],
+    ],
+    { formulaCols: { '2,2': '=XLOOKUP(A2, #REF!, #REF!)' } }
+  );
+  const cleanSrc = createMockSheet(
+    'EoS',
+    [
+      ['Name', 'Lookup'],
+      ['Alice', 'alice@school.edu'],
+    ],
+    { formulaCols: { '2,2': "=XLOOKUP(A2, 'Student Info'!A:A, 'Student Info'!B:B)" } }
+  );
+  const fixedCount = ctx.restoreCorruptedFormulas_(cleanSrc, brokenDest);
+  assert.equal(fixedCount, 1);
+  assert.equal(brokenDest._data[1][1], "=XLOOKUP(A2, 'Student Info'!A:A, 'Student Info'!B:B)");
+  assert.equal(brokenDest._data[1][0], 'Alice'); // non-formula cell preserved
 });

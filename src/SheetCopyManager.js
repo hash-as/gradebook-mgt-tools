@@ -403,8 +403,9 @@ function copySingleSheetIntoOpenWorkbook_(templateSheet, studentSs, originalName
         studentSs.deleteSheet(tempSheet);
         tempSheet = null;
 
-        // 9. Clone protections
+        // 9. Clone protections & repair any formulas Google turned into #REF! during cross-spreadsheet copy
         copyProtections(templateSheet, existingSheet);
+        restoreCorruptedFormulas_(templateSheet, existingSheet);
 
         if (options.makeVisible) existingSheet.showSheet();
         if (targetPos > 0 && typeof studentSs.setActiveSheet === 'function' && typeof studentSs.moveActiveSheet === 'function') {
@@ -427,6 +428,7 @@ function copySingleSheetIntoOpenWorkbook_(templateSheet, studentSs, originalName
           }
           replacement.setName(originalName);
           copyProtections(templateSheet, replacement);
+          restoreCorruptedFormulas_(templateSheet, replacement);
           if (options.makeVisible) replacement.showSheet();
           const finalPos = targetPos > 0 ? targetPos : oldPos;
           if (finalPos > 0 && typeof studentSs.setActiveSheet === 'function' && typeof studentSs.moveActiveSheet === 'function') {
@@ -455,6 +457,7 @@ function copySingleSheetIntoOpenWorkbook_(templateSheet, studentSs, originalName
         const newSheet = templateSheet.copyTo(studentSs);
         newSheet.setName(originalName);
         copyProtections(templateSheet, newSheet);
+        restoreCorruptedFormulas_(templateSheet, newSheet);
         if (options.makeVisible) newSheet.showSheet();
         if (targetPos > 0 && typeof studentSs.setActiveSheet === 'function' && typeof studentSs.moveActiveSheet === 'function') {
           try {
@@ -586,6 +589,70 @@ function copySheetViaApiFallback_(srcSheet, destSs, originalName, existingSheet,
       destSs.setActiveSheet(destSheet);
       destSs.moveActiveSheet(targetPos);
     } catch (e) {}
+  }
+}
+
+/**
+ * Repairs formulas that Google Sheets' cross-spreadsheet `copyTo()` corrupted into `#REF!`
+ * (common with cross-tab references like `'Student Info'!A:A` or custom/Named Functions)
+ * by re-applying the exact original formula strings from `srcSheet` in a single batched pass.
+ */
+function restoreCorruptedFormulas_(srcSheet, destSheet) {
+  try {
+    if (!srcSheet || !destSheet) return 0;
+    const lastRow = Math.min(srcSheet.getLastRow(), destSheet.getMaxRows());
+    const lastCol = Math.min(srcSheet.getLastColumn(), destSheet.getMaxColumns());
+    if (lastRow < 1 || lastCol < 1) return 0;
+
+    const srcRange = srcSheet.getRange(1, 1, lastRow, lastCol);
+    const destRange = destSheet.getRange(1, 1, lastRow, lastCol);
+    if (typeof srcRange.getFormulas !== 'function' || typeof destRange.getFormulas !== 'function') {
+      return 0;
+    }
+
+    const srcFormulas = srcRange.getFormulas();
+    const destFormulas = destRange.getFormulas();
+    const destDisplay = typeof destRange.getDisplayValues === 'function' ? destRange.getDisplayValues() : [];
+
+    let needsFix = false;
+    let fixedCount = 0;
+    for (let r = 0; r < srcFormulas.length; r++) {
+      for (let c = 0; c < srcFormulas[r].length; c++) {
+        const sf = srcFormulas[r][c];
+        if (!sf) continue;
+        const df = (destFormulas[r] && destFormulas[r][c]) || '';
+        const dd = (destDisplay[r] && destDisplay[r][c]) || '';
+        if (df !== sf || df.indexOf('#REF!') !== -1 || dd === '#REF!') {
+          needsFix = true;
+          fixedCount++;
+        }
+      }
+    }
+
+    if (!needsFix) return 0;
+
+    const destVals = typeof destRange.getValues === 'function' ? destRange.getValues() : [];
+    const merged = [];
+    for (let r = 0; r < srcFormulas.length; r++) {
+      const rowOut = [];
+      for (let c = 0; c < srcFormulas[r].length; c++) {
+        const sf = srcFormulas[r][c];
+        if (sf) {
+          rowOut.push(sf);
+        } else {
+          const df = (destFormulas[r] && destFormulas[r][c]) || '';
+          const dv = destVals[r] && destVals[r][c] !== undefined ? destVals[r][c] : '';
+          rowOut.push(df || dv);
+        }
+      }
+      merged.push(rowOut);
+    }
+    if (typeof destRange.setValues === 'function') {
+      destRange.setValues(merged);
+    }
+    return fixedCount;
+  } catch (e) {
+    return 0;
   }
 }
 
