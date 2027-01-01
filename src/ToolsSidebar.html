@@ -4069,7 +4069,7 @@ Here is a summary of what I currently have recorded for your work in the course.
         const sel = document.getElementById('em-preSyncCalPreset');
         if (!sel) return;
         const target = selectedValue !== undefined ? selectedValue : sel.value;
-        const names = Object.keys((presetsStore.collect && presetsStore.collect.presets) || {});
+        const names = Object.keys((presetState.collect && presetState.collect.presets) || {});
         sel.innerHTML = '<option value="">(None — don\'t auto-sync)</option>';
         names.forEach(n => {
           const opt = document.createElement('option');
@@ -4891,8 +4891,8 @@ Here is a summary of what I currently have recorded for your work in the course.
         const container = document.getElementById('sch-jobsList');
         container.innerHTML = '';
         const jobs = (schState && schState.config && schState.config.jobs) || [];
-        const emailNames = Object.keys((presetsStore.email && presetsStore.email.presets) || {});
-        const collectNames = Object.keys((presetsStore.collect && presetsStore.collect.presets) || {});
+        const emailNames = Object.keys((presetState.email && presetState.email.presets) || {});
+        const collectNames = Object.keys((presetState.collect && presetState.collect.presets) || {});
 
         if (jobs.length === 0) {
           container.innerHTML =
@@ -5054,8 +5054,8 @@ Here is a summary of what I currently have recorded for your work in the course.
 
       function schAddJob() {
         const cur = schCollectJobsFromDom();
-        const activeEmPreset = (presetsStore.email && presetsStore.email.activePreset) || '';
-        const emailNames = Object.keys((presetsStore.email && presetsStore.email.presets) || {});
+        const activeEmPreset = (presetState.email && presetState.email.activePreset) || '';
+        const emailNames = Object.keys((presetState.email && presetState.email.presets) || {});
         cur.push({
           id: `job_${Date.now()}`,
           active: true,
