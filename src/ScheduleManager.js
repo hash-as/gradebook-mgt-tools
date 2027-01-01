@@ -144,6 +144,7 @@ function runScheduledReminders(payload) {
   const cfg = loadScheduleConfig_();
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const workbookName = ss && typeof ss.getName === 'function' ? ss.getName() : 'Course Workbook';
+  const workbookUrl = ss && typeof ss.getUrl === 'function' ? ss.getUrl() : '';
   const now = new Date();
   const tz = Session.getScriptTimeZone();
   const todayIso = Utilities.formatDate(now, tz, 'yyyy-MM-dd');
@@ -169,6 +170,8 @@ function runScheduledReminders(payload) {
       jobId: job.id,
       emailPresetName: job.emailPresetName,
       calendarPresetName: job.calendarPresetName || '',
+      sheetName: '',
+      sheetUrl: workbookUrl,
       dryRun: dryRun,
       status: 'ran',
       note: '',
@@ -238,6 +241,16 @@ function runScheduledReminders(payload) {
       }
       results.push(res);
       return;
+    }
+
+    if (emEntry.config.sheetName) {
+      res.sheetName = String(emEntry.config.sheetName);
+      if (workbookUrl && ss && typeof ss.getSheetByName === 'function') {
+        const targetSheet = ss.getSheetByName(res.sheetName);
+        if (targetSheet && typeof targetSheet.getSheetId === 'function') {
+          res.sheetUrl = `${workbookUrl}#gid=${targetSheet.getSheetId()}`;
+        }
+      }
     }
 
     const emailOpts = Object.assign({}, emEntry.config, {
@@ -340,7 +353,7 @@ function runScheduledReminders(payload) {
   const summaryEmail = String(opts.summaryEmail || cfg.summaryEmail || getCurrentUserEmail_() || '').trim();
   let summarySent = false;
   if (summaryEmail && isValidEmail_(summaryEmail) && results.length > 0) {
-    const summaryPayload = buildDailySummaryEmail_(workbookName, results, dryRun, runStamp, triggerActive);
+    const summaryPayload = buildDailySummaryEmail_(workbookName, workbookUrl, results, dryRun, runStamp, triggerActive);
     GmailApp.sendEmail(summaryEmail, summaryPayload.subject, summaryPayload.textBody, {
       htmlBody: summaryPayload.htmlBody,
     });
@@ -405,13 +418,13 @@ function buildCalendarOptsFromCollectPreset_(c) {
   };
 }
 
-function buildDailySummaryEmail_(workbookName, results, dryRun, runStamp, triggerActive) {
+function buildDailySummaryEmail_(workbookName, workbookUrl, results, dryRun, runStamp, triggerActive) {
   const prefix = dryRun ? '[DRY RUN] ' : '';
   const subject = `${prefix}Daily Reminder Summary — ${workbookName}`;
 
   const textLines = [
     `${prefix}Workbook Tools Daily Reminder Summary`,
-    `Workbook: ${workbookName}`,
+    `Workbook: ${workbookName}${workbookUrl ? ` (${workbookUrl})` : ''}`,
     `Run time: ${runStamp}`,
     `Daily trigger status: ${triggerActive ? 'Active' : 'Stopped / Paused'}`,
     '',
@@ -420,6 +433,7 @@ function buildDailySummaryEmail_(workbookName, results, dryRun, runStamp, trigge
   const cardsHtml = results
     .map(r => {
       textLines.push(`• ${r.emailPresetName}: ${r.note}`);
+      if (r.sheetUrl) textLines.push(`  Sheet${r.sheetName ? ` (${r.sheetName})` : ''}: ${r.sheetUrl}`);
       if (r.calendarSummary) textLines.push(`  ${r.calendarSummary}`);
       if (r.recipientNames.length > 0) {
         textLines.push(`  Students (${r.recipientNames.length}): ${r.recipientNames.join(', ')}`);
@@ -431,8 +445,17 @@ function buildDailySummaryEmail_(workbookName, results, dryRun, runStamp, trigge
       if (r.skippedAlreadyToday > 0) skipBits.push(`${r.skippedAlreadyToday} already reminded today`);
       if (r.skippedNoThread > 0) skipBits.push(`${r.skippedNoThread} no prior thread`);
 
+      const sheetLinkHtml = r.sheetUrl
+        ? `<a href="${escapeHtml_(r.sheetUrl)}" target="_blank" style="font-size:12px;font-weight:600;color:#1a56db;text-decoration:none;white-space:nowrap;">Open ${escapeHtml_(
+            r.sheetName || 'Sheet'
+          )} &rarr;</a>`
+        : '';
+
       return `<div style="border:1px solid #e2e8f0;border-radius:8px;padding:12px 14px;margin-bottom:10px;background:#ffffff;">
-        <div style="font-weight:700;font-size:14px;color:#0f172a;margin-bottom:4px;">${escapeHtml_(r.emailPresetName)}</div>
+        <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:4px;">
+          <div style="font-weight:700;font-size:14px;color:#0f172a;">${escapeHtml_(r.emailPresetName)}</div>
+          ${sheetLinkHtml}
+        </div>
         <div style="font-size:13px;color:#1e293b;margin-bottom:4px;">${escapeHtml_(r.note)}</div>
         ${r.calendarSummary ? `<div style="font-size:12px;color:#1a56db;margin-bottom:4px;">${escapeHtml_(r.calendarSummary)}</div>` : ''}
         ${
@@ -456,6 +479,10 @@ function buildDailySummaryEmail_(workbookName, results, dryRun, runStamp, trigge
     ? `<div style="background:#fef7e0;border:1px solid #fbbc04;border-radius:7px;padding:10px 12px;margin-bottom:14px;font-size:12.5px;color:#5f4b00;"><strong>DRY RUN</strong> — No emails were sent to students and no spreadsheet cells were modified.</div>`
     : '';
 
+  const openWbBtnHtml = workbookUrl
+    ? `<div style="margin-top:14px;"><a href="${escapeHtml_(workbookUrl)}" target="_blank" style="display:inline-block;background:#1f3a5f;color:#ffffff;text-decoration:none;font-weight:600;font-size:13px;padding:9px 16px;border-radius:7px;">Open Course Workbook &rarr;</a></div>`
+    : '';
+
   const htmlBody = `<!DOCTYPE html>
 <html>
   <body style="margin:0;padding:18px;background:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#1e293b;">
@@ -464,6 +491,7 @@ function buildDailySummaryEmail_(workbookName, results, dryRun, runStamp, trigge
       <div style="font-size:16px;font-weight:700;color:#0f172a;margin-bottom:4px;">Daily Reminder Summary</div>
       <div style="font-size:12px;color:#64748b;margin-bottom:14px;">${escapeHtml_(workbookName)} · ${escapeHtml_(runStamp)} · Schedule: <strong>${triggerActive ? 'Active' : 'Stopped'}</strong></div>
       ${cardsHtml}
+      ${openWbBtnHtml}
     </div>
   </body>
 </html>`;
