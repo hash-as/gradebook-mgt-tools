@@ -265,7 +265,7 @@ function sendSingleProgressEmail(options) {
 
   if (options.skipAlreadySent && dateColIdx) {
     if (isReplyMode) {
-      if (/reply:/i.test(existingDate)) {
+      if (hasReminderSentToday_(existingDate)) {
         return { success: 0, skipped: 1, errors: [] };
       }
     } else if (existingDate) {
@@ -368,19 +368,21 @@ function sendSingleProgressEmail(options) {
         matchedThread.thread.reply(rendered.textBody, mailOptions);
       }
       if (dateColIdx) {
-        sheet
-          .getRange(rowNum, dateColIdx)
-          .setValue(formatDateSentWithReply_(existingDate, Boolean(options.saveAsDraft), formatTimestamp_()));
+        const dateCell = sheet.getRange(rowNum, dateColIdx);
+        dateCell.setValue(
+          formatDateSentWithReply_(existingDate, Boolean(options.saveAsDraft), formatShortTimestamp_())
+        );
+        if (typeof dateCell.setWrap === 'function') dateCell.setWrap(true);
       }
     } else if (options.saveAsDraft) {
       GmailApp.createDraft(recipientTo, rendered.subject, rendered.textBody, mailOptions);
       if (dateColIdx) {
-        sheet.getRange(rowNum, dateColIdx).setValue(`Draft: ${formatTimestamp_()}`);
+        sheet.getRange(rowNum, dateColIdx).setValue(`Draft: ${formatShortTimestamp_()}`);
       }
     } else {
       GmailApp.sendEmail(recipientTo, rendered.subject, rendered.textBody, mailOptions);
       if (dateColIdx) {
-        sheet.getRange(rowNum, dateColIdx).setValue(formatTimestamp_());
+        sheet.getRange(rowNum, dateColIdx).setValue(formatShortTimestamp_());
       }
     }
 
@@ -477,11 +479,12 @@ function scanEmailRecipients_(options) {
 
     if (options.skipAlreadySent && dateSent) {
       if (isReplyMode) {
-        if (/draft\s*reply:/i.test(dateSent)) {
+        const remToday = getReminderSentTodayKind_(dateSent);
+        if (remToday === 'draft') {
           skippedDrafts++;
           continue;
         }
-        if (/reply:/i.test(dateSent)) {
+        if (remToday === 'sent') {
           skippedSent++;
           continue;
         }
@@ -609,12 +612,63 @@ function findPriorSentThread_(studentEmail, subjectQuery, lookbackDays) {
 }
 
 /**
- * Formats Date Sent when logging a follow-up reply, preserving any prior Date Sent timestamp.
+ * Returns today's compact date prefix (e.g. "1/1") and full MM/dd/yyyy for reminder-today checks.
+ */
+function getTodayDateTokens_(dateObj) {
+  const d = dateObj || new Date();
+  let shortDay = '';
+  let fullDay = '';
+  try {
+    const tz = Session.getScriptTimeZone();
+    shortDay = Utilities.formatDate(d, tz, 'M/d');
+    fullDay = Utilities.formatDate(d, tz, 'MM/dd/yyyy');
+  } catch (e) {
+    shortDay = `${d.getMonth() + 1}/${d.getDate()}`;
+  }
+  return { shortDay: shortDay, fullDay: fullDay };
+}
+
+/**
+ * Checks whether `dateSentVal` already contains a Reminder/Reply logged today.
+ * Returns 'draft', 'sent', or '' if none today.
+ */
+function getReminderSentTodayKind_(dateSentVal, dateObj) {
+  const raw = String(dateSentVal || '').trim();
+  if (!raw) return '';
+  const { shortDay, fullDay } = getTodayDateTokens_(dateObj);
+  const lines = raw.split(/\r?\n|\s*\|\s*/);
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trim();
+    if (!/^(?:draft\s+)?(?:reminder\s*\d*|reply)\s*:/i.test(line)) continue;
+    const afterColon = line.replace(/^(?:draft\s+)?(?:reminder\s*\d*|reply)\s*:\s*/i, '').trim();
+    if (
+      (shortDay && (afterColon === shortDay || afterColon.indexOf(shortDay + ' ') === 0)) ||
+      (fullDay && (afterColon === fullDay || afterColon.indexOf(fullDay + ' ') === 0))
+    ) {
+      return /^draft\s+/i.test(line) ? 'draft' : 'sent';
+    }
+  }
+  return '';
+}
+
+function hasReminderSentToday_(dateSentVal, dateObj) {
+  return Boolean(getReminderSentTodayKind_(dateSentVal, dateObj));
+}
+
+/**
+ * Formats Date Sent when logging a follow-up reminder, preserving prior timestamps
+ * and stacking auto-numbered reminders with line breaks:
+ *   12/20 9:00 AM
+ *   Reminder 1: 12/28 10:15 AM
+ *   Reminder 2: 1/1 9:12 AM
  */
 function formatDateSentWithReply_(existingVal, isDraft, timestamp) {
-  const tag = `${isDraft ? 'Draft Reply' : 'Reply'}: ${timestamp}`;
   const prev = String(existingVal || '').trim();
-  return prev ? `${prev} | ${tag}` : tag;
+  const existingMatches = prev.match(/(?:^|\n|\|\s*)(?:draft\s+)?(?:reminder\s*\d*|reply)\s*:/gi) || [];
+  const nextNum = existingMatches.length + 1;
+  const prefix = isDraft ? `Draft Reminder ${nextNum}` : `Reminder ${nextNum}`;
+  const newLine = `${prefix}: ${timestamp}`;
+  return prev ? `${prev}\n${newLine}` : newLine;
 }
 
 /**

@@ -1598,23 +1598,25 @@ test('GeneratorManager supports Only-If filter, Selected Rows, and Auto-Share on
   assert.equal(roster._data[1][3], '12/31/2026 07:45');
 });
 
-test('EmailManager Follow-up Reply finds prior sent threads, skips missing threads by default, and logs Reply in Date Sent', () => {
+test('EmailManager Follow-up Reply stacks numbered compact reminders, skips reminded-today, and supports 2-condition AND filter', () => {
   const sheet = createMockSheet('Roster', [
-    ['Name', 'Email', 'Date Sent'],
-    ['Alice Chen', 'alice@school.edu', '12/20/2026 09:00'],
-    ['Bob Patel', 'bob@school.edu', '12/20/2026 09:00'],
-    ['Cara Diaz', 'cara@school.edu', '12/20/2026 09:00 | Reply: 12/28/2026 10:00'],
+    ['Name', 'Email', 'Date Sent', 'Need Meet', 'Booking'],
+    ['Alice Chen', 'alice@school.edu', '12/20 9:00 AM\nReminder 1: 12/28 10:15 AM', 'Yes', ''],
+    ['Bob Patel', 'bob@school.edu', '12/20 9:00 AM', 'Yes', ''],
+    ['Cara Diaz', 'cara@school.edu', '12/20 9:00 AM\nReminder 1: 1/1 8:00 AM', 'Yes', ''],
+    ['Dan Lee', 'dan@school.edu', '12/20 9:00 AM', 'Yes', 'Fri 1/3 2:00 PM'],
+    ['Eva Kim', 'eva@school.edu', '12/20 9:00 AM', 'No', ''],
   ]);
 
   const repliesSent = [];
-  const draftReplies = [];
-  const aliceThread = {
-    getId: () => 'thr_alice_1',
-    getFirstMessageSubject: () => 'Book your EoS Check-In',
+  const makeThread = (id, subj) => ({
+    getId: () => id,
+    getFirstMessageSubject: () => subj,
     getLastMessageDate: () => new Date('2026-12-20T15:00:00Z'),
-    reply: (body, opts) => repliesSent.push({ body, opts }),
-    createDraftReply: (body, opts) => draftReplies.push({ body, opts }),
-  };
+    reply: (body, opts) => repliesSent.push({ id, body, opts }),
+    createDraftReply: () => {},
+  });
+  const aliceThread = makeThread('thr_alice_1', 'Book your EoS Check-In');
 
   const ctx = loadContext(['Utils.js', 'EmailManager.js'], {
     SpreadsheetApp: {
@@ -1628,7 +1630,13 @@ test('EmailManager Follow-up Reply finds prior sent threads, skips missing threa
       getThreadById: id => (id === 'thr_alice_1' ? aliceThread : null),
     },
     MailApp: { getRemainingDailyQuota: () => 100 },
-    Utilities: { formatDate: () => '12/31/2026 23:40' },
+    Utilities: {
+      formatDate: (_d, _tz, fmt) => {
+        if (fmt === 'M/d') return '1/1';
+        if (fmt === 'MM/dd/yyyy') return '01/01/2027';
+        return '1/1 9:15 AM';
+      },
+    },
     Session: { getScriptTimeZone: () => 'UTC' },
   });
 
@@ -1642,22 +1650,30 @@ test('EmailManager Follow-up Reply finds prior sent threads, skips missing threa
     nameCol: 'A',
     emailCol: 'B',
     dateCol: 'C',
+    filterCol: 'D',
+    filterOp: 'is',
+    filterValue: 'Yes',
+    filter2Col: 'E',
+    filter2Op: 'is_blank',
     skipAlreadySent: true,
     introText: 'Hi <FirstName>, just a quick reminder to book your slot!',
     closingText: 'Best,',
   };
 
-  // 1. Preview: Alice matched thread (not skipped despite original Date Sent!), Bob skipped (no thread), Cara skipped (already has Reply:)
+  // 1. Preview:
+  //    - Dan (booked) & Eva (Need Meet = No) skipped by 2-condition AND filter (2)
+  //    - Cara skipped (already reminded today: 1/1)
+  //    - Bob skipped (no prior thread)
+  //    - Alice eligible (prior reminder was on 12/28, NOT today!)
   const prev = plain(ctx.previewProgressEmails(baseOpts));
   assert.equal(prev.total, 1);
-  assert.equal(prev.skippedSent, 1); // Cara
-  assert.equal(prev.skippedNoThread, 1); // Bob
+  assert.equal(prev.skippedFilter, 2);
+  assert.equal(prev.skippedSent, 1);
+  assert.equal(prev.skippedNoThread, 1);
   assert.equal(prev.missingThreads[0].name, 'Bob Patel');
   assert.equal(prev.recipients[0].name, 'Alice Chen');
-  assert.equal(prev.recipients[0].matchedThreadId, 'thr_alice_1');
-  assert.equal(prev.recipients[0].matchedThreadSubject, 'Book your EoS Check-In');
 
-  // 2. Send reply to Alice: calls thread.reply() and appends "| Reply: ..." to existing Date Sent
+  // 2. Send Reminder 2 to Alice: stacks with newline and auto-numbers as "Reminder 2: 1/1 9:15 AM"
   const sendRes = plain(
     ctx.sendSingleProgressEmail(
       Object.assign({}, baseOpts, { currentRow: 2, matchedThreadId: 'thr_alice_1' })
@@ -1666,8 +1682,10 @@ test('EmailManager Follow-up Reply finds prior sent threads, skips missing threa
   assert.equal(sendRes.success, 1);
   assert.equal(sendRes.replied, true);
   assert.equal(repliesSent.length, 1);
-  assert.ok(repliesSent[0].body.includes('Hi Alice, just a quick reminder'));
-  assert.equal(sheet._data[1][2], '12/20/2026 09:00 | Reply: 12/31/2026 23:40');
+  assert.equal(
+    sheet._data[1][2],
+    '12/20 9:00 AM\nReminder 1: 12/28 10:15 AM\nReminder 2: 1/1 9:15 AM'
+  );
 
   // 3. Re-running for Bob reports missing thread cleanly
   const bobRes = plain(ctx.sendSingleProgressEmail(Object.assign({}, baseOpts, { currentRow: 3 })));

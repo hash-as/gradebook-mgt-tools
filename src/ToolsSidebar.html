@@ -861,6 +861,29 @@
                   <input type="text" id="gen-filterValue" placeholder="e.g. Active">
                 </div>
               </div>
+              <button type="button" class="mini-btn subtle" id="gen-addFilter2Btn" style="margin-top: 5px; display: none;" onclick="filterAddSecond('gen')">+ AND condition</button>
+              <div id="gen-filter2Wrap" style="display: none; margin-top: 6px; padding-top: 6px; border-top: 1px dashed #e1e5eb;">
+                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px;">
+                  <span class="sub-label" style="margin: 0; font-weight: 700; color: #1a73e8;">AND</span>
+                  <button type="button" class="map-del" title="Remove 2nd condition" onclick="filterClearSecond('gen')">&#x2715;</button>
+                </div>
+                <select id="gen-filter2Col"><option value="">(Choose column)</option></select>
+                <div id="gen-filter2RuleRow" class="row-flex" style="margin-top: 5px; display: none;">
+                  <div style="flex: 1;">
+                    <select id="gen-filter2Op">
+                      <option value="is">is</option>
+                      <option value="is_not">is not</option>
+                      <option value="contains">contains</option>
+                      <option value="is_blank">is blank</option>
+                      <option value="is_not_blank">is not blank</option>
+                      <option value="is_checked">is checked</option>
+                    </select>
+                  </div>
+                  <div style="flex: 1;" id="gen-filter2ValueWrap">
+                    <input type="text" id="gen-filter2Value" placeholder="Value">
+                  </div>
+                </div>
+              </div>
             </div>
             <div class="form-group" style="margin-top: 8px;">
               <label>Row Range</label>
@@ -1023,6 +1046,29 @@
                 </div>
                 <div style="flex: 1;" id="fb-filterValueWrap">
                   <input type="text" id="fb-filterValue" placeholder="e.g. Ready">
+                </div>
+              </div>
+              <button type="button" class="mini-btn subtle" id="fb-addFilter2Btn" style="margin-top: 5px; display: none;" onclick="filterAddSecond('fb')">+ AND condition</button>
+              <div id="fb-filter2Wrap" style="display: none; margin-top: 6px; padding-top: 6px; border-top: 1px dashed #e1e5eb;">
+                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px;">
+                  <span class="sub-label" style="margin: 0; font-weight: 700; color: #1a73e8;">AND</span>
+                  <button type="button" class="map-del" title="Remove 2nd condition" onclick="filterClearSecond('fb')">&#x2715;</button>
+                </div>
+                <select id="fb-filter2Col"><option value="">(Choose column)</option></select>
+                <div id="fb-filter2RuleRow" class="row-flex" style="margin-top: 5px; display: none;">
+                  <div style="flex: 1;">
+                    <select id="fb-filter2Op">
+                      <option value="is">is</option>
+                      <option value="is_not">is not</option>
+                      <option value="contains">contains</option>
+                      <option value="is_blank">is blank</option>
+                      <option value="is_not_blank">is not blank</option>
+                      <option value="is_checked">is checked</option>
+                    </select>
+                  </div>
+                  <div style="flex: 1;" id="fb-filter2ValueWrap">
+                    <input type="text" id="fb-filter2Value" placeholder="Value">
+                  </div>
                 </div>
               </div>
             </div>
@@ -1203,6 +1249,29 @@
                   <input type="text" id="cs-filterValue" placeholder="e.g. Active">
                 </div>
               </div>
+              <button type="button" class="mini-btn subtle" id="cs-addFilter2Btn" style="margin-top: 5px; display: none;" onclick="filterAddSecond('cs')">+ AND condition</button>
+              <div id="cs-filter2Wrap" style="display: none; margin-top: 6px; padding-top: 6px; border-top: 1px dashed #e1e5eb;">
+                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px;">
+                  <span class="sub-label" style="margin: 0; font-weight: 700; color: #1a73e8;">AND</span>
+                  <button type="button" class="map-del" title="Remove 2nd condition" onclick="filterClearSecond('cs')">&#x2715;</button>
+                </div>
+                <select id="cs-filter2Col"><option value="">(Choose column)</option></select>
+                <div id="cs-filter2RuleRow" class="row-flex" style="margin-top: 5px; display: none;">
+                  <div style="flex: 1;">
+                    <select id="cs-filter2Op">
+                      <option value="is">is</option>
+                      <option value="is_not">is not</option>
+                      <option value="contains">contains</option>
+                      <option value="is_blank">is blank</option>
+                      <option value="is_not_blank">is not blank</option>
+                      <option value="is_checked">is checked</option>
+                    </select>
+                  </div>
+                  <div style="flex: 1;" id="cs-filter2ValueWrap">
+                    <input type="text" id="cs-filter2Value" placeholder="Value">
+                  </div>
+                </div>
+              </div>
             </div>
             <div class="form-group" style="margin-top: 8px;">
               <label>Row Range</label>
@@ -1377,6 +1446,29 @@
                   <input type="text" id="em-filterValue" placeholder="e.g. Yes">
                 </div>
               </div>
+              <button type="button" class="mini-btn subtle" id="em-addFilter2Btn" style="margin-top: 5px; display: none;" onclick="filterAddSecond('em')">+ AND condition</button>
+              <div id="em-filter2Wrap" style="display: none; margin-top: 6px; padding-top: 6px; border-top: 1px dashed #e1e5eb;">
+                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px;">
+                  <span class="sub-label" style="margin: 0; font-weight: 700; color: #1a73e8;">AND</span>
+                  <button type="button" class="map-del" title="Remove 2nd condition" onclick="filterClearSecond('em')">&#x2715;</button>
+                </div>
+                <select id="em-filter2Col"><option value="">(Choose column)</option></select>
+                <div id="em-filter2RuleRow" class="row-flex" style="margin-top: 5px; display: none;">
+                  <div style="flex: 1;">
+                    <select id="em-filter2Op">
+                      <option value="is">is</option>
+                      <option value="is_not">is not</option>
+                      <option value="contains">contains</option>
+                      <option value="is_blank">is blank</option>
+                      <option value="is_not_blank">is not blank</option>
+                      <option value="is_checked">is checked</option>
+                    </select>
+                  </div>
+                  <div style="flex: 1;" id="em-filter2ValueWrap">
+                    <input type="text" id="em-filter2Value" placeholder="Value">
+                  </div>
+                </div>
+              </div>
             </div>
             <div class="form-group" style="margin-top: 8px;">
               <label>Row Range</label>
@@ -1512,7 +1604,7 @@ Here is a summary of what I currently have recorded for your work in the course.
 
             <label class="checkbox-label" id="em-skipAlreadySentLabel">
               <input type="checkbox" id="em-skipAlreadySent" checked>
-              <span><span id="em-skipAlreadySentText">Skip students already emailed</span> <span class="help-tip" tabindex="0" data-tip="In New Email mode, skips rows with any Date Sent value. In Follow-up Reply mode, skips rows that already contain 'Reply:' (original Date Sent timestamps are NOT skipped).">?</span><span id="em-skipDateHint" style="color:#b06000; display:none;"> (pick a Date Sent Col first)</span></span>
+              <span><span id="em-skipAlreadySentText">Skip students already emailed</span> <span class="help-tip" tabindex="0" data-tip="In New Email mode, skips rows with any Date Sent value. In Follow-up Reply mode, skips rows that already have a Reminder logged today (so you can send Reminder 2 on a later day without unchecking).">?</span><span id="em-skipDateHint" style="color:#b06000; display:none;"> (pick a Date Sent Col first)</span></span>
             </label>
             <label class="checkbox-label">
               <input type="checkbox" id="em-usePreferredName" checked>
@@ -1663,6 +1755,29 @@ Here is a summary of what I currently have recorded for your work in the course.
                 </div>
                 <div style="flex: 1;" id="col-filterValueWrap">
                   <input type="text" id="col-filterValue" placeholder="e.g. Yes">
+                </div>
+              </div>
+              <button type="button" class="mini-btn subtle" id="col-addFilter2Btn" style="margin-top: 5px; display: none;" onclick="filterAddSecond('col')">+ AND condition</button>
+              <div id="col-filter2Wrap" style="display: none; margin-top: 6px; padding-top: 6px; border-top: 1px dashed #e1e5eb;">
+                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px;">
+                  <span class="sub-label" style="margin: 0; font-weight: 700; color: #1a73e8;">AND</span>
+                  <button type="button" class="map-del" title="Remove 2nd condition" onclick="filterClearSecond('col')">&#x2715;</button>
+                </div>
+                <select id="col-filter2Col"><option value="">(Choose column)</option></select>
+                <div id="col-filter2RuleRow" class="row-flex" style="margin-top: 5px; display: none;">
+                  <div style="flex: 1;">
+                    <select id="col-filter2Op">
+                      <option value="is">is</option>
+                      <option value="is_not">is not</option>
+                      <option value="contains">contains</option>
+                      <option value="is_blank">is blank</option>
+                      <option value="is_not_blank">is not blank</option>
+                      <option value="is_checked">is checked</option>
+                    </select>
+                  </div>
+                  <div style="flex: 1;" id="col-filter2ValueWrap">
+                    <input type="text" id="col-filter2Value" placeholder="Value">
+                  </div>
                 </div>
               </div>
             </div>
@@ -2636,15 +2751,120 @@ Here is a summary of what I currently have recorded for your work in the course.
         });
       }
 
+      // ==================== SHARED 2-CONDITION FILTER HELPERS ====================
+      const FILTER_PREFIX_SAVE = {
+        gen: () => genSaveSettings(),
+        fb: () => fbSaveSettings(),
+        cs: () => csSaveSettings(),
+        em: () => emSaveSettings(),
+        col: () => colSaveSettings()
+      };
+
+      function syncFilterPair(p, forceShowSecond) {
+        const hasCol1 = Boolean(document.getElementById(p + '-filterCol').value);
+        const op1 = document.getElementById(p + '-filterOp').value;
+        document.getElementById(p + '-filterRuleRow').style.display = hasCol1 ? 'flex' : 'none';
+        document.getElementById(p + '-filterValueWrap').style.display =
+          EM_FILTER_NEEDS_VALUE.includes(op1) ? 'block' : 'none';
+
+        const col2El = document.getElementById(p + '-filter2Col');
+        const hasCol2 = Boolean(col2El.value);
+        const wrap2 = document.getElementById(p + '-filter2Wrap');
+        const isSecondOpen = Boolean(forceShowSecond) || hasCol2 || wrap2.dataset.open === '1';
+
+        if (!hasCol1 && !hasCol2) {
+          wrap2.dataset.open = '';
+          wrap2.style.display = 'none';
+          document.getElementById(p + '-addFilter2Btn').style.display = 'none';
+        } else if (isSecondOpen) {
+          wrap2.dataset.open = '1';
+          wrap2.style.display = 'block';
+          document.getElementById(p + '-addFilter2Btn').style.display = 'none';
+        } else {
+          wrap2.style.display = 'none';
+          document.getElementById(p + '-addFilter2Btn').style.display = hasCol1 ? 'inline-block' : 'none';
+        }
+
+        const op2 = document.getElementById(p + '-filter2Op').value;
+        document.getElementById(p + '-filter2RuleRow').style.display = hasCol2 ? 'flex' : 'none';
+        document.getElementById(p + '-filter2ValueWrap').style.display =
+          EM_FILTER_NEEDS_VALUE.includes(op2) ? 'block' : 'none';
+      }
+
+      function filterAddSecond(p) {
+        syncFilterPair(p, true);
+        const col2 = document.getElementById(p + '-filter2Col');
+        if (col2) col2.focus();
+      }
+
+      function filterClearSecond(p) {
+        document.getElementById(p + '-filter2Col').value = '';
+        document.getElementById(p + '-filter2Op').value = 'is';
+        document.getElementById(p + '-filter2Value').value = '';
+        document.getElementById(p + '-filter2Wrap').dataset.open = '';
+        syncFilterPair(p, false);
+        if (FILTER_PREFIX_SAVE[p]) FILTER_PREFIX_SAVE[p]();
+      }
+
+      function populateFilterPair(p, cols, saved, resetForNewSheet) {
+        const s = saved || {};
+        const sel1 = document.getElementById(p + '-filterCol');
+        const cur1 = resetForNewSheet ? '' : (s.filterCol !== undefined ? s.filterCol : sel1.value);
+        populateColSelect(sel1, cols, { includeNone: true, selectedValue: cur1 });
+        if (sel1.options[0] && sel1.options[0].value === '') sel1.options[0].text = '(All students)';
+
+        const sel2 = document.getElementById(p + '-filter2Col');
+        const cur2 = resetForNewSheet ? '' : (s.filter2Col !== undefined ? s.filter2Col : sel2.value);
+        populateColSelect(sel2, cols, { includeNone: true, selectedValue: cur2 });
+        if (sel2.options[0] && sel2.options[0].value === '') sel2.options[0].text = '(Choose column)';
+
+        if (!cur2) document.getElementById(p + '-filter2Wrap').dataset.open = '';
+        syncFilterPair(p, Boolean(cur2));
+      }
+
+      function collectFilterFields(p) {
+        return {
+          filterCol: document.getElementById(p + '-filterCol').value,
+          filterOp: document.getElementById(p + '-filterOp').value,
+          filterValue: document.getElementById(p + '-filterValue').value.trim(),
+          filter2Col: document.getElementById(p + '-filter2Col').value,
+          filter2Op: document.getElementById(p + '-filter2Op').value,
+          filter2Value: document.getElementById(p + '-filter2Value').value.trim()
+        };
+      }
+
+      function applyFilterFields(p, cfg) {
+        const c = cfg || {};
+        document.getElementById(p + '-filterOp').value = c.filterOp || 'is';
+        document.getElementById(p + '-filterValue').value = c.filterValue || '';
+        document.getElementById(p + '-filter2Op').value = c.filter2Op || 'is';
+        document.getElementById(p + '-filter2Value').value = c.filter2Value || '';
+        document.getElementById(p + '-filter2Wrap').dataset.open = c.filter2Col ? '1' : '';
+      }
+
+      function formatFilterSummary(p) {
+        const fmtOne = (col, op, val) => {
+          if (!col) return '';
+          const labels = {
+            is: `= ${val}`,
+            is_not: `≠ ${val}`,
+            contains: `has "${val}"`,
+            is_blank: 'blank',
+            is_not_blank: 'not blank',
+            is_checked: 'checked'
+          };
+          return `${col} ${labels[op] || ''}`.trim();
+        };
+        const f = collectFilterFields(p);
+        const parts = [fmtOne(f.filterCol, f.filterOp, f.filterValue), fmtOne(f.filter2Col, f.filter2Op, f.filter2Value)].filter(Boolean);
+        return parts.length ? `Only if ${parts.join(' AND ')}` : '';
+      }
+
       // ==================== TAB 1: GENERATOR ====================
       let genCurrentMode = 'create';
 
       function genSyncFilterVisibility() {
-        const hasCol = Boolean(document.getElementById('gen-filterCol').value);
-        const op = document.getElementById('gen-filterOp').value;
-        document.getElementById('gen-filterRuleRow').style.display = hasCol ? 'flex' : 'none';
-        document.getElementById('gen-filterValueWrap').style.display =
-          EM_FILTER_NEEDS_VALUE.includes(op) ? 'block' : 'none';
+        syncFilterPair('gen');
       }
 
       function genSwitchMode(mode) {
@@ -2693,15 +2913,7 @@ Here is a summary of what I currently have recorded for your work in the course.
               : (curDate || guessColumnLetter(cols, /date.*shared|shared/i))
           });
 
-          const filterSelect = document.getElementById('gen-filterCol');
-          const curFilterCol = resetForNewSheet
-            ? ''
-            : (saved.filterCol !== undefined ? saved.filterCol : filterSelect.value);
-          populateColSelect(filterSelect, cols, { includeNone: true, selectedValue: curFilterCol });
-          if (filterSelect.options[0] && filterSelect.options[0].value === '') {
-            filterSelect.options[0].text = '(All students)';
-          }
-          genSyncFilterVisibility();
+          populateFilterPair('gen', cols, saved, resetForNewSheet);
           updateAllSummaryBadges();
         } catch (err) {}
       }
@@ -2718,8 +2930,7 @@ Here is a summary of what I currently have recorded for your work in the course.
         document.getElementById('gen-startRow').value = cfg.startRow || '2';
         document.getElementById('gen-endRow').value = cfg.endRow !== undefined ? cfg.endRow : '50';
         document.getElementById('gen-selectedRowsOnly').checked = Boolean(cfg.selectedRowsOnly);
-        document.getElementById('gen-filterOp').value = cfg.filterOp || 'is';
-        document.getElementById('gen-filterValue').value = cfg.filterValue || '';
+        applyFilterFields('gen', cfg);
         document.getElementById('gen-folderName').value = cfg.folderName || 'Student Workbooks';
         document.getElementById('gen-createInParent').checked =
           cfg.createInWorkbookFolder !== undefined ? cfg.createInWorkbookFolder : true;
@@ -2825,9 +3036,7 @@ Here is a summary of what I currently have recorded for your work in the course.
           startRow: document.getElementById('gen-startRow').value,
           endRow: document.getElementById('gen-endRow').value,
           selectedRowsOnly: document.getElementById('gen-selectedRowsOnly').checked,
-          filterCol: document.getElementById('gen-filterCol').value,
-          filterOp: document.getElementById('gen-filterOp').value,
-          filterValue: document.getElementById('gen-filterValue').value.trim(),
+          ...collectFilterFields('gen'),
           namingPattern: document.getElementById('gen-namingPattern').value.trim(),
           nameCol: document.getElementById('gen-nameCol').value,
           emailCol: document.getElementById('gen-emailCol').value,
@@ -2949,27 +3158,11 @@ Here is a summary of what I currently have recorded for your work in the course.
       let fbLoadedColumns = [];
 
       function fbSyncFilterVisibility() {
-        const hasCol = Boolean(document.getElementById('fb-filterCol').value);
-        const op = document.getElementById('fb-filterOp').value;
-        document.getElementById('fb-filterRuleRow').style.display = hasCol ? 'flex' : 'none';
-        document.getElementById('fb-filterValueWrap').style.display =
-          EM_FILTER_NEEDS_VALUE.includes(op) ? 'block' : 'none';
+        syncFilterPair('fb');
       }
 
       function fbFilterSummary() {
-        const col = document.getElementById('fb-filterCol').value;
-        if (!col) return '';
-        const op = document.getElementById('fb-filterOp').value;
-        const val = document.getElementById('fb-filterValue').value.trim();
-        const labels = {
-          is: `= ${val}`,
-          is_not: `≠ ${val}`,
-          contains: `has "${val}"`,
-          is_blank: 'blank',
-          is_not_blank: 'not blank',
-          is_checked: 'checked'
-        };
-        return `Only if ${col} ${labels[op] || ''}`.trim();
+        return formatFilterSummary('fb');
       }
 
       function fbRefreshItemDeleteButtons() {
@@ -3062,15 +3255,7 @@ Here is a summary of what I currently have recorded for your work in the course.
               : (curDate || guessColumnLetter(cols, /date.*push|date.*sent|pushed/i))
           });
 
-          const filterSelect = document.getElementById('fb-filterCol');
-          const curFilterCol = resetForNewSheet
-            ? ''
-            : (saved.filterCol !== undefined ? saved.filterCol : filterSelect.value);
-          populateColSelect(filterSelect, cols, { includeNone: true, selectedValue: curFilterCol });
-          if (filterSelect.options[0] && filterSelect.options[0].value === '') {
-            filterSelect.options[0].text = '(All students)';
-          }
-          fbSyncFilterVisibility();
+          populateFilterPair('fb', cols, saved, resetForNewSheet);
 
           // Populate multi-column push items (migrating legacy feedbackCol / targetColumn / targetCell)
           const existingItems = resetForNewSheet ? [] : fbCollectPushItems();
@@ -3113,9 +3298,7 @@ Here is a summary of what I currently have recorded for your work in the course.
           studentDateCol: document.getElementById('fb-studentDateCol').value.trim().toUpperCase(),
           preserveLinks: document.getElementById('fb-preserveLinks').checked,
           wrapText: document.getElementById('fb-wrapText').checked,
-          filterCol: document.getElementById('fb-filterCol').value,
-          filterOp: document.getElementById('fb-filterOp').value,
-          filterValue: document.getElementById('fb-filterValue').value.trim(),
+          ...collectFilterFields('fb'),
           startRow: document.getElementById('fb-startRow').value.trim(),
           endRow: document.getElementById('fb-endRow').value.trim(),
           selectedRowsOnly: document.getElementById('fb-selectedRowsOnly').checked,
@@ -3180,8 +3363,7 @@ Here is a summary of what I currently have recorded for your work in the course.
         document.getElementById('fb-preserveLinks').checked =
           cfg.preserveLinks !== undefined ? cfg.preserveLinks : true;
         document.getElementById('fb-wrapText').checked = cfg.wrapText !== undefined ? cfg.wrapText : true;
-        document.getElementById('fb-filterOp').value = cfg.filterOp || 'is';
-        document.getElementById('fb-filterValue').value = cfg.filterValue || '';
+        applyFilterFields('fb', cfg);
         document.getElementById('fb-startRow').value = cfg.startRow || '2';
         document.getElementById('fb-endRow').value = cfg.endRow !== undefined ? cfg.endRow : '';
         document.getElementById('fb-selectedRowsOnly').checked = Boolean(cfg.selectedRowsOnly);
@@ -3301,11 +3483,7 @@ Here is a summary of what I currently have recorded for your work in the course.
       let csSavedSheetLabels = {};
 
       function csSyncFilterVisibility() {
-        const hasCol = Boolean(document.getElementById('cs-filterCol').value);
-        const op = document.getElementById('cs-filterOp').value;
-        document.getElementById('cs-filterRuleRow').style.display = hasCol ? 'flex' : 'none';
-        document.getElementById('cs-filterValueWrap').style.display =
-          EM_FILTER_NEEDS_VALUE.includes(op) ? 'block' : 'none';
+        syncFilterPair('cs');
       }
 
       async function csLoadColumns(savedOverride, { resetForNewSheet = false } = {}) {
@@ -3337,15 +3515,7 @@ Here is a summary of what I currently have recorded for your work in the course.
               : (curDate || guessColumnLetter(cols, /date.*cop|copied/i))
           });
 
-          const filterSelect = document.getElementById('cs-filterCol');
-          const curFilterCol = resetForNewSheet
-            ? ''
-            : (saved.filterCol !== undefined ? saved.filterCol : filterSelect.value);
-          populateColSelect(filterSelect, cols, { includeNone: true, selectedValue: curFilterCol });
-          if (filterSelect.options[0] && filterSelect.options[0].value === '') {
-            filterSelect.options[0].text = '(All students)';
-          }
-          csSyncFilterVisibility();
+          populateFilterPair('cs', cols, saved, resetForNewSheet);
           updateAllSummaryBadges();
         } catch (err) {}
       }
@@ -3369,9 +3539,7 @@ Here is a summary of what I currently have recorded for your work in the course.
           startRow: document.getElementById('cs-startRow').value,
           endRow: document.getElementById('cs-endRow').value,
           selectedRowsOnly: document.getElementById('cs-selectedRowsOnly').checked,
-          filterCol: document.getElementById('cs-filterCol').value,
-          filterOp: document.getElementById('cs-filterOp').value,
-          filterValue: document.getElementById('cs-filterValue').value.trim(),
+          ...collectFilterFields('cs'),
           tabPosition: document.getElementById('cs-tabPosition').value,
           dateCol: document.getElementById('cs-dateCol').value,
           skipAlreadyCopied: document.getElementById('cs-skipAlreadyCopied').checked,
@@ -3487,8 +3655,7 @@ Here is a summary of what I currently have recorded for your work in the course.
         document.getElementById('cs-startRow').value = cfg.startRow || '2';
         document.getElementById('cs-endRow').value = cfg.endRow !== undefined ? cfg.endRow : '';
         document.getElementById('cs-selectedRowsOnly').checked = Boolean(cfg.selectedRowsOnly);
-        document.getElementById('cs-filterOp').value = cfg.filterOp || 'is';
-        document.getElementById('cs-filterValue').value = cfg.filterValue || '';
+        applyFilterFields('cs', cfg);
         document.getElementById('cs-tabPosition').value = cfg.tabPosition || 'default';
         document.getElementById('cs-skipAlreadyCopied').checked = Boolean(cfg.skipAlreadyCopied);
         document.getElementById('cs-makeVisible').checked = Boolean(cfg.makeVisible);
@@ -3658,7 +3825,7 @@ Here is a summary of what I currently have recorded for your work in the course.
         document.getElementById('em-subjectLabel').textContent = isReply ? 'Fallback Subject (if no prior email)' : 'Subject';
         document.getElementById('em-messageCardTitle').textContent = isReply ? 'Reminder Reply Message' : 'Message';
         document.getElementById('em-skipAlreadySentText').textContent = isReply
-          ? 'Skip students already reminded'
+          ? 'Skip students already reminded today'
           : 'Skip students already emailed';
         emSyncDraftButtonLabel();
       }
@@ -3722,9 +3889,7 @@ Here is a summary of what I currently have recorded for your work in the course.
           cc: document.getElementById('em-cc').value.trim(),
           testEmail: document.getElementById('em-testEmail').value.trim(),
           saveAsDraft: document.getElementById('em-saveAsDraft').checked,
-          filterCol: document.getElementById('em-filterCol').value,
-          filterOp: document.getElementById('em-filterOp').value,
-          filterValue: document.getElementById('em-filterValue').value.trim()
+          ...collectFilterFields('em')
         };
       }
 
@@ -3750,27 +3915,11 @@ Here is a summary of what I currently have recorded for your work in the course.
       }
 
       function emSyncFilterVisibility() {
-        const hasCol = Boolean(document.getElementById('em-filterCol').value);
-        const op = document.getElementById('em-filterOp').value;
-        document.getElementById('em-filterRuleRow').style.display = hasCol ? 'flex' : 'none';
-        document.getElementById('em-filterValueWrap').style.display =
-          EM_FILTER_NEEDS_VALUE.includes(op) ? 'block' : 'none';
+        syncFilterPair('em');
       }
 
       function emFilterSummary() {
-        const col = document.getElementById('em-filterCol').value;
-        if (!col) return '';
-        const op = document.getElementById('em-filterOp').value;
-        const val = document.getElementById('em-filterValue').value.trim();
-        const labels = {
-          is: `= ${val}`,
-          is_not: `≠ ${val}`,
-          contains: `has "${val}"`,
-          is_blank: 'blank',
-          is_not_blank: 'not blank',
-          is_checked: 'checked'
-        };
-        return `Only if ${col} ${labels[op] || ''}`.trim();
+        return formatFilterSummary('em');
       }
 
       function emSaveSettings() {
@@ -4170,15 +4319,7 @@ Here is a summary of what I currently have recorded for your work in the course.
           });
           emSyncDateSentHint();
 
-          const filterSelect = document.getElementById('em-filterCol');
-          const currentFilterCol = resetForNewSheet
-            ? ''
-            : (saved.filterCol !== undefined ? saved.filterCol : filterSelect.value);
-          populateColSelect(filterSelect, emLoadedColumns, { includeNone: true, selectedValue: currentFilterCol });
-          if (filterSelect.options[0] && filterSelect.options[0].value === '') {
-            filterSelect.options[0].text = '(All students)';
-          }
-          emSyncFilterVisibility();
+          populateFilterPair('em', emLoadedColumns, saved, resetForNewSheet);
 
           const validLetters = new Set(emLoadedColumns.map(c => c.colLetter));
           if (resetForNewSheet) {
@@ -4273,8 +4414,7 @@ Here is a summary of what I currently have recorded for your work in the course.
           cfg.workbookButtonLabel || (inferredCtaMode === 'fixed' ? '' : 'Open Your Course Workbook');
         document.getElementById('em-secondaryLinkLabel').value = cfg.secondaryLinkLabel || '';
         document.getElementById('em-secondaryLinkUrl').value = cfg.secondaryLinkUrl || '';
-        document.getElementById('em-filterOp').value = cfg.filterOp || 'is';
-        document.getElementById('em-filterValue').value = cfg.filterValue || '';
+        applyFilterFields('em', cfg);
         document.getElementById('em-replySubject').value = cfg.replySubject || '';
         document.getElementById('em-replyLookbackDays').value =
           cfg.replyLookbackDays !== undefined ? String(cfg.replyLookbackDays) : '30';
@@ -4548,27 +4688,11 @@ Here is a summary of what I currently have recorded for your work in the course.
       }
 
       function colSyncFilterVisibility() {
-        const hasCol = Boolean(document.getElementById('col-filterCol').value);
-        const op = document.getElementById('col-filterOp').value;
-        document.getElementById('col-filterRuleRow').style.display = hasCol ? 'flex' : 'none';
-        document.getElementById('col-filterValueWrap').style.display =
-          EM_FILTER_NEEDS_VALUE.includes(op) ? 'block' : 'none';
+        syncFilterPair('col');
       }
 
       function colFilterSummary() {
-        const col = document.getElementById('col-filterCol').value;
-        if (!col) return '';
-        const op = document.getElementById('col-filterOp').value;
-        const val = document.getElementById('col-filterValue').value.trim();
-        const labels = {
-          is: `= ${val}`,
-          is_not: `≠ ${val}`,
-          contains: `has "${val}"`,
-          is_blank: 'blank',
-          is_not_blank: 'not blank',
-          is_checked: 'checked'
-        };
-        return `Only if ${col} ${labels[op] || ''}`.trim();
+        return formatFilterSummary('col');
       }
 
       function colRefreshItemDeleteButtons() {
@@ -4739,15 +4863,7 @@ Here is a summary of what I currently have recorded for your work in the course.
               : (curDate || guessColumnLetter(cols, /date.*collect|collected|synced/i))
           });
 
-          const filterSelect = document.getElementById('col-filterCol');
-          const curFilterCol = resetForNewSheet
-            ? ''
-            : (saved.filterCol !== undefined ? saved.filterCol : filterSelect.value);
-          populateColSelect(filterSelect, cols, { includeNone: true, selectedValue: curFilterCol });
-          if (filterSelect.options[0] && filterSelect.options[0].value === '') {
-            filterSelect.options[0].text = '(All students)';
-          }
-          colSyncFilterVisibility();
+          populateFilterPair('col', cols, saved, resetForNewSheet);
 
           // Populate multi-item collect rows (migrating legacy single destCol/sourceCell/sourceValueCol/matchLabel)
           const existingItems = resetForNewSheet ? [] : colCollectItems();
@@ -4821,9 +4937,7 @@ Here is a summary of what I currently have recorded for your work in the course.
           onlyOverwriteNonEmpty: document.getElementById('col-onlyOverwriteNonEmpty').checked,
           skipExistingDest: document.getElementById('col-skipExistingDest').checked,
           onlyIfModified: document.getElementById('col-onlyIfModified').checked,
-          filterCol: document.getElementById('col-filterCol').value,
-          filterOp: document.getElementById('col-filterOp').value,
-          filterValue: document.getElementById('col-filterValue').value.trim()
+          ...collectFilterFields('col')
         };
       }
 
@@ -4892,8 +5006,7 @@ Here is a summary of what I currently have recorded for your work in the course.
         document.getElementById('cal-endDate').value = cfg.calEndDate || calDefaultDateStr(21);
         document.getElementById('cal-nameFallback').checked =
           cfg.calNameFallback !== undefined ? cfg.calNameFallback : true;
-        document.getElementById('col-filterOp').value = cfg.filterOp || 'is';
-        document.getElementById('col-filterValue').value = cfg.filterValue || '';
+        applyFilterFields('col', cfg);
         colSwitchSubMode(cfg.collectMode || 'workbooks');
 
         colSyncModeVisibility();
@@ -4932,9 +5045,7 @@ Here is a summary of what I currently have recorded for your work in the course.
           startDate: document.getElementById('cal-startDate').value,
           endDate: document.getElementById('cal-endDate').value,
           enableNameFallback: document.getElementById('cal-nameFallback').checked,
-          filterCol: document.getElementById('col-filterCol').value,
-          filterOp: document.getElementById('col-filterOp').value,
-          filterValue: document.getElementById('col-filterValue').value.trim()
+          ...collectFilterFields('col')
         };
       }
 
@@ -5122,23 +5233,44 @@ Here is a summary of what I currently have recorded for your work in the course.
         const bookingCol = document.getElementById('cal-destCol').value;
         if (!sheetName || !bookingCol) return;
 
+        const calFilter = collectFilterFields('col');
+        const hasCalFilter = Boolean(calFilter.filterCol);
+
         switchTab('email');
         const emSheet = document.getElementById('em-sheetName');
         if (Array.from(emSheet.options).some(o => o.value === sheetName)) {
           emSheet.value = sheetName;
         }
         document.getElementById('em-headerRow').value = headerRow;
-        document.getElementById('em-filterOp').value = 'is_blank';
-        document.getElementById('em-filterValue').value = '';
-        await emLoadColumns({ filterCol: bookingCol });
+
+        const handoffFilter = hasCalFilter
+          ? {
+              filterCol: calFilter.filterCol,
+              filterOp: calFilter.filterOp,
+              filterValue: calFilter.filterValue,
+              filter2Col: bookingCol,
+              filter2Op: 'is_blank',
+              filter2Value: ''
+            }
+          : {
+              filterCol: bookingCol,
+              filterOp: 'is_blank',
+              filterValue: '',
+              filter2Col: '',
+              filter2Op: 'is',
+              filter2Value: ''
+            };
+
+        applyFilterFields('em', handoffFilter);
+        await emLoadColumns(handoffFilter);
         emSyncFilterVisibility();
         emSaveSettings();
-        const filterReminder = colFilterSummary();
-        const extraNote = filterReminder
-          ? `<br><span style="color:#5f6368;">Note: Calendar used <strong>${escapeHtml(filterReminder)}</strong> — if non-matching rows also have blank ${escapeHtml(bookingCol)}, double-check Recipients before sending.</span>`
-          : '';
+
+        const desc = hasCalFilter
+          ? `${escapeHtml(emFilterSummary())}`
+          : `Only if ${escapeHtml(bookingCol)} is blank`;
         document.getElementById('em-status').innerHTML =
-          `<span style="color:#1a73e8;">Filtered to students where <strong>${escapeHtml(bookingCol)} is blank</strong>. Review your message &amp; click Recipients or Preview.</span>${extraNote}`;
+          `<span style="color:#1a73e8;">Filtered to unbooked students (<strong>${desc}</strong>). Review your message &amp; click Recipients or Preview.</span>`;
       }
 
       async function colPreviewTargets() {
@@ -5293,7 +5425,7 @@ Here is a summary of what I currently have recorded for your work in the course.
           await genLoadColumns(null, { resetForNewSheet: true });
           genSaveSettings();
         });
-        ['gen-filterCol', 'gen-filterOp'].forEach(id => {
+        ['gen-filterCol', 'gen-filterOp', 'gen-filter2Col', 'gen-filter2Op'].forEach(id => {
           document.getElementById(id).addEventListener('change', genSyncFilterVisibility);
         });
         document.getElementById('tab-generator').addEventListener('change', e => {
@@ -5317,7 +5449,7 @@ Here is a summary of what I currently have recorded for your work in the course.
           await fbLoadColumns(null, { resetForNewSheet: true });
           fbSaveSettings();
         });
-        ['fb-filterCol', 'fb-filterOp'].forEach(id => {
+        ['fb-filterCol', 'fb-filterOp', 'fb-filter2Col', 'fb-filter2Op'].forEach(id => {
           document.getElementById(id).addEventListener('change', fbSyncFilterVisibility);
         });
         document.getElementById('tab-feedback').addEventListener('change', e => {
@@ -5351,7 +5483,7 @@ Here is a summary of what I currently have recorded for your work in the course.
           await csLoadColumns(null, { resetForNewSheet: true });
           csSaveSettings();
         });
-        ['cs-filterCol', 'cs-filterOp'].forEach(id => {
+        ['cs-filterCol', 'cs-filterOp', 'cs-filter2Col', 'cs-filter2Op'].forEach(id => {
           document.getElementById(id).addEventListener('change', csSyncFilterVisibility);
         });
         document.getElementById('tab-copysheet').addEventListener('change', e => {
@@ -5391,7 +5523,7 @@ Here is a summary of what I currently have recorded for your work in the course.
         document.getElementById('em-noThreadBehavior').addEventListener('change', emSyncReplyVisibility);
         document.getElementById('em-dateCol').addEventListener('change', emSyncDateSentHint);
         document.getElementById('em-badgeMode').addEventListener('change', emSyncBadgeModeVisibility);
-        ['em-filterCol', 'em-filterOp'].forEach(id => {
+        ['em-filterCol', 'em-filterOp', 'em-filter2Col', 'em-filter2Op'].forEach(id => {
           document.getElementById(id).addEventListener('change', emSyncFilterVisibility);
         });
         ['em-separator', 'em-defaultValueHeader'].forEach(id => {
@@ -5422,7 +5554,7 @@ Here is a summary of what I currently have recorded for your work in the course.
           colSyncModeVisibility();
           colSaveSettings();
         });
-        ['col-filterCol', 'col-filterOp'].forEach(id => {
+        ['col-filterCol', 'col-filterOp', 'col-filter2Col', 'col-filter2Op'].forEach(id => {
           document.getElementById(id).addEventListener('change', colSyncFilterVisibility);
         });
         document.getElementById('col-templateSheetSelect').addEventListener('change', e => {

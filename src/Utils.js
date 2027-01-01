@@ -570,6 +570,16 @@ function formatTimestamp_(date) {
 }
 
 /**
+ * Formats a compact timestamp (e.g. "1/1 9:12 AM") for email Date Sent & reminder logs.
+ *
+ * @param {Date} [date]
+ * @returns {string}
+ */
+function formatShortTimestamp_(date) {
+  return Utilities.formatDate(date || new Date(), Session.getScriptTimeZone(), 'M/d h:mm a');
+}
+
+/**
  * Formats a short date tag (e.g. "12/31") for dated feedback appends.
  *
  * @param {Date} [date]
@@ -593,22 +603,16 @@ function normalizeFilterText_(val) {
 }
 
 /**
- * Returns true if a sheet row passes an optional single-condition column filter.
- * Shared by both Email ("Send Only If") and Push Feedback ("Push Only If").
- *
- * @param {Array<*>} rowValues
- * @param {{ filterCol?: string, filterOp?: string, filterValue?: string }} options
- * @returns {boolean}
+ * Evaluates a single column filter condition against a sheet row.
  */
-function rowMatchesColumnFilter_(rowValues, options) {
-  const opts = options || {};
-  const colIdx = opts.filterCol ? letterToColumn(opts.filterCol) : 0;
+function rowMatchesSingleFilter_(rowValues, filterCol, filterOp, filterValue) {
+  const colIdx = filterCol ? letterToColumn(filterCol) : 0;
   if (!colIdx) return true;
 
   const cell = normalizeFilterText_(rowValues[colIdx - 1]);
-  const target = normalizeFilterText_(opts.filterValue);
+  const target = normalizeFilterText_(filterValue);
 
-  switch (opts.filterOp || 'is') {
+  switch (filterOp || 'is') {
     case 'is_not':
       return cell !== target;
     case 'contains':
@@ -623,6 +627,25 @@ function rowMatchesColumnFilter_(rowValues, options) {
     default:
       return cell === target;
   }
+}
+
+/**
+ * Returns true if a sheet row passes optional column filter condition(s) (Condition 1 AND Condition 2).
+ * Shared across Email, Push Feedback, Collect, Calendar Bookings, Copy Sheet, and Generate.
+ *
+ * @param {Array<*>} rowValues
+ * @param {{ filterCol?: string, filterOp?: string, filterValue?: string, filter2Col?: string, filter2Op?: string, filter2Value?: string }} options
+ * @returns {boolean}
+ */
+function rowMatchesColumnFilter_(rowValues, options) {
+  const opts = options || {};
+  if (!rowMatchesSingleFilter_(rowValues, opts.filterCol, opts.filterOp, opts.filterValue)) {
+    return false;
+  }
+  if (!rowMatchesSingleFilter_(rowValues, opts.filter2Col, opts.filter2Op, opts.filter2Value)) {
+    return false;
+  }
+  return true;
 }
 
 /**

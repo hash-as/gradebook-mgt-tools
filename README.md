@@ -10,10 +10,10 @@ Google Apps Script tools for managing course workbooks in Google Sheets (designe
 - **Email Progress Summary** — Email formatted HTML summaries or personalized cell-based notes to students via Gmail (saved in your Sent folder, or optionally saved as Gmail Drafts, with optional **CC** and **Reply-To**) with:
   - **Zero, one, or multiple collapsible Table Sections** (e.g., separate titled *Homework* and *Checkpoints* tables, or one combined sectioned table) with separator-based multi-column grouping (`HW1 - % Complete` + `HW1 - Notes` → one row for `HW1`)
   - **No-table / cell-content emails & Markdown** via the `+ Insert column...` picker (`{{Column Name}}` in Subject & Message), Markdown formatting (`**bold**`, `*italic*`, `[links](https://...)`, headings, lists, quotes, `` `code` ``), optional shaded callout boxes for standalone cell blocks, and blank-cell skip safety
-  - **"Send Only If" row filter & Selected rows only** — email only students whose chosen column *is*, *is not*, *contains*, *is blank*, *is not blank*, or *is checked* (e.g. column E is `Yes`), or run on highlighted rows only
+  - **"Send Only If" 2-condition `AND` filter & Selected rows only** — filter on one or two conditions (e.g. `Need to Meet is Yes` **AND** `Booking Col is blank`), or run on highlighted rows only
   - Preferred-name extraction from `(...)` or `/` (pronoun-safe) and formatted RFC 5322 Gmail `To` display names
   - Optional status/percentage highlight badges (built-in or custom rules) and direct Action Button (from student column URL/ID or fixed URL)
-  - **Follow-up Reply mode** — Find each student's most recent prior sent email matching a subject/keyword within a search window and reply directly inside the same Gmail thread (or save as Gmail Draft replies), skipping & reporting students with no prior thread and logging `| Reply: <timestamp>` right inside **Date Sent Col** without overwriting the original sent date
+  - **Follow-up Reply mode** — Find each student's most recent prior sent email matching a subject/keyword within a search window and reply directly inside the same Gmail thread using your full Minimal/Card email styling (or save as Gmail Draft replies), stacking auto-numbered compact timestamps (`Reminder 1: 1/1 9:12 AM`, `Reminder 2: ...`) on separate lines in **Date Sent Col** with *"Skip students already reminded today"* safety
   - Interactive in-Sheets HTML Email Preview modal (showing To, CC, Reply-To, Subject) with **"Send Test for This Student"**, random-student test copy, Draft vs. Sent tracking, and live quota refresh
 - **Collect (Student Workbooks, Health Check & Calendar Bookings)** — Two modes in one tab (both supporting **"Check Only If"** and **Selected rows only**):
   - **Workbooks**: Pull **one or multiple cells/rows in a single workbook open** (reflections, self-assessments, revision requests), pull Drive **Last Modified** timestamps, or run a **Workbook Health Check** (verifying link validity, student Drive access, and flagging workbooks inactive for *N* days).
@@ -36,7 +36,7 @@ This repository uses a **Standalone Apps Script Library + Set-and-Forget Thin Wr
 ## Adding to a Course Workbook Spreadsheet
 
 ### Option A: One-Click Template Copy (Easiest for New Semesters)
-Start a new course workbook pre-wired with **Workbook Tools** (pinned to Library v34):
+Start a new course workbook pre-wired with **Workbook Tools** (pinned to Library v35):
 
 - **Make a copy:** https://docs.google.com/spreadsheets/d/1xqCC0nzxvQ7SKAVyfAV7H_vDeJsnpzDYNPuQup0LQYA/copy
 
@@ -45,7 +45,7 @@ Start a new course workbook pre-wired with **Workbook Tools** (pinned to Library
 To generate your own pre-wired template spreadsheet from this repo:
 
 ```bash
-npm run create-sheet -- --title "Workbook Template" --version 34
+npm run create-sheet -- --title "Workbook Template" --version 35
 ```
 
 ### Option B: One-Command Attach (or Batch Upgrade Multiple Workbooks)
