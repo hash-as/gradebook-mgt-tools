@@ -764,6 +764,7 @@
       <div class="loader-spinner"></div>
       <div class="loader-title">Loading Workbook Tools&#x2026;</div>
       <div class="loader-sub" id="sidebarLoadingSub">Reading sheets, settings &amp; presets</div>
+      <button type="button" class="mini-btn subtle" id="sidebarLoaderDismissBtn" style="display: none; margin-top: 6px;" onclick="hideSidebarLoader()">Dismiss</button>
     </div>
 
     <!-- ==================== TOP NAVIGATION BAR ==================== -->
@@ -5905,16 +5906,34 @@ Here is a summary of what I currently have recorded for your work in the course.
         document.addEventListener('scroll', hideTip, true);
       }
 
+      let sidebarLoaderDismissTimer = null;
+      let sidebarLoaderHardTimer = null;
+
       function showSidebarLoader(subText) {
         const overlay = document.getElementById('sidebarLoadingOverlay');
         const sub = document.getElementById('sidebarLoadingSub');
+        const dismissBtn = document.getElementById('sidebarLoaderDismissBtn');
         if (!overlay) return;
         if (sub && subText) sub.textContent = subText;
         overlay.style.display = 'flex';
         overlay.classList.remove('hidden');
+
+        clearTimeout(sidebarLoaderDismissTimer);
+        clearTimeout(sidebarLoaderHardTimer);
+        if (dismissBtn) dismissBtn.style.display = 'none';
+        sidebarLoaderDismissTimer = setTimeout(() => {
+          if (dismissBtn && !overlay.classList.contains('hidden')) {
+            dismissBtn.style.display = 'inline-block';
+          }
+        }, 3000);
+        sidebarLoaderHardTimer = setTimeout(() => {
+          hideSidebarLoader();
+        }, 8000);
       }
 
       function hideSidebarLoader() {
+        clearTimeout(sidebarLoaderDismissTimer);
+        clearTimeout(sidebarLoaderHardTimer);
         const overlay = document.getElementById('sidebarLoadingOverlay');
         if (!overlay) return;
         overlay.classList.add('hidden');
@@ -5922,35 +5941,53 @@ Here is a summary of what I currently have recorded for your work in the course.
           if (overlay.classList.contains('hidden')) {
             overlay.style.display = 'none';
           }
-        }, 200);
+        }, 180);
       }
 
       async function initAllTabs() {
         showSidebarLoader('Reading sheets, settings & presets');
         try {
           Object.keys(sheetHeadersCache).forEach(k => delete sheetHeadersCache[k]);
-          await Promise.all([cfgInit(), presetInitAll()]);
+          await Promise.allSettled([cfgInit(), presetInitAll()]);
           showSidebarLoader('Loading columns for all tabs');
-          await Promise.all([genInit(), fbInit(), csInit(), emInit(), colInit()]);
-          updateAllSummaryBadges();
-          presetRenderAll();
-          emPopulatePreSyncCalDropdown();
-          await schInit();
+          await Promise.allSettled([genInit(), fbInit(), csInit(), emInit(), colInit()]);
+          try { updateAllSummaryBadges(); } catch (e) {}
+          try { presetRenderAll(); } catch (e) {}
+          try { emPopulatePreSyncCalDropdown(); } catch (e) {}
         } finally {
+          hideSidebarLoader();
+        }
+        // Load Daily Auto-Reminders state in the background so trigger checks never block the UI
+        schInit().catch(() => {});
+      }
+
+      function bootSidebar() {
+        try {
+          try {
+            const savedTab = localStorage.getItem('wbTools.lastActiveTab');
+            if (savedTab && VALID_TABS.includes(savedTab)) {
+              switchTab(savedTab);
+            }
+          } catch (e) {}
+          initHelpTooltips();
+          presetWireEvents();
+          initAllTabs();
+        } catch (e) {
           hideSidebarLoader();
         }
       }
 
-      window.addEventListener('DOMContentLoaded', () => {
-        try {
-          const savedTab = localStorage.getItem('wbTools.lastActiveTab');
-          if (savedTab && VALID_TABS.includes(savedTab)) {
-            switchTab(savedTab);
-          }
-        } catch (e) {}
-        initHelpTooltips();
-        presetWireEvents();
-        initAllTabs();
+      if (document.readyState === 'loading') {
+        window.addEventListener('DOMContentLoaded', () => {
+          bootSidebar();
+          wireSidebarEvents();
+        });
+      } else {
+        bootSidebar();
+        wireSidebarEvents();
+      }
+
+      function wireSidebarEvents() {
 
         // Generator
         document.getElementById('gen-sheetName').addEventListener('change', async () => {
@@ -6116,7 +6153,7 @@ Here is a summary of what I currently have recorded for your work in the course.
             colSaveSettings();
           }
         });
-      });
+      }
     </script>
   </body>
 </html>
