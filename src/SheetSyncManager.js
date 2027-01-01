@@ -23,6 +23,7 @@ function loadLinkedSyncWorkbooks_() {
   return {
     activeId: String(parsed.activeId || '').trim(),
     workbooks: Array.isArray(parsed.workbooks) ? parsed.workbooks : [],
+    ignoredSheets: Array.isArray(parsed.ignoredSheets) ? parsed.ignoredSheets : [],
   };
 }
 
@@ -100,10 +101,28 @@ function getSheetSyncHubData(payload) {
   return {
     localWorkbook: localWorkbook,
     linkedWorkbooks: saved.workbooks,
+    ignoredSheets: saved.ignoredSheets || [],
     activeTargetId: targetWorkbook ? targetWorkbook.id : requestedId,
     targetWorkbook: targetWorkbook,
     targetError: targetError,
   };
+}
+
+/**
+ * Toggles a sheet name in/out of this workbook's ignored sheets list for Sheet Sync Hub.
+ */
+function toggleIgnoreSyncSheet(payload) {
+  const name = String((payload && payload.sheetName) || '').trim();
+  if (!name) throw new Error('Sheet name is required.');
+  const saved = loadLinkedSyncWorkbooks_();
+  const list = Array.isArray(saved.ignoredSheets) ? saved.ignoredSheets.slice() : [];
+  const idx = list.indexOf(name);
+  if (idx === -1) list.push(name);
+  else list.splice(idx, 1);
+  list.sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+  saved.ignoredSheets = list;
+  saveLinkedSyncWorkbooks_(saved);
+  return getSheetSyncHubData({ targetWorkbookId: payload && payload.targetWorkbookId });
 }
 
 /**

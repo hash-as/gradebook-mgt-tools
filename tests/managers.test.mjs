@@ -2142,7 +2142,13 @@ test('SheetSyncManager links/unlinks workbooks and syncs tabs in Full and Layout
   );
   assert.equal(newRes.createdCount, 1);
 
-  // 4. Unlink removes it cleanly from saved list
+  // 4. Ignore / un-ignore a sheet persists cleanly
+  const afterIgn = plain(ctx.toggleIgnoreSyncSheet({ sheetName: 'HW Progress', targetWorkbookId: '1TARGET_WB_ID_00000002' }));
+  assert.deepEqual(afterIgn.ignoredSheets, ['HW Progress']);
+  const afterRestore = plain(ctx.toggleIgnoreSyncSheet({ sheetName: 'HW Progress', targetWorkbookId: '1TARGET_WB_ID_00000002' }));
+  assert.deepEqual(afterRestore.ignoredSheets, []);
+
+  // 5. Unlink removes it cleanly from saved list
   const unlinked = plain(ctx.unlinkSyncWorkbook({ workbookId: '1TARGET_WB_ID_00000002' }));
   assert.equal(unlinked.linkedWorkbooks.length, 0);
   assert.equal(unlinked.targetWorkbook, null);

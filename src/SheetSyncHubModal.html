@@ -246,7 +246,48 @@
       }
       .pill-both { background: #e6f4ea; color: #137333; }
       .pill-only { background: #eef4ff; color: #174ea6; }
+      .pill-diff { background: #fef7e0; color: #b06000; }
       .pill-hidden { background: #f1f3f4; color: #5f6368; }
+
+      .filter-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      .filter-pills { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+      .fpill {
+        padding: 3px 9px;
+        border: 1px solid #dadce0;
+        border-radius: 99px;
+        background: #ffffff;
+        color: #3c4043;
+        font-size: 11px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .fpill:hover { background: #f1f3f4; }
+      .fpill.active { background: #1a73e8; border-color: #1a73e8; color: #ffffff; }
+      .summary-chip {
+        font-size: 11px;
+        color: #475569;
+        background: #f1f5f9;
+        padding: 3px 9px;
+        border-radius: 99px;
+        white-space: nowrap;
+      }
+      .sheet-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+      .btn-icon-muted {
+        padding: 3px 6px;
+        border: 1px solid #e2e8f0;
+        border-radius: 5px;
+        background: #ffffff;
+        color: #64748b;
+        font-size: 11px;
+        cursor: pointer;
+      }
+      .btn-icon-muted:hover:not(:disabled) { background: #f1f5f9; color: #202124; }
 
       .empty-state {
         text-align: center;
@@ -324,6 +365,17 @@
           </label>
         </div>
       </div>
+
+      <div class="filter-bar">
+        <div class="filter-pills">
+          <button type="button" class="fpill active" data-filter="all" onclick="setFilter('all')">All</button>
+          <button type="button" class="fpill" data-filter="both" onclick="setFilter('both')">In Both</button>
+          <button type="button" class="fpill" data-filter="only_here" onclick="setFilter('only_here')">Only Here</button>
+          <button type="button" class="fpill" data-filter="only_there" onclick="setFilter('only_there')">Only There</button>
+          <button type="button" class="fpill" data-filter="ignored" onclick="setFilter('ignored')">Ignored</button>
+        </div>
+        <span id="sync-summaryBar" class="summary-chip">Link a workbook to compare</span>
+      </div>
     </div>
 
     <div class="hub-grid">
@@ -372,6 +424,33 @@
     <script>
       let hubData = null;
       let isBusy = false;
+      let currentFilter = 'all';
+
+      function setFilter(f) {
+        currentFilter = f || 'all';
+        document.querySelectorAll('.fpill').forEach(btn => {
+          btn.classList.toggle('active', btn.dataset.filter === currentFilter);
+        });
+        renderHub();
+      }
+
+      async function toggleIgnoreSheet(sheetName) {
+        if (!sheetName) return;
+        setBusy(true);
+        try {
+          hubData = await callBackend('toggleIgnoreSyncSheet', {
+            sheetName: sheetName,
+            targetWorkbookId: hubData ? hubData.activeTargetId : ''
+          });
+          renderHub();
+          const isNowIgnored = (hubData.ignoredSheets || []).includes(sheetName);
+          setStatus(isNowIgnored ? `Ignored "${sheetName}".` : `Restored "${sheetName}".`, 'ok');
+        } catch (err) {
+          setStatus('Error: ' + err.message, 'err');
+        } finally {
+          setBusy(false);
+        }
+      }
 
       function callBackend(action, payload) {
         return new Promise((resolve, reject) => {
@@ -483,15 +562,15 @@
         }
       }
 
-      function renderSheetList(side, sheets, otherNamesSet, canSync) {
+      function renderSheetList(side, sheets, otherByName, ignoredSet, canSync) {
         const container = document.getElementById(side === 'local' ? 'sync-localList' : 'sync-targetList');
         container.innerHTML = '';
 
         if (!sheets || sheets.length === 0) {
           container.innerHTML =
-            side === 'target'
+            side === 'target' && !canSync
               ? '<div class="empty-state">Click <strong>+ Link URL</strong> above to connect another course workbook.</div>'
-              : '<div class="empty-state">No sheets found.</div>';
+              : '<div class="empty-state">No tabs match this filter.</div>';
           return;
         }
 
@@ -499,7 +578,11 @@
         const btnLabel = side === 'local' ? 'Push →' : '← Pull';
 
         sheets.forEach(s => {
-          const inBoth = otherNamesSet.has(s.name);
+          const other = otherByName[s.name] || null;
+          const inBoth = Boolean(other);
+          const colsDiff = inBoth && other.cols !== s.cols;
+          const isIgnored = ignoredSet.has(s.name);
+
           const item = document.createElement('div');
           item.className = 'sheet-item';
 
@@ -511,7 +594,7 @@
           cb.className = side === 'local' ? 'js-local-cb' : 'js-target-cb';
           cb.value = String(s.id);
           cb.dataset.name = s.name;
-          cb.disabled = !canSync;
+          cb.disabled = !canSync || isIgnored;
           cb.addEventListener('change', updateSelectionState);
 
           const dot = document.createElement('span');
@@ -525,8 +608,9 @@
             `<div class="sheet-meta">` +
             `<span>${s.rows}r × ${s.cols}c</span>` +
             (canSync
-              ? `<span class="pill ${inBoth ? 'pill-both' : 'pill-only'}">${inBoth ? 'In both' : 'Only here'}</span>`
+              ? `<span class="pill ${inBoth ? 'pill-both' : 'pill-only'}">${inBoth ? 'In both' : (side === 'local' ? 'Only here' : 'Only there')}</span>`
               : '') +
+            (colsDiff ? `<span class="pill pill-diff" title="Other workbook has ${other.cols} columns">Cols diff</span>` : '') +
             (s.isHidden ? '<span class="pill pill-hidden">Hidden</span>' : '') +
             `</div>`;
 
@@ -534,15 +618,29 @@
           left.appendChild(dot);
           left.appendChild(info);
 
-          const btn = document.createElement('button');
-          btn.type = 'button';
-          btn.className = 'btn btn-xs';
-          btn.textContent = btnLabel;
-          btn.disabled = !canSync;
-          btn.onclick = () => runSync(direction, [s.id], [s.name]);
+          const actions = document.createElement('div');
+          actions.className = 'sheet-actions';
+
+          const ignBtn = document.createElement('button');
+          ignBtn.type = 'button';
+          ignBtn.className = 'btn-icon-muted';
+          ignBtn.textContent = isIgnored ? 'Restore' : '⊘';
+          ignBtn.title = isIgnored ? 'Un-ignore this sheet' : 'Ignore this sheet in sync comparisons';
+          ignBtn.onclick = () => toggleIgnoreSheet(s.name);
+          actions.appendChild(ignBtn);
+
+          if (!isIgnored) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'btn btn-xs';
+            btn.textContent = btnLabel;
+            btn.disabled = !canSync;
+            btn.onclick = () => runSync(direction, [s.id], [s.name]);
+            actions.appendChild(btn);
+          }
 
           item.appendChild(left);
-          item.appendChild(btn);
+          item.appendChild(actions);
           container.appendChild(item);
         });
       }
@@ -566,24 +664,82 @@
         document.getElementById('sync-unlinkBtn').disabled = !sel.value;
         document.getElementById('sync-targetSelAllBtn').disabled = !hasTarget;
 
+        const ignoredSet = new Set(hubData.ignoredSheets || []);
         const localSheets = (hubData.localWorkbook && hubData.localWorkbook.sheets) || [];
         const targetSheets = (hubData.targetWorkbook && hubData.targetWorkbook.sheets) || [];
-        const localNames = new Set(localSheets.map(s => s.name));
-        const targetNames = new Set(targetSheets.map(s => s.name));
+        const localByName = {};
+        const targetByName = {};
+        localSheets.forEach(s => (localByName[s.name] = s));
+        targetSheets.forEach(s => (targetByName[s.name] = s));
+
+        // Quick-check summary counts (excluding ignored)
+        const activeLocal = localSheets.filter(s => !ignoredSet.has(s.name));
+        const activeTarget = targetSheets.filter(s => !ignoredSet.has(s.name));
+        const bothCount = activeLocal.filter(s => Boolean(targetByName[s.name])).length;
+        const onlyHereCount = activeLocal.filter(s => !targetByName[s.name]).length;
+        const onlyThereCount = activeTarget.filter(s => !localByName[s.name]).length;
+        const ignoredCount = new Set(
+          localSheets.concat(targetSheets).filter(s => ignoredSet.has(s.name)).map(s => s.name)
+        ).size;
+
+        // Update filter pill counts & summary chip
+        const pillCounts = {
+          all: activeLocal.length + onlyThereCount,
+          both: bothCount,
+          only_here: onlyHereCount,
+          only_there: onlyThereCount,
+          ignored: ignoredCount
+        };
+        const pillLabels = {
+          all: 'All',
+          both: 'In Both',
+          only_here: 'Only Here',
+          only_there: 'Only There',
+          ignored: 'Ignored'
+        };
+        document.querySelectorAll('.fpill').forEach(btn => {
+          const k = btn.dataset.filter;
+          btn.textContent = hasTarget || k === 'ignored' ? `${pillLabels[k]} (${pillCounts[k]})` : pillLabels[k];
+        });
+
+        const summaryEl = document.getElementById('sync-summaryBar');
+        if (!hasTarget) {
+          summaryEl.textContent = `${localSheets.length} local tab(s)${ignoredCount ? ` · ${ignoredCount} ignored` : ''}`;
+        } else {
+          summaryEl.textContent = `${bothCount} in both · ${onlyHereCount} only here · ${onlyThereCount} only there${ignoredCount ? ` · ${ignoredCount} ignored` : ''}`;
+        }
+
+        const filterList = (list, side) => {
+          const otherMap = side === 'local' ? targetByName : localByName;
+          return list.filter(s => {
+            const isIgn = ignoredSet.has(s.name);
+            if (currentFilter === 'ignored') return isIgn;
+            if (isIgn) return false;
+            if (!hasTarget || currentFilter === 'all') return true;
+            const inBoth = Boolean(otherMap[s.name]);
+            if (currentFilter === 'both') return inBoth;
+            if (currentFilter === 'only_here') return side === 'local' && !inBoth;
+            if (currentFilter === 'only_there') return side === 'target' && !inBoth;
+            return true;
+          });
+        };
+
+        const shownLocal = filterList(localSheets, 'local');
+        const shownTarget = filterList(targetSheets, 'target');
 
         document.getElementById('sync-localTitle').textContent =
           (hubData.localWorkbook && hubData.localWorkbook.name) || 'This Workbook';
-        document.getElementById('sync-localCount').textContent = `${localSheets.length} tab(s)`;
+        document.getElementById('sync-localCount').textContent = `${shownLocal.length} of ${localSheets.length} tab(s)`;
 
         document.getElementById('sync-targetTitle').textContent = hasTarget
           ? hubData.targetWorkbook.name
           : 'Other Workbook';
         document.getElementById('sync-targetCount').textContent = hasTarget
-          ? `${targetSheets.length} tab(s)`
+          ? `${shownTarget.length} of ${targetSheets.length} tab(s)`
           : (hubData.targetError || 'Not linked');
 
-        renderSheetList('local', localSheets, targetNames, hasTarget);
-        renderSheetList('target', targetSheets, localNames, hasTarget);
+        renderSheetList('local', shownLocal, targetByName, ignoredSet, hasTarget);
+        renderSheetList('target', shownTarget, localByName, ignoredSet, hasTarget);
         updateSelectionState();
       }
 

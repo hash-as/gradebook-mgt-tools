@@ -102,6 +102,7 @@ const ACTION_REGISTRY = {
   getSheetSyncHubData: (payload) => getSheetSyncHubData(payload),
   linkSyncWorkbook: (payload) => linkSyncWorkbook(payload),
   unlinkSyncWorkbook: (payload) => unlinkSyncWorkbook(payload),
+  toggleIgnoreSyncSheet: (payload) => toggleIgnoreSyncSheet(payload),
   syncSheetsBetweenWorkbooks: (payload) => syncSheetsBetweenWorkbooks(payload),
 };
 
