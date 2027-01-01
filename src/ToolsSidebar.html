@@ -2089,14 +2089,20 @@ Here is a summary of what I currently have recorded for your work in the course.
         return cols;
       }
 
+      const VALID_TABS = ['generator', 'feedback', 'copysheet', 'email', 'collect'];
+
       function switchTab(tabId) {
-        lastActiveTab = tabId;
+        const target = VALID_TABS.includes(tabId) ? tabId : 'generator';
+        lastActiveTab = target;
+        try {
+          localStorage.setItem('wbTools.lastActiveTab', target);
+        } catch (e) {}
         document.getElementById('settingsToggleBtn').classList.remove('active');
         document.querySelectorAll('.tab-btn').forEach(btn => {
-          btn.classList.toggle('active', btn.dataset.tab === tabId);
+          btn.classList.toggle('active', btn.dataset.tab === target);
         });
         document.querySelectorAll('.panel').forEach(panel => {
-          panel.classList.toggle('active', panel.id === 'tab-' + tabId);
+          panel.classList.toggle('active', panel.id === 'tab-' + target);
         });
       }
 
@@ -5545,6 +5551,12 @@ Here is a summary of what I currently have recorded for your work in the course.
       }
 
       window.addEventListener('DOMContentLoaded', () => {
+        try {
+          const savedTab = localStorage.getItem('wbTools.lastActiveTab');
+          if (savedTab && VALID_TABS.includes(savedTab)) {
+            switchTab(savedTab);
+          }
+        } catch (e) {}
         initHelpTooltips();
         presetWireEvents();
         initAllTabs();
