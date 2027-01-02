@@ -565,6 +565,7 @@ function openReviewDeckDialog(payload) {
     matchCol: cfg.matchCol || 'A',
     weekLabel: cols.weekLabel,
     studentFeedbackCol: cfg.studentFeedbackCol || '',
+    studentFeedbackCell: String(cfg.studentFeedbackCell || '').trim().toUpperCase(),
     studentDateCol: cfg.studentDateCol || '',
     writeMode: cfg.writeMode || 'overwrite',
     pullCols: reviewMode === 'review_push' ? refCols : cols.pullCols,
@@ -718,7 +719,7 @@ function saveReviewDeckFeedback(payload) {
   let pushDetail = '';
   let datePushed = '';
 
-  if (opts.pushNow && opts.workbookId && ctx.studentFeedbackCol && feedbackText.trim()) {
+  if (opts.pushNow && opts.workbookId && (ctx.studentFeedbackCell || ctx.studentFeedbackCol) && feedbackText.trim()) {
     const pushRes = pushReviewSingleStudent({
       row: rowNum,
       name: opts.name || `Row ${rowNum}`,
@@ -730,6 +731,7 @@ function saveReviewDeckFeedback(payload) {
       matchCol: ctx.matchCol,
       weekLabel: ctx.weekLabel,
       studentFeedbackCol: ctx.studentFeedbackCol,
+      studentFeedbackCell: ctx.studentFeedbackCell,
       studentDateCol: ctx.studentDateCol,
       writeMode: ctx.writeMode || 'overwrite',
     });
@@ -753,8 +755,16 @@ function pushReviewSingleStudent(payload) {
   const workbookId = String(cfg.workbookId || '').trim();
   const writeMode = cfg.writeMode || 'overwrite';
 
+  const fixedCellRaw = String(cfg.studentFeedbackCell || '').trim().toUpperCase();
+  const fallbackCell = /^[A-Z]{1,3}\d+$/.test(String(cfg.studentFeedbackCol || '').trim().toUpperCase())
+    ? String(cfg.studentFeedbackCol).trim().toUpperCase()
+    : '';
+  const fixedCell = /^[A-Z]{1,3}\d+$/.test(fixedCellRaw) ? fixedCellRaw : fallbackCell;
+
   if (!workbookId) return { row: rowNum, name: name, status: 'error', detail: 'Missing workbook ID' };
-  if (!cfg.studentFeedbackCol) return { row: rowNum, name: name, status: 'error', detail: 'Missing student feedback column' };
+  if (!fixedCell && !cfg.studentFeedbackCol) {
+    return { row: rowNum, name: name, status: 'error', detail: 'Missing student feedback column or cell' };
+  }
 
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const masterSheet = cfg.masterSheetName ? ss.getSheetByName(cfg.masterSheetName) : ss.getActiveSheet();
@@ -769,15 +779,35 @@ function pushReviewSingleStudent(payload) {
 
   try {
     const studentSs = SpreadsheetApp.openById(workbookId);
-    const found = findStudentMatchedRow_(studentSs, cfg.studentSheetName, cfg.matchCol, cfg.weekLabel);
-    if (found.error) {
-      return { row: rowNum, name: name, status: 'not_found', detail: found.error };
+    let studentSheet = null;
+    let matchedRow = null;
+    let destCell = null;
+    let destLabel = '';
+
+    if (fixedCell) {
+      const targetName = String(cfg.studentSheetName || '').trim();
+      studentSheet = studentSs.getSheetByName(targetName);
+      if (!studentSheet && targetName) {
+        const lower = targetName.toLowerCase();
+        studentSheet = (studentSs.getSheets() || []).find(s => s.getName().trim().toLowerCase() === lower) || null;
+      }
+      if (!studentSheet) {
+        return { row: rowNum, name: name, status: 'not_found', detail: `Tab "${targetName}" not found.` };
+      }
+      destCell = studentSheet.getRange(fixedCell);
+      destLabel = `${studentSheet.getName()}!${fixedCell}`;
+    } else {
+      const found = findStudentMatchedRow_(studentSs, cfg.studentSheetName, cfg.matchCol, cfg.weekLabel);
+      if (found.error) {
+        return { row: rowNum, name: name, status: 'not_found', detail: found.error };
+      }
+      studentSheet = found.sheet;
+      matchedRow = found.matchedRow;
+      const destColIdx = letterToColumn(cfg.studentFeedbackCol);
+      destCell = studentSheet.getRange(matchedRow, destColIdx);
+      destLabel = `${studentSheet.getName()}!${cfg.studentFeedbackCol}${matchedRow}`;
     }
 
-    const studentSheet = found.sheet;
-    const matchedRow = found.matchedRow;
-    const destColIdx = letterToColumn(cfg.studentFeedbackCol);
-    const destCell = studentSheet.getRange(matchedRow, destColIdx);
     const existingText = String(destCell.getDisplayValue() || '').trim();
 
     if (writeMode === 'skip_non_empty' && existingText) {
@@ -815,15 +845,20 @@ function pushReviewSingleStudent(payload) {
     }
 
     if (cfg.studentDateCol) {
-      const sDateColIdx = letterToColumn(cfg.studentDateCol);
-      studentSheet.getRange(matchedRow, sDateColIdx).setValue(shortStamp);
+      const dateRef = String(cfg.studentDateCol).trim().toUpperCase();
+      if (/^[A-Z]{1,3}\d+$/.test(dateRef)) {
+        studentSheet.getRange(dateRef).setValue(shortStamp);
+      } else if (matchedRow) {
+        const sDateColIdx = letterToColumn(dateRef);
+        studentSheet.getRange(matchedRow, sDateColIdx).setValue(shortStamp);
+      }
     }
 
     if (cfg.datePushedColIndex) {
       masterSheet.getRange(rowNum, cfg.datePushedColIndex).setValue(shortStamp);
     }
 
-    return { row: rowNum, name: name, status: 'pushed', detail: `Pushed to ${studentSheet.getName()}!${cfg.studentFeedbackCol}${matchedRow}`, datePushed: shortStamp };
+    return { row: rowNum, name: name, status: 'pushed', detail: `Pushed to ${destLabel}`, datePushed: shortStamp };
   } catch (err) {
     return { row: rowNum, name: name, status: 'error', detail: err.message };
   }

@@ -2537,4 +2537,39 @@ test('ReviewManager resolves/creates weekly columns, pulls multi-cell answers, s
   assert.equal(vDeck.students.length, 2);
   assert.equal(vDeck.students[0].answers[0].linkUrl, 'https://youtu.be/demo123');
   assert.equal(vDeck.activityName, 'Video Reviews');
+
+  // 8. Fixed-cell push (e.g. A2) writes directly to StudentTab!A2 without needing a weekLabel
+  const fixedStudentTab = createMockSheet('Presentation', [
+    ['Instructor Feedback'],
+    [''],
+  ]);
+  masterSheet._data[1][4] = 'Clear delivery and strong visuals!';
+  const fixedCtx = loadContext(['Utils.js', 'ReviewManager.js'], {
+    SpreadsheetApp: {
+      getActiveSpreadsheet: () => ({
+        getSheetByName: () => masterSheet,
+        getActiveSheet: () => masterSheet,
+      }),
+      openById: () => ({
+        getSheetByName: name => (name === 'Presentation' ? fixedStudentTab : null),
+        getSheets: () => [fixedStudentTab],
+      }),
+    },
+    Session: { getScriptTimeZone: () => 'America/Chicago' },
+    Utilities: { formatDate: () => '1/1 6:35 PM' },
+  });
+  const fixedRes = plain(
+    fixedCtx.pushReviewSingleStudent({
+      row: 2,
+      name: 'Alice Chen',
+      workbookId: '1ALICE_WB_ID_000000001',
+      masterSheetName: 'Weekly Reflections',
+      feedbackColIndex: 5,
+      studentSheetName: 'Presentation',
+      studentFeedbackCell: 'A2',
+      writeMode: 'overwrite',
+    })
+  );
+  assert.equal(fixedRes.status, 'pushed');
+  assert.equal(fixedStudentTab._data[1][0], 'Clear delivery and strong visuals!');
 });

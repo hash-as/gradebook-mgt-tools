@@ -1223,6 +1223,7 @@
             <label for="rv-weekRowSelect" id="rv-rowLabel">2. Week / Row to Review</label>
             <select id="rv-weekRowSelect"><option value="">-- Pick row from template --</option></select>
             <input type="text" id="rv-weekLabel" placeholder="e.g. Week 7: 10/19-10/25" style="margin-top: 4px; display: none;">
+            <input type="text" id="rv-studentFeedbackCell" placeholder="Fixed cell in student tab (e.g. A2)" style="margin-top: 4px; display: none;">
           </div>
 
           <div id="rv-pullSection" style="margin-top: 8px; border-top: 1px solid #eef1f5; padding-top: 8px;">
@@ -6874,8 +6875,15 @@ Here is a summary of what I currently have recorded for your work in the course.
         return sel.value;
       }
 
+      function rvSyncFixedCellVisibility() {
+        const isFixed = document.getElementById('rv-weekRowSelect').value === '__FIXED_CELL__';
+        document.getElementById('rv-studentFeedbackCell').style.display = isFixed ? 'block' : 'none';
+        document.getElementById('rv-studentFeedbackCol').style.display = isFixed ? 'none' : 'block';
+      }
+
       function rvCollectConfig() {
         const dpVal = document.getElementById('rv-datePushedMasterCol').value;
+        const isFixed = document.getElementById('rv-weekRowSelect').value === '__FIXED_CELL__';
         return {
           reviewMode: rvCurrentMode,
           refCols: rvCollectRefCols(),
@@ -6895,7 +6903,8 @@ Here is a summary of what I currently have recorded for your work in the course.
           studentSheetName: rvGetActiveStudentSheetName(),
           templateHeaderRow: parseInt(document.getElementById('rv-tplHeaderRow').value, 10) || 1,
           matchCol: document.getElementById('rv-matchColSelect').value || 'A',
-          weekLabel: document.getElementById('rv-weekLabel').value.trim(),
+          weekLabel: isFixed ? '' : document.getElementById('rv-weekLabel').value.trim(),
+          studentFeedbackCell: isFixed ? document.getElementById('rv-studentFeedbackCell').value.trim().toUpperCase() : '',
           masterPrefix: document.getElementById('rv-masterPrefix').value.trim(),
           pullItems: rvCollectPullItems(),
           feedbackMasterCol: document.getElementById('rv-feedbackMasterCol').value || '',
@@ -6982,8 +6991,14 @@ Here is a summary of what I currently have recorded for your work in the course.
 
           const rowSel = document.getElementById('rv-weekRowSelect');
           const weekInp = document.getElementById('rv-weekLabel');
+          const cellInp = document.getElementById('rv-studentFeedbackCell');
           const curWeek = weekInp.value.trim();
+          const curFixed = cellInp.value.trim();
           rowSel.innerHTML = '<option value="">-- Pick row from template --</option>';
+          const fixedRowOpt = document.createElement('option');
+          fixedRowOpt.value = '__FIXED_CELL__';
+          fixedRowOpt.text = '★ Fixed cell (e.g. A2)';
+          rowSel.appendChild(fixedRowOpt);
           (rvTplMeta.rowLabels || []).forEach(lbl => {
             const opt = document.createElement('option');
             opt.value = lbl;
@@ -6995,7 +7010,10 @@ Here is a summary of what I currently have recorded for your work in the course.
           customRowOpt.text = '(Type custom row label...)';
           rowSel.appendChild(customRowOpt);
 
-          if (curWeek && (rvTplMeta.rowLabels || []).includes(curWeek)) {
+          if (curFixed) {
+            rowSel.value = '__FIXED_CELL__';
+            weekInp.style.display = 'none';
+          } else if (curWeek && (rvTplMeta.rowLabels || []).includes(curWeek)) {
             rowSel.value = curWeek;
             weekInp.style.display = 'none';
           } else if (curWeek) {
@@ -7007,6 +7025,7 @@ Here is a summary of what I currently have recorded for your work in the course.
           } else {
             weekInp.style.display = 'none';
           }
+          rvSyncFixedCellVisibility();
 
           rvRefreshPullRowDropdowns();
           if (forceMsg) {
@@ -7085,6 +7104,7 @@ Here is a summary of what I currently have recorded for your work in the course.
         document.getElementById('rv-studentSheetName').value = s.studentSheetName || '';
         document.getElementById('rv-tplHeaderRow').value = s.templateHeaderRow || 1;
         document.getElementById('rv-weekLabel').value = s.weekLabel || '';
+        document.getElementById('rv-studentFeedbackCell').value = s.studentFeedbackCell || '';
         document.getElementById('rv-masterPrefix').value = s.masterPrefix || '';
         document.getElementById('rv-feedbackPattern').value = s.feedbackHeaderPattern || '{{Prefix}} Feedback';
         document.getElementById('rv-writeMode').value = s.writeMode || 'overwrite';
@@ -7151,25 +7171,29 @@ Here is a summary of what I currently have recorded for your work in the course.
       async function rvCheckColumns(createMissing) {
         const previewEl = document.getElementById('rv-colPreview');
         const cfg = rvCollectConfig();
-        if (!cfg.weekLabel) {
-          previewEl.innerHTML = 'Enter a <strong>Week / Match Label</strong> (e.g. <code>Week 7</code>) to preview master columns.';
+        const isFixed = Boolean(cfg.studentFeedbackCell);
+        if (!cfg.weekLabel && !isFixed && !cfg.feedbackMasterCol && !cfg.masterPrefix) {
+          previewEl.innerHTML = 'Pick a <strong>Week / Row</strong> or <strong>Master Feedback Col</strong> to preview.';
           return null;
         }
         try {
           const res = await callBackend('ensureReviewColumns', Object.assign({}, cfg, { createMissing: Boolean(createMissing) }));
           const lines = [];
-          (res.pullCols || []).forEach(c => {
-            const badge = c.exists
-              ? `<span style="color:#137333;font-weight:700;">Col ${escapeHtml(c.masterCol)} &#x2713;</span>`
-              : `<span style="color:#b06000;font-weight:600;">will create</span>`;
-            lines.push(`<div>&#x2193; <strong>${escapeHtml(c.headerName)}</strong> (${escapeHtml(c.studentCol)}) &rarr; ${badge}</div>`);
-          });
+          if (cfg.reviewMode !== 'review_push') {
+            (res.pullCols || []).forEach(c => {
+              const badge = c.exists
+                ? `<span style="color:#137333;font-weight:700;">Col ${escapeHtml(c.masterCol)} &#x2713;</span>`
+                : `<span style="color:#b06000;font-weight:600;">will create</span>`;
+              lines.push(`<div>&#x2193; <strong>${escapeHtml(c.headerName)}</strong> (${escapeHtml(c.studentCol)}) &rarr; ${badge}</div>`);
+            });
+          }
           if (res.feedbackCol) {
             const c = res.feedbackCol;
             const badge = c.exists
               ? `<span style="color:#137333;font-weight:700;">Col ${escapeHtml(c.masterCol)} &#x2713;</span>`
               : `<span style="color:#b06000;font-weight:600;">will create</span>`;
-            lines.push(`<div>&#x2191; <strong>${escapeHtml(c.headerName)}</strong> &rarr; Stu ${escapeHtml(cfg.studentFeedbackCol)} (${badge})</div>`);
+            const targetDest = isFixed ? `Cell ${escapeHtml(cfg.studentFeedbackCell)}` : `Stu ${escapeHtml(cfg.studentFeedbackCol)}`;
+            lines.push(`<div>&#x2191; <strong>${escapeHtml(c.headerName)}</strong> &rarr; ${targetDest} (${badge})</div>`);
           }
           if (res.datePushedCol) {
             const c = res.datePushedCol;
@@ -7178,7 +7202,7 @@ Here is a summary of what I currently have recorded for your work in the course.
               : `<span style="color:#b06000;font-weight:600;">will create</span>`;
             lines.push(`<div>&#x1F4C5; <strong>${escapeHtml(c.headerName)}</strong> (${badge})</div>`);
           }
-          previewEl.innerHTML = lines.join('') || 'No columns configured.';
+          previewEl.innerHTML = lines.join('') || 'Ready to open Review Deck.';
           if (createMissing && res.createdCount > 0) {
             document.getElementById('rv-status').innerHTML = `<span style="color:#137333;">Created ${res.createdCount} column(s) on ${escapeHtml(cfg.masterSheetName)}.</span>`;
           }
@@ -7266,8 +7290,9 @@ Here is a summary of what I currently have recorded for your work in the course.
       async function rvRunPush() {
         const cfg = rvCollectConfig();
         const statusDiv = document.getElementById('rv-status');
-        if (!cfg.weekLabel || !cfg.studentSheetName || !cfg.studentFeedbackCol) {
-          statusDiv.innerHTML = '<span style="color:#c5221f;">Enter Week Label, Student Tab Name, and Student Feedback Col first.</span>';
+        const hasFixed = /^[A-Z]{1,3}\d+$/.test(cfg.studentFeedbackCell || '');
+        if (!cfg.studentSheetName || (!hasFixed && (!cfg.weekLabel || !cfg.studentFeedbackCol))) {
+          statusDiv.innerHTML = '<span style="color:#c5221f;">Pick a Student Tab and either a Week/Row + Column or a Fixed Cell (e.g. A2) first.</span>';
           return;
         }
 
@@ -7291,7 +7316,7 @@ Here is a summary of what I currently have recorded for your work in the course.
             items: targets,
             statusDiv: statusDiv,
             panelSelector: '#tab-review',
-            actionLabel: `Pushing ${cfg.weekLabel} Feedback`,
+            actionLabel: `Pushing ${hasFixed ? cfg.studentFeedbackCell : cfg.weekLabel} Feedback`,
             doneVerb: 'Processed',
             formatItemLabel: t => `Row ${t.row} (${t.name})`,
             processItem: async t => {
@@ -7306,6 +7331,7 @@ Here is a summary of what I currently have recorded for your work in the course.
                 matchCol: cfg.matchCol,
                 weekLabel: cfg.weekLabel,
                 studentFeedbackCol: cfg.studentFeedbackCol,
+                studentFeedbackCell: cfg.studentFeedbackCell,
                 studentDateCol: cfg.studentDateCol,
                 writeMode: cfg.writeMode
               });
@@ -7406,6 +7432,15 @@ Here is a summary of what I currently have recorded for your work in the course.
         });
         document.getElementById('rv-weekRowSelect').addEventListener('change', e => {
           const weekInp = document.getElementById('rv-weekLabel');
+          const cellInp = document.getElementById('rv-studentFeedbackCell');
+          rvSyncFixedCellVisibility();
+          if (e.target.value === '__FIXED_CELL__') {
+            weekInp.style.display = 'none';
+            cellInp.focus();
+            rvSaveSettings();
+            rvCheckColumns(false);
+            return;
+          }
           if (e.target.value === '__CUSTOM__') {
             weekInp.style.display = 'block';
             weekInp.focus();
@@ -7419,6 +7454,7 @@ Here is a summary of what I currently have recorded for your work in the course.
           rvSaveSettings();
           rvCheckColumns(false);
         });
+        document.getElementById('rv-studentFeedbackCell').addEventListener('input', rvDebouncedCheckColumns);
         ['rv-feedbackMasterCol', 'rv-datePushedMasterCol'].forEach(id => {
           document.getElementById(id).addEventListener('change', () => {
             rvSyncFeedbackPatternVisibility();

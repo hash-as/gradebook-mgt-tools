@@ -940,7 +940,10 @@
           setStatus('No feedback written yet to push.', 'err');
           return;
         }
-        if (!confirm(`Push feedback for ${ready.length} reviewed student(s) to "${deckCtx.studentSheetName}" (${deckCtx.weekLabel})?`)) {
+        const targetDesc = deckCtx.studentFeedbackCell
+          ? `${deckCtx.studentSheetName}!${deckCtx.studentFeedbackCell}`
+          : `"${deckCtx.studentSheetName}" (${deckCtx.weekLabel})`;
+        if (!confirm(`Push feedback for ${ready.length} reviewed student(s) to ${targetDesc}?`)) {
           return;
         }
 
@@ -964,6 +967,7 @@
               matchCol: deckCtx.matchCol,
               weekLabel: deckCtx.weekLabel,
               studentFeedbackCol: deckCtx.studentFeedbackCol,
+              studentFeedbackCell: deckCtx.studentFeedbackCell,
               studentDateCol: deckCtx.studentDateCol,
               writeMode: deckCtx.writeMode || 'overwrite'
             });
@@ -1003,12 +1007,16 @@
           allStudents = data.students || [];
           quickComments = data.quickComments || [];
 
-          const canPush = Boolean(deckCtx.studentSheetName && deckCtx.weekLabel && deckCtx.studentFeedbackCol);
-          document.getElementById('deck-weekBadge').textContent = deckCtx.weekLabel || (deckCtx.reviewMode === 'review_push' ? 'Direct Review' : 'Review');
+          const hasFixedCell = Boolean(deckCtx.studentFeedbackCell);
+          const canPush = Boolean(deckCtx.studentSheetName && (hasFixedCell || (deckCtx.weekLabel && deckCtx.studentFeedbackCol)));
+          document.getElementById('deck-weekBadge').textContent =
+            hasFixedCell ? `Cell ${deckCtx.studentFeedbackCell}` : (deckCtx.weekLabel || (deckCtx.reviewMode === 'review_push' ? 'Direct Review' : 'Review'));
           document.getElementById('deck-title').textContent = `${deckCtx.studentSheetName || deckCtx.masterSheetName}`;
           document.getElementById('deck-qcTitle').textContent = `Quick Comments · ${activityName}`;
           document.getElementById('deck-fbTargetMeta').textContent = canPush
-            ? `Master Col ${deckCtx.feedbackCol.masterCol} → Student Col ${deckCtx.studentFeedbackCol}`
+            ? (hasFixedCell
+                ? `Master Col ${deckCtx.feedbackCol.masterCol} → ${deckCtx.studentSheetName}!${deckCtx.studentFeedbackCell}`
+                : `Master Col ${deckCtx.feedbackCol.masterCol} → Student Col ${deckCtx.studentFeedbackCol}`)
             : `Master Col ${deckCtx.feedbackCol.masterCol} (sheet only)`;
 
           if (!canPush) {
