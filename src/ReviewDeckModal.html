@@ -608,7 +608,7 @@
           </div>
           <div style="display: flex; align-items: center; gap: 8px;">
             <span class="pill-status pill-pending" id="deck-rightStatusPill" style="display: none;">—</span>
-            <span style="font-size: 10.5px; color: #64748b;" title="Alt+1..9 inserts Quick Comment, Alt+Left/Right navigates, Ctrl+Enter saves &amp; advances">Alt+1–9 · Ctrl+Enter</span>
+            <span style="font-size: 10.5px; color: #64748b;" title="Alt+1..9 inserts Quick Comment, Ctrl+S quick-saves in place, Ctrl+Enter saves &amp; advances, Alt+Left/Right navigates">Alt+1–9 · Ctrl+S · Ctrl+Enter</span>
           </div>
         </div>
         <div class="pane-body" id="deck-rightPaneBody">
@@ -640,8 +640,8 @@
             <button type="button" class="btn btn-sm" id="deck-skipBtn" onclick="moveStep(1)">Skip &#x2192;</button>
           </div>
           <div style="display: flex; gap: 6px;">
-            <button type="button" class="btn btn-sm" id="deck-saveBtn" onclick="saveCurrent(false)">Save</button>
-            <button type="button" class="btn btn-primary btn-sm" id="deck-saveNextBtn" onclick="saveCurrent(true)">Save &amp; Next &#x2192;</button>
+            <button type="button" class="btn btn-sm" id="deck-saveBtn" title="Quick-save without moving (Ctrl+S)" onclick="saveCurrent(false)">Save</button>
+            <button type="button" class="btn btn-primary btn-sm" id="deck-saveNextBtn" title="Save and move to next student (Ctrl+Enter)" onclick="saveCurrent(true)">Save &amp; Next &#x2192;</button>
           </div>
         </div>
       </div>
@@ -783,7 +783,33 @@
         }
       }
 
-      function setDeckFilter(filter) {
+      async function autoSaveIfDirty() {
+        if (!deckCtx || isBusy || !currentRow) return;
+        const rightPane = document.getElementById('deck-rightPane');
+        if (!rightPane || rightPane.style.display === 'none') return;
+        const student = allStudents.find(s => s.row === currentRow);
+        if (!student) return;
+        const draft = document.getElementById('deck-fbInput').value;
+        if (draft === (student.feedback || '')) return;
+
+        student.feedback = draft;
+        setStatus(`Auto-saving draft for ${student.name}…`);
+        try {
+          await callBackend('saveReviewDeckFeedback', {
+            row: student.row,
+            name: student.name,
+            workbookId: student.workbookId,
+            feedbackText: draft,
+            pushNow: false
+          });
+          setStatus(`Auto-saved feedback for ${student.name}.`, 'ok');
+        } catch (err) {
+          setStatus(`Auto-save error for ${student.name}: ${err.message}`, 'err');
+        }
+      }
+
+      async function setDeckFilter(filter) {
+        await autoSaveIfDirty();
         currentFilter = filter;
         const list = getFilteredStudents();
         if (list.length > 0 && !list.some(s => s.row === currentRow)) {
@@ -792,19 +818,21 @@
         renderDeck();
       }
 
-      function jumpToStudent(rowStr) {
+      async function jumpToStudent(rowStr) {
         const r = Number(rowStr);
-        if (!r) return;
+        if (!r || r === currentRow) return;
+        await autoSaveIfDirty();
         currentRow = r;
         renderDeck();
       }
 
-      function moveStep(delta) {
+      async function moveStep(delta) {
         const list = getFilteredStudents();
         if (list.length === 0) return;
         const idx = Math.max(0, list.findIndex(s => s.row === currentRow));
-        const nextIdx = (idx + delta + list.length) % list.length;
-        currentRow = list[nextIdx].row;
+        const nextRow = list[(idx + delta + list.length) % list.length].row;
+        await autoSaveIfDirty();
+        currentRow = nextRow;
         renderDeck();
       }
 
@@ -1137,6 +1165,7 @@
 
       async function pushAllFeedbackFromDeck() {
         if (!deckCtx || isBusy) return;
+        await autoSaveIfDirty();
         const ready = allStudents.filter(s => s.feedback.trim());
         if (ready.length === 0) {
           setStatus('No feedback written yet to push.', 'err');
@@ -1198,6 +1227,11 @@
         if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
           e.preventDefault();
           saveCurrent(true);
+          return;
+        }
+        if ((e.ctrlKey || e.metaKey) && String(e.key || '').toLowerCase() === 's') {
+          e.preventDefault();
+          saveCurrent(false);
           return;
         }
         if (e.altKey && !e.ctrlKey && !e.metaKey) {
