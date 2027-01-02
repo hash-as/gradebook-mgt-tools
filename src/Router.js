@@ -135,6 +135,12 @@ const ACTION_REGISTRY = {
   bulkSaveReviewDeckFeedback: (payload) => bulkSaveReviewDeckFeedback(payload),
   pushReviewSingleStudent: (payload) => pushReviewSingleStudent(payload),
   pushReviewStudentChunk: (payload) => pushReviewStudentChunk(payload),
+
+  // Student 360° Profile Modal (StudentProfileManager.js)
+  showStudentProfileModal: () => showStudentProfileModal(),
+  getStudentProfileBootstrap: () => getStudentProfileBootstrap(),
+  getStudentProfileData: (payload) => getStudentProfileData(payload),
+  jumpToStudentRow: (payload) => jumpToStudentRow(payload),
 };
 
 /**

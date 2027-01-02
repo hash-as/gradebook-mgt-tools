@@ -1,0 +1,1078 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <base target="_top">
+    <style>
+      * { box-sizing: border-box; }
+      html, body {
+        margin: 0;
+        padding: 0;
+        height: 100%;
+        font-family: 'Google Sans', Roboto, -apple-system, BlinkMacSystemFont, Arial, sans-serif;
+        font-size: 12.5px;
+        color: #1f2937;
+        background: #f4f6fb;
+        overflow: hidden;
+      }
+      body {
+        display: flex;
+        flex-direction: column;
+      }
+
+      /* ==================== TOP BAR ==================== */
+      .sp-top {
+        background: #ffffff;
+        border-bottom: 1px solid #e2e8f0;
+        padding: 10px 14px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        flex-shrink: 0;
+      }
+      .sp-top-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      .sp-brand {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .sp-badge {
+        background: #1f3a5f;
+        color: #ffffff;
+        font-size: 11px;
+        font-weight: 700;
+        padding: 3px 9px;
+        border-radius: 99px;
+        white-space: nowrap;
+      }
+      .sp-picker-group {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        flex: 1;
+        min-width: 280px;
+        max-width: 520px;
+      }
+      .sp-search {
+        width: 145px;
+        padding: 5px 8px;
+        border: 1px solid #cbd5e1;
+        border-radius: 6px;
+        font-size: 12px;
+        background: #ffffff;
+        color: #0f172a;
+      }
+      .sp-search:focus,
+      .sp-select:focus {
+        outline: none;
+        border-color: #1a73e8;
+        box-shadow: 0 0 0 2px rgba(26, 115, 232, 0.14);
+      }
+      .sp-select {
+        flex: 1;
+        min-width: 160px;
+        padding: 5px 8px;
+        border: 1px solid #cbd5e1;
+        border-radius: 6px;
+        font-size: 12.5px;
+        font-weight: 600;
+        background: #ffffff;
+        color: #0f172a;
+      }
+      .sp-nav-btn {
+        border: 1px solid #cbd5e1;
+        background: #ffffff;
+        color: #334155;
+        border-radius: 6px;
+        padding: 4px 8px;
+        font-size: 12px;
+        cursor: pointer;
+        line-height: 1.2;
+      }
+      .sp-nav-btn:hover:not(:disabled) { background: #f1f5f9; }
+      .sp-nav-btn:disabled { opacity: 0.45; cursor: default; }
+
+      .sp-actions {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+      .sp-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 5px 10px;
+        border: 1px solid #cbd5e1;
+        border-radius: 6px;
+        background: #ffffff;
+        color: #334155;
+        font-size: 11.5px;
+        font-weight: 600;
+        cursor: pointer;
+        text-decoration: none;
+        white-space: nowrap;
+      }
+      .sp-btn:hover:not(:disabled) { background: #f1f5f9; border-color: #94a3b8; }
+      .sp-btn:disabled { opacity: 0.5; cursor: default; }
+      .sp-btn.primary {
+        background: #1a73e8;
+        border-color: #1a73e8;
+        color: #ffffff;
+      }
+      .sp-btn.primary:hover:not(:disabled) { background: #1557b0; border-color: #1557b0; }
+
+      .sp-meta-strip {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        flex-wrap: wrap;
+        font-size: 11.5px;
+        color: #475569;
+      }
+      .sp-meta-left {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      .sp-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 2px 8px;
+        border-radius: 99px;
+        background: #f1f5f9;
+        color: #334155;
+        font-size: 11px;
+        font-weight: 600;
+      }
+      .sp-pill.clickable { cursor: pointer; }
+      .sp-pill.clickable:hover { background: #e2e8f0; }
+
+      /* ==================== MAIN SPLIT LAYOUT ==================== */
+      .sp-body {
+        display: flex;
+        flex: 1;
+        min-height: 0;
+        overflow: hidden;
+      }
+
+      /* Left Sidebar: Tab Selector & Filters */
+      .sp-sidebar {
+        width: 245px;
+        flex-shrink: 0;
+        background: #ffffff;
+        border-right: 1px solid #e2e8f0;
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+      }
+      .sp-side-section {
+        padding: 10px 12px;
+        border-bottom: 1px solid #eef2f6;
+      }
+      .sp-side-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 6px;
+      }
+      .sp-side-title {
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.4px;
+        color: #475569;
+      }
+      .sp-quick-links {
+        display: flex;
+        gap: 6px;
+      }
+      .sp-link-btn {
+        border: none;
+        background: transparent;
+        color: #1a73e8;
+        font-size: 11px;
+        font-weight: 600;
+        padding: 0;
+        cursor: pointer;
+      }
+      .sp-link-btn:hover { text-decoration: underline; }
+
+      .sp-tabs-list {
+        flex: 1;
+        overflow-y: auto;
+        padding: 6px 8px;
+      }
+      .sp-tab-item {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        padding: 5px 6px;
+        border-radius: 6px;
+        cursor: pointer;
+        user-select: none;
+        font-size: 12px;
+        color: #1f2937;
+      }
+      .sp-tab-item:hover { background: #f8fafc; }
+      .sp-tab-item input[type="checkbox"] {
+        margin: 0;
+        accent-color: #1a73e8;
+        cursor: pointer;
+        flex-shrink: 0;
+      }
+      .sp-tab-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        flex-shrink: 0;
+        background: #cbd5e1;
+      }
+      .sp-tab-name {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .sp-tab-hidden-tag {
+        font-size: 9.5px;
+        color: #64748b;
+        background: #f1f5f9;
+        padding: 1px 4px;
+        border-radius: 4px;
+      }
+      .sp-tab-count {
+        font-size: 10px;
+        font-weight: 700;
+        padding: 1px 6px;
+        border-radius: 99px;
+        flex-shrink: 0;
+      }
+      .sp-tab-count.matched { background: #e6f4ea; color: #137333; }
+      .sp-tab-count.missed { background: #f1f5f9; color: #94a3b8; }
+
+      .sp-filter-input {
+        width: 100%;
+        padding: 5px 8px;
+        border: 1px solid #cbd5e1;
+        border-radius: 6px;
+        font-size: 12px;
+        margin-bottom: 8px;
+      }
+      .sp-filter-input:focus {
+        outline: none;
+        border-color: #1a73e8;
+        box-shadow: 0 0 0 2px rgba(26, 115, 232, 0.14);
+      }
+      .sp-check-row {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 11.5px;
+        color: #334155;
+        cursor: pointer;
+        margin-bottom: 5px;
+      }
+      .sp-check-row:last-child { margin-bottom: 0; }
+      .sp-check-row input { margin: 0; accent-color: #1a73e8; cursor: pointer; }
+
+      /* Right Content Area */
+      .sp-main {
+        flex: 1;
+        min-width: 0;
+        overflow-y: auto;
+        padding: 12px 16px 20px 16px;
+      }
+      .sp-main-toolbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 10px;
+        font-size: 11.5px;
+        color: #475569;
+      }
+      .sp-status-banner {
+        padding: 14px 16px;
+        border-radius: 8px;
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        color: #475569;
+        text-align: center;
+        font-size: 12.5px;
+      }
+      .sp-status-banner.error {
+        background: #fef2f2;
+        border-color: #fecaca;
+        color: #b91c1c;
+      }
+
+      /* Tab Result Cards */
+      .sp-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-left: 4px solid #1a73e8;
+        border-radius: 8px;
+        margin-bottom: 10px;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+        overflow: hidden;
+      }
+      .sp-card-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 8px 12px;
+        background: #f8fafc;
+        border-bottom: 1px solid #eef2f6;
+        cursor: pointer;
+        user-select: none;
+      }
+      .sp-card-header:hover { background: #f1f5f9; }
+      .sp-card-left {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        min-width: 0;
+      }
+      .sp-chevron {
+        font-size: 10px;
+        color: #64748b;
+        transition: transform 0.12s ease;
+        display: inline-block;
+      }
+      .sp-card.collapsed .sp-chevron { transform: rotate(-90deg); }
+      .sp-card.collapsed .sp-card-body { display: none; }
+      .sp-card-title {
+        font-size: 13px;
+        font-weight: 700;
+        color: #0f172a;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .sp-card-meta {
+        font-size: 11px;
+        color: #64748b;
+        white-space: nowrap;
+      }
+      .sp-card-actions {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-shrink: 0;
+      }
+      .sp-jump-btn {
+        border: 1px solid #cbd5e1;
+        background: #ffffff;
+        color: #334155;
+        font-size: 11px;
+        font-weight: 600;
+        padding: 2px 7px;
+        border-radius: 5px;
+        cursor: pointer;
+      }
+      .sp-jump-btn:hover { background: #e8f0fe; border-color: #1a73e8; color: #174ea6; }
+
+      .sp-card-body {
+        padding: 10px 12px;
+      }
+      .sp-row-divider {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 11px;
+        font-weight: 700;
+        color: #475569;
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 5px;
+        padding: 3px 8px;
+        margin: 10px 0 8px 0;
+      }
+      .sp-row-divider:first-child { margin-top: 0; }
+
+      .sp-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px 14px;
+      }
+      .sp-field {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 0;
+        padding-bottom: 6px;
+        border-bottom: 1px solid #f1f5f9;
+      }
+      .sp-field.wide {
+        grid-column: 1 / -1;
+      }
+      .sp-field-label {
+        font-size: 10.5px;
+        font-weight: 700;
+        color: #64748b;
+        display: flex;
+        align-items: center;
+        gap: 4px;
+      }
+      .sp-col-tag {
+        font-weight: 600;
+        color: #94a3b8;
+        font-size: 10px;
+      }
+      .sp-field-val {
+        font-size: 12.5px;
+        color: #0f172a;
+        line-height: 1.45;
+        word-break: break-word;
+        white-space: pre-wrap;
+      }
+      .sp-field.wide .sp-field-val {
+        background: #f8fafc;
+        border: 1px solid #eef2f6;
+        border-radius: 6px;
+        padding: 7px 9px;
+      }
+      .sp-field-val.empty {
+        color: #94a3b8;
+        font-style: italic;
+      }
+      .sp-field-val a {
+        color: #1a73e8;
+        text-decoration: none;
+      }
+      .sp-field-val a:hover { text-decoration: underline; }
+
+      .sp-unmatched-box {
+        margin-top: 12px;
+        padding: 8px 12px;
+        border-radius: 7px;
+        background: #f8fafc;
+        border: 1px dashed #cbd5e1;
+        font-size: 11.5px;
+        color: #64748b;
+      }
+
+      .sp-toast {
+        position: fixed;
+        bottom: 14px;
+        right: 16px;
+        background: #1f2937;
+        color: #ffffff;
+        padding: 7px 12px;
+        border-radius: 7px;
+        font-size: 12px;
+        font-weight: 500;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.18s ease;
+        z-index: 50;
+      }
+      .sp-toast.visible { opacity: 1; }
+    </style>
+  </head>
+  <body>
+    <div class="sp-top">
+      <div class="sp-top-row">
+        <div class="sp-brand">
+          <span class="sp-badge">Student 360&#xb0;</span>
+        </div>
+
+        <div class="sp-picker-group">
+          <input type="text" id="sp-studentSearch" class="sp-search" placeholder="Find student..." aria-label="Search students">
+          <button type="button" class="sp-nav-btn" id="sp-prevBtn" title="Previous student (Alt+Left)" onclick="spStepStudent(-1)">&#x25C0;</button>
+          <select id="sp-studentSelect" class="sp-select" aria-label="Select student"></select>
+          <button type="button" class="sp-nav-btn" id="sp-nextBtn" title="Next student (Alt+Right)" onclick="spStepStudent(1)">&#x25B6;</button>
+        </div>
+
+        <div class="sp-actions">
+          <a id="sp-openWbBtn" class="sp-btn" href="#" target="_blank" rel="noopener noreferrer" style="display: none;">Open Workbook &#x2197;</a>
+          <button type="button" class="sp-btn" id="sp-copyBtn" onclick="spCopySummary()" disabled>Copy Summary</button>
+          <button type="button" class="sp-btn primary" id="sp-refreshBtn" onclick="spLoadProfile(true)">Refresh</button>
+        </div>
+      </div>
+
+      <div class="sp-meta-strip">
+        <div class="sp-meta-left">
+          <span id="sp-emailPill" class="sp-pill clickable" style="display: none;" title="Click to copy email" onclick="spCopyEmail()"></span>
+          <span id="sp-countPill" class="sp-pill">Loading...</span>
+        </div>
+        <span id="sp-sourceMeta"></span>
+      </div>
+    </div>
+
+    <div class="sp-body">
+      <aside class="sp-sidebar">
+        <div class="sp-side-section">
+          <input type="text" id="sp-fieldFilter" class="sp-filter-input" placeholder="Filter fields or values..." aria-label="Filter fields or values">
+          <label class="sp-check-row">
+            <input type="checkbox" id="sp-hideBlanks" checked>
+            <span>Hide blank fields</span>
+          </label>
+          <label class="sp-check-row">
+            <input type="checkbox" id="sp-showHiddenTabs">
+            <span>Show hidden tabs</span>
+          </label>
+        </div>
+
+        <div class="sp-side-section" style="padding-bottom: 6px; border-bottom: none;">
+          <div class="sp-side-header" style="margin-bottom: 0;">
+            <span class="sp-side-title" id="sp-tabsHeader">Tabs (0)</span>
+            <div class="sp-quick-links">
+              <button type="button" class="sp-link-btn" onclick="spSelectTabsPreset('all')">All</button>
+              <button type="button" class="sp-link-btn" onclick="spSelectTabsPreset('matched')">Matched</button>
+              <button type="button" class="sp-link-btn" onclick="spSelectTabsPreset('none')">None</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="sp-tabsList" class="sp-tabs-list"></div>
+      </aside>
+
+      <main class="sp-main">
+        <div class="sp-main-toolbar">
+          <span id="sp-summaryLine">Loading student profile...</span>
+          <div class="sp-quick-links">
+            <button type="button" class="sp-link-btn" onclick="spToggleAllCards(false)">Expand All</button>
+            <button type="button" class="sp-link-btn" onclick="spToggleAllCards(true)">Collapse All</button>
+          </div>
+        </div>
+        <div id="sp-cardsContainer">
+          <div class="sp-status-banner">Loading workbook tabs and students&#x2026;</div>
+        </div>
+      </main>
+    </div>
+
+    <div id="sp-toast" class="sp-toast" role="status" aria-live="polite"></div>
+
+    <script>
+      let spBootstrap = null;
+      let spStudents = [];
+      let spFilteredStudents = [];
+      let spSelectedTabs = new Set();
+      let spProfileData = null;
+      let spTabDebounceTimer = null;
+      let spToastTimer = null;
+      let spCollapsedTabs = new Set();
+
+      function callBackend(action, payload) {
+        return new Promise((resolve, reject) => {
+          google.script.run
+            .withSuccessHandler(resolve)
+            .withFailureHandler(reject)
+            .runAction(action, payload);
+        });
+      }
+
+      function escapeHtml(str) {
+        return String(str == null ? '' : str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function showSpToast(msg) {
+        const el = document.getElementById('sp-toast');
+        if (!el) return;
+        el.textContent = String(msg || '');
+        el.classList.add('visible');
+        clearTimeout(spToastTimer);
+        spToastTimer = setTimeout(() => el.classList.remove('visible'), 2600);
+      }
+
+      function spGetCurrentStudentObj() {
+        const name = document.getElementById('sp-studentSelect').value;
+        return spStudents.find(s => s.name === name) || null;
+      }
+
+      function spRenderStudentSelect(preserveName) {
+        const sel = document.getElementById('sp-studentSelect');
+        const q = String(document.getElementById('sp-studentSearch').value || '').trim().toLowerCase();
+        spFilteredStudents = q
+          ? spStudents.filter(s =>
+              s.name.toLowerCase().includes(q) || String(s.email || '').toLowerCase().includes(q)
+            )
+          : spStudents.slice();
+
+        const targetName = preserveName || sel.value;
+        sel.innerHTML = '';
+
+        if (spFilteredStudents.length === 0) {
+          const opt = document.createElement('option');
+          opt.value = '';
+          opt.text = q ? 'No matching students' : 'No students found';
+          sel.appendChild(opt);
+        } else {
+          spFilteredStudents.forEach(s => {
+            const opt = document.createElement('option');
+            opt.value = s.name;
+            opt.text = s.name;
+            sel.appendChild(opt);
+          });
+          if (targetName && spFilteredStudents.some(s => s.name === targetName)) {
+            sel.value = targetName;
+          }
+        }
+
+        spUpdateNavButtons();
+      }
+
+      function spUpdateNavButtons() {
+        const sel = document.getElementById('sp-studentSelect');
+        const idx = spFilteredStudents.findIndex(s => s.name === sel.value);
+        document.getElementById('sp-prevBtn').disabled = idx <= 0;
+        document.getElementById('sp-nextBtn').disabled = idx < 0 || idx >= spFilteredStudents.length - 1;
+      }
+
+      function spStepStudent(delta) {
+        const sel = document.getElementById('sp-studentSelect');
+        const idx = spFilteredStudents.findIndex(s => s.name === sel.value);
+        const nextIdx = idx + delta;
+        if (nextIdx < 0 || nextIdx >= spFilteredStudents.length) return;
+        sel.value = spFilteredStudents[nextIdx].name;
+        spUpdateNavButtons();
+        spLoadProfile(false);
+      }
+
+      function spRenderTabsList() {
+        const listEl = document.getElementById('sp-tabsList');
+        const showHidden = document.getElementById('sp-showHiddenTabs').checked;
+        const allTabs = (spBootstrap && spBootstrap.tabs) || [];
+        const visibleTabs = allTabs.filter(t => showHidden || !t.hidden);
+
+        const matchByTab = {};
+        if (spProfileData && Array.isArray(spProfileData.tabs)) {
+          spProfileData.tabs.forEach(tr => {
+            matchByTab[tr.sheetName] = tr;
+          });
+        }
+
+        const selectedVisibleCount = visibleTabs.filter(t => spSelectedTabs.has(t.name)).length;
+        document.getElementById('sp-tabsHeader').textContent = `Tabs (${selectedVisibleCount}/${visibleTabs.length})`;
+
+        listEl.innerHTML = visibleTabs
+          .map(t => {
+            const checked = spSelectedTabs.has(t.name) ? 'checked' : '';
+            const dotStyle = t.tabColor ? `background:${escapeHtml(t.tabColor)};` : '';
+            const tr = matchByTab[t.name];
+            let badgeHtml = '';
+            if (tr) {
+              if (tr.matched) {
+                const label = tr.matchCount > 1 ? `${tr.matchCount} rows` : '&#x2713;';
+                badgeHtml = `<span class="sp-tab-count matched">${label}</span>`;
+              } else {
+                badgeHtml = '<span class="sp-tab-count missed">&#x2014;</span>';
+              }
+            }
+            const hiddenTag = t.hidden ? '<span class="sp-tab-hidden-tag">hidden</span>' : '';
+            return `
+              <label class="sp-tab-item" title="${escapeHtml(t.name)}">
+                <input type="checkbox" data-tab-name="${escapeHtml(t.name)}" ${checked} onchange="spOnTabToggle(this)">
+                <span class="sp-tab-dot" style="${dotStyle}"></span>
+                <span class="sp-tab-name">${escapeHtml(t.name)}</span>
+                ${hiddenTag}
+                ${badgeHtml}
+              </label>
+            `;
+          })
+          .join('');
+      }
+
+      function spOnTabToggle(checkbox) {
+        const name = checkbox.getAttribute('data-tab-name');
+        if (!name) return;
+        if (checkbox.checked) spSelectedTabs.add(name);
+        else spSelectedTabs.delete(name);
+
+        spRenderTabsList();
+        clearTimeout(spTabDebounceTimer);
+        spTabDebounceTimer = setTimeout(() => spLoadProfile(true), 320);
+      }
+
+      function spSelectTabsPreset(mode) {
+        const showHidden = document.getElementById('sp-showHiddenTabs').checked;
+        const allTabs = (spBootstrap && spBootstrap.tabs) || [];
+        const visibleTabs = allTabs.filter(t => showHidden || !t.hidden);
+
+        if (mode === 'all') {
+          spSelectedTabs = new Set(visibleTabs.map(t => t.name));
+        } else if (mode === 'none') {
+          spSelectedTabs = new Set();
+        } else if (mode === 'matched' && spProfileData && Array.isArray(spProfileData.tabs)) {
+          const matchedNames = spProfileData.tabs.filter(t => t.matched).map(t => t.sheetName);
+          spSelectedTabs = new Set(matchedNames);
+        }
+
+        spRenderTabsList();
+        clearTimeout(spTabDebounceTimer);
+        spLoadProfile(true);
+      }
+
+      function spRenderProfileCards() {
+        const container = document.getElementById('sp-cardsContainer');
+        const summaryLine = document.getElementById('sp-summaryLine');
+        const copyBtn = document.getElementById('sp-copyBtn');
+
+        if (!spProfileData) {
+          container.innerHTML = '<div class="sp-status-banner">Select a student to view their profile.</div>';
+          copyBtn.disabled = true;
+          return;
+        }
+
+        const st = spProfileData.student || {};
+        const emailPill = document.getElementById('sp-emailPill');
+        if (st.email) {
+          emailPill.textContent = st.email;
+          emailPill.style.display = 'inline-flex';
+        } else {
+          emailPill.style.display = 'none';
+        }
+
+        const wbBtn = document.getElementById('sp-openWbBtn');
+        if (st.workbookUrl) {
+          wbBtn.href = st.workbookUrl;
+          wbBtn.style.display = 'inline-flex';
+        } else {
+          wbBtn.style.display = 'none';
+        }
+
+        const hideBlanks = document.getElementById('sp-hideBlanks').checked;
+        const filterQ = String(document.getElementById('sp-fieldFilter').value || '').trim().toLowerCase();
+        const tabs = spProfileData.tabs || [];
+        const matchedTabs = tabs.filter(t => t.matched);
+        const unmatchedTabs = tabs.filter(t => !t.matched);
+
+        document.getElementById('sp-countPill').textContent =
+          `Matched ${matchedTabs.length} of ${tabs.length} selected tab${tabs.length === 1 ? '' : 's'}`;
+
+        if (tabs.length === 0) {
+          summaryLine.textContent = 'No tabs selected.';
+          container.innerHTML = '<div class="sp-status-banner">Check one or more tabs on the left to load student data.</div>';
+          copyBtn.disabled = true;
+          return;
+        }
+
+        let totalVisibleFields = 0;
+        const cardHtmlParts = [];
+
+        matchedTabs.forEach(tab => {
+          const filteredRows = (tab.rows || []).map(rowObj => {
+            const visibleFields = (rowObj.fields || []).filter(f => {
+              if (hideBlanks && !f.value) return false;
+              if (filterQ) {
+                const hay = `${f.header} ${f.value} ${tab.sheetName}`.toLowerCase();
+                if (!hay.includes(filterQ)) return false;
+              }
+              return true;
+            });
+            return { rowNum: rowObj.rowNum, fields: visibleFields };
+          });
+
+          const totalTabFields = filteredRows.reduce((acc, r) => acc + r.fields.length, 0);
+          if (filterQ && totalTabFields === 0) return;
+          totalVisibleFields += totalTabFields;
+
+          const accent = tab.tabColor || '#1a73e8';
+          const isCollapsed = spCollapsedTabs.has(tab.sheetName);
+          const firstRowNum = tab.rows && tab.rows[0] ? tab.rows[0].rowNum : 1;
+          const rowBadge = tab.matchCount > 1 ? `${tab.matchCount} rows` : `Row ${firstRowNum}`;
+
+          const rowsHtml = filteredRows
+            .map((rObj, idx) => {
+              const divider =
+                tab.matchCount > 1
+                  ? `<div class="sp-row-divider"><span>Entry ${idx + 1} · Row ${rObj.rowNum}</span><button type="button" class="sp-jump-btn" onclick="spJumpToRow(${JSON.stringify(tab.sheetName).replace(/"/g, '&quot;')}, ${rObj.rowNum})">Go to Row ${rObj.rowNum} &#x2197;</button></div>`
+                  : '';
+
+              if (rObj.fields.length === 0) {
+                return `${divider}<div style="color:#94a3b8; font-size:11.5px; font-style:italic;">No non-blank fields on this row.</div>`;
+              }
+
+              const fieldsHtml = rObj.fields
+                .map(f => {
+                  const isWide = f.value.length > 85 || f.value.includes('\n');
+                  let valHtml;
+                  if (!f.value) {
+                    valHtml = '<div class="sp-field-val empty">(blank)</div>';
+                  } else if (f.linkUrl) {
+                    valHtml = `<div class="sp-field-val"><a href="${escapeHtml(f.linkUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(f.value)}</a></div>`;
+                  } else {
+                    valHtml = `<div class="sp-field-val">${escapeHtml(f.value)}</div>`;
+                  }
+                  return `
+                    <div class="sp-field${isWide ? ' wide' : ''}">
+                      <div class="sp-field-label">
+                        <span>${escapeHtml(f.header)}</span>
+                        <span class="sp-col-tag">${escapeHtml(f.colLetter)}</span>
+                      </div>
+                      ${valHtml}
+                    </div>
+                  `;
+                })
+                .join('');
+
+              return `${divider}<div class="sp-grid">${fieldsHtml}</div>`;
+            })
+            .join('');
+
+          const safeTabArg = JSON.stringify(tab.sheetName).replace(/"/g, '&quot;');
+          cardHtmlParts.push(`
+            <section class="sp-card${isCollapsed ? ' collapsed' : ''}" data-card-tab="${escapeHtml(tab.sheetName)}" style="border-left-color: ${escapeHtml(accent)};">
+              <div class="sp-card-header" onclick="spToggleCard(${safeTabArg})">
+                <div class="sp-card-left">
+                  <span class="sp-chevron">&#x25BC;</span>
+                  <span class="sp-card-title">${escapeHtml(tab.sheetName)}</span>
+                  <span class="sp-card-meta">${escapeHtml(rowBadge)} · ${totalTabFields} field${totalTabFields === 1 ? '' : 's'}</span>
+                </div>
+                <div class="sp-card-actions" onclick="event.stopPropagation()">
+                  <button type="button" class="sp-jump-btn" onclick="spJumpToRow(${safeTabArg}, ${firstRowNum})">Go to row &#x2197;</button>
+                </div>
+              </div>
+              <div class="sp-card-body">${rowsHtml}</div>
+            </section>
+          `);
+        });
+
+        summaryLine.textContent =
+          `${st.name || 'Student'} — ${matchedTabs.length} matched tab${matchedTabs.length === 1 ? '' : 's'}, ${totalVisibleFields} shown field${totalVisibleFields === 1 ? '' : 's'}${filterQ ? ` (filtered by "${filterQ}")` : ''}`;
+
+        let finalHtml = cardHtmlParts.join('');
+        if (!finalHtml) {
+          finalHtml = filterQ
+            ? `<div class="sp-status-banner">No fields matched "${escapeHtml(filterQ)}" across the selected tabs.</div>`
+            : `<div class="sp-status-banner">No matching rows found for <strong>${escapeHtml(st.name || 'this student')}</strong> in the selected tabs.</div>`;
+        }
+
+        if (unmatchedTabs.length > 0 && !filterQ) {
+          finalHtml += `
+            <div class="sp-unmatched-box">
+              <strong>Not found on ${unmatchedTabs.length} selected tab${unmatchedTabs.length === 1 ? '' : 's'}:</strong>
+              ${unmatchedTabs.map(t => escapeHtml(t.sheetName)).join(', ')}
+            </div>
+          `;
+        }
+
+        container.innerHTML = finalHtml;
+        copyBtn.disabled = matchedTabs.length === 0;
+      }
+
+      function spToggleCard(tabName) {
+        if (spCollapsedTabs.has(tabName)) spCollapsedTabs.delete(tabName);
+        else spCollapsedTabs.add(tabName);
+        spRenderProfileCards();
+      }
+
+      function spToggleAllCards(collapse) {
+        spCollapsedTabs.clear();
+        if (collapse && spProfileData && Array.isArray(spProfileData.tabs)) {
+          spProfileData.tabs.forEach(t => {
+            if (t.matched) spCollapsedTabs.add(t.sheetName);
+          });
+        }
+        spRenderProfileCards();
+      }
+
+      async function spLoadProfile(savePrefs) {
+        const studentObj = spGetCurrentStudentObj();
+        const container = document.getElementById('sp-cardsContainer');
+        const refreshBtn = document.getElementById('sp-refreshBtn');
+
+        if (!studentObj) {
+          spProfileData = null;
+          spRenderProfileCards();
+          return;
+        }
+
+        const selectedList = Array.from(spSelectedTabs);
+        if (selectedList.length === 0) {
+          spProfileData = { student: studentObj, tabs: [], matchedTabCount: 0, totalSelectedTabs: 0 };
+          spRenderTabsList();
+          spRenderProfileCards();
+          return;
+        }
+
+        refreshBtn.disabled = true;
+        document.getElementById('sp-summaryLine').textContent = `Loading ${studentObj.name} across ${selectedList.length} tab(s)…`;
+        container.innerHTML = `<div class="sp-status-banner">Scanning ${selectedList.length} selected tab(s) for <strong>${escapeHtml(studentObj.name)}</strong>&#x2026;</div>`;
+
+        try {
+          const data = await callBackend('getStudentProfileData', {
+            studentName: studentObj.name,
+            studentEmail: studentObj.email || '',
+            workbookId: studentObj.workbookId || '',
+            workbookUrl: studentObj.workbookUrl || '',
+            selectedTabs: selectedList,
+            hideBlankFields: document.getElementById('sp-hideBlanks').checked,
+            includeHiddenTabs: document.getElementById('sp-showHiddenTabs').checked,
+            savePrefs: Boolean(savePrefs),
+          });
+          spProfileData = data;
+          spRenderTabsList();
+          spRenderProfileCards();
+        } catch (err) {
+          container.innerHTML = `<div class="sp-status-banner error">Error loading profile: ${escapeHtml(err && err.message ? err.message : String(err))}</div>`;
+        } finally {
+          refreshBtn.disabled = false;
+        }
+      }
+
+      async function spJumpToRow(sheetName, rowNum) {
+        try {
+          await callBackend('jumpToStudentRow', { sheetName: sheetName, rowNum: rowNum });
+          showSpToast(`Jumped to ${sheetName} (Row ${rowNum})`);
+        } catch (err) {
+          showSpToast('Could not jump: ' + (err && err.message ? err.message : String(err)));
+        }
+      }
+
+      function spCopyEmail() {
+        const email = spProfileData && spProfileData.student && spProfileData.student.email;
+        if (!email) return;
+        spCopyText(email, 'Email copied to clipboard');
+      }
+
+      function spCopySummary() {
+        if (!spProfileData) return;
+        const st = spProfileData.student || {};
+        const hideBlanks = document.getElementById('sp-hideBlanks').checked;
+        const filterQ = String(document.getElementById('sp-fieldFilter').value || '').trim().toLowerCase();
+        const lines = [];
+        lines.push(`# ${st.name || 'Student'}`);
+        if (st.email) lines.push(`Email: ${st.email}`);
+        if (st.workbookUrl) lines.push(`Workbook: ${st.workbookUrl}`);
+        lines.push('');
+
+        (spProfileData.tabs || [])
+          .filter(t => t.matched)
+          .forEach(tab => {
+            const tabLines = [];
+            (tab.rows || []).forEach((rObj, idx) => {
+              const fields = (rObj.fields || []).filter(f => {
+                if (hideBlanks && !f.value) return false;
+                if (filterQ && !`${f.header} ${f.value} ${tab.sheetName}`.toLowerCase().includes(filterQ)) return false;
+                return true;
+              });
+              if (fields.length === 0) return;
+              if (tab.matchCount > 1) tabLines.push(`  [Row ${rObj.rowNum}]`);
+              fields.forEach(f => {
+                tabLines.push(`- ${f.header}: ${f.value || '(blank)'}`);
+              });
+            });
+            if (tabLines.length > 0) {
+              lines.push(`## ${tab.sheetName}`);
+              lines.push(...tabLines);
+              lines.push('');
+            }
+          });
+
+        spCopyText(lines.join('\n').trim(), 'Student summary copied to clipboard');
+      }
+
+      function spCopyText(text, okMsg) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(
+            () => showSpToast(okMsg),
+            () => spFallbackCopy(text, okMsg)
+          );
+        } else {
+          spFallbackCopy(text, okMsg);
+        }
+      }
+
+      function spFallbackCopy(text, okMsg) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand('copy');
+          showSpToast(okMsg);
+        } catch (_) {
+          showSpToast('Copy failed');
+        }
+        document.body.removeChild(ta);
+      }
+
+      async function spInit() {
+        try {
+          const boot = await callBackend('getStudentProfileBootstrap');
+          spBootstrap = boot;
+          spStudents = boot.students || [];
+          spSelectedTabs = new Set(boot.selectedTabs || []);
+
+          document.getElementById('sp-hideBlanks').checked = boot.hideBlankFields !== false;
+          document.getElementById('sp-showHiddenTabs').checked = Boolean(boot.includeHiddenTabs);
+          document.getElementById('sp-sourceMeta').textContent = boot.rosterSourceSheet
+            ? `Roster: ${boot.rosterSourceSheet} (${spStudents.length})`
+            : `${spStudents.length} students`;
+
+          spRenderStudentSelect(boot.initialStudentName);
+          spRenderTabsList();
+
+          if (spStudents.length > 0) {
+            await spLoadProfile(false);
+          } else {
+            document.getElementById('sp-summaryLine').textContent = 'No students found.';
+            document.getElementById('sp-cardsContainer').innerHTML =
+              '<div class="sp-status-banner">No student rows found. Configure your Central Roster in <strong>&#x2699; Course Defaults</strong> or open a sheet with a Name column.</div>';
+          }
+        } catch (err) {
+          document.getElementById('sp-cardsContainer').innerHTML =
+            `<div class="sp-status-banner error">Failed to initialize: ${escapeHtml(err && err.message ? err.message : String(err))}</div>`;
+        }
+      }
+
+      document.getElementById('sp-studentSelect').addEventListener('change', () => {
+        spUpdateNavButtons();
+        spLoadProfile(false);
+      });
+
+      document.getElementById('sp-studentSearch').addEventListener('input', () => {
+        const prev = document.getElementById('sp-studentSelect').value;
+        spRenderStudentSelect(prev);
+        const now = document.getElementById('sp-studentSelect').value;
+        if (now && now !== prev) {
+          spLoadProfile(false);
+        }
+      });
+
+      document.getElementById('sp-fieldFilter').addEventListener('input', () => {
+        spRenderProfileCards();
+      });
+
+      document.getElementById('sp-hideBlanks').addEventListener('change', () => {
+        spRenderProfileCards();
+      });
+
+      document.getElementById('sp-showHiddenTabs').addEventListener('change', () => {
+        spRenderTabsList();
+      });
+
+      document.addEventListener('keydown', e => {
+        if (e.altKey && e.key === 'ArrowLeft') {
+          e.preventDefault();
+          spStepStudent(-1);
+        } else if (e.altKey && e.key === 'ArrowRight') {
+          e.preventDefault();
+          spStepStudent(1);
+        }
+      });
+
+      spInit();
+    </script>
+  </body>
+</html>

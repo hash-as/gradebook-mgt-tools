@@ -180,7 +180,13 @@ test('all modal HTML files have unique DOM IDs and valid getElementById / runAct
     vm.runInContext(fs.readFileSync(path.join(SRC_DIR, file), 'utf8'), ctx, { filename: file });
   }
   const registry = vm.runInContext('ACTION_REGISTRY', ctx);
-  const modalFiles = ['ReviewDeckModal.html', 'PresetHubModal.html', 'SheetSyncHubModal.html', 'EmailPreviewModal.html'];
+  const modalFiles = [
+    'ReviewDeckModal.html',
+    'PresetHubModal.html',
+    'SheetSyncHubModal.html',
+    'EmailPreviewModal.html',
+    'StudentProfileModal.html',
+  ];
 
   for (const file of modalFiles) {
     const html = fs.readFileSync(path.join(SRC_DIR, file), 'utf8');

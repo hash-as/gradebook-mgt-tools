@@ -842,6 +842,18 @@
         }
       }
 
+      async function openStudentProfileModal() {
+        const btn = document.getElementById('studentProfileBtn');
+        if (btn) btn.disabled = true;
+        try {
+          await callBackend('showStudentProfileModal');
+        } catch (err) {
+          showToast('Error opening Student 360° Profile: ' + (err && err.message ? err.message : String(err)), 'error');
+        } finally {
+          if (btn) btn.disabled = false;
+        }
+      }
+
       async function cfgOpenSheetSyncHub() {
         const btn = document.getElementById('cfg-openSheetSyncBtn');
         const status = document.getElementById('cfg-sheetSyncStatus');
