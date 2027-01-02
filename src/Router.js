@@ -25,6 +25,8 @@ const ACTION_REGISTRY = {
 
   // Named Presets (PresetManager.js)
   getAllToolPresets: () => getAllToolPresets(),
+  getPresetAutoSyncSetting: () => getPresetAutoSyncSetting(),
+  setPresetAutoSyncSetting: (payload) => setPresetAutoSyncSetting(payload),
   saveToolPreset: (payload) => saveToolPreset(payload),
   renameToolPreset: (payload) => renameToolPreset(payload),
   setActiveToolPreset: (payload) => setActiveToolPreset(payload),

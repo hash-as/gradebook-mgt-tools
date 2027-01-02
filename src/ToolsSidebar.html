@@ -1071,6 +1071,11 @@
           <span class="sub-label" style="margin-bottom: 8px;">Manage, edit, and transfer presets between this workbook and Google Drive files.</span>
           <div id="cfg-driveMeta" class="drive-meta-bar">Checking Google Drive library&#x2026;</div>
 
+          <label class="checkbox-label" style="margin-bottom: 8px;" title="When checked, saving or renaming a preset (or adding Review Deck quick comments) automatically merges it into your Google Drive presets file.">
+            <input type="checkbox" id="cfg-autoSyncPresets" checked onchange="cfgToggleAutoSyncPresets()">
+            <span>Auto-save presets &amp; quick comments to Drive</span>
+          </label>
+
           <button type="button" class="btn btn-primary btn-full" id="cfg-openHubBtn" onclick="cfgOpenPresetHub()">Manage Presets Hub&#x2026;</button>
           <div id="cfg-presetStatus" class="status-box" style="margin-top: 8px; margin-bottom: 0;"></div>
 
@@ -3037,15 +3042,33 @@ Here is a summary of what I currently have recorded for your work in the course.
         const metaEl = document.getElementById('cfg-driveMeta');
         metaEl.textContent = 'Checking Google Drive library…';
         try {
-          const [summary] = await Promise.all([
+          const [summary, autoSync] = await Promise.all([
             callBackend('getDrivePresetsSummary'),
+            callBackend('getPresetAutoSyncSetting'),
             presetInitAll()
           ]);
           cfgDriveSummary = summary;
+          const cb = document.getElementById('cfg-autoSyncPresets');
+          if (cb && autoSync && typeof autoSync.enabled === 'boolean') {
+            cb.checked = autoSync.enabled;
+          }
           cfgRenderDriveMeta();
           presetRenderAll();
         } catch (err) {
           metaEl.innerHTML = '<span style="color:#d93025;">Error reading Drive: ' + escapeHtml(err.message) + '</span>';
+        }
+      }
+
+      async function cfgToggleAutoSyncPresets() {
+        const cb = document.getElementById('cfg-autoSyncPresets');
+        const status = document.getElementById('cfg-presetStatus');
+        try {
+          const res = await callBackend('setPresetAutoSyncSetting', { enabled: cb.checked });
+          status.innerHTML = res.enabled
+            ? '<span style="color:#137333;">Auto-save to Drive enabled.</span>'
+            : '<span style="color:#5f6368;">Auto-save to Drive paused (local only).</span>';
+        } catch (err) {
+          status.innerHTML = '<span style="color:#d93025;">Error: ' + escapeHtml(err.message) + '</span>';
         }
       }
 
@@ -3302,6 +3325,11 @@ Here is a summary of what I currently have recorded for your work in the course.
           const res = await callBackend('saveToolPreset', { tool, name: activeName, config });
           presetState[tool] = { activePreset: res.activePreset, presets: res.presets };
           presetRenderBar(tool);
+          if (res.driveSynced) {
+            saveBtn.textContent = '☁ ✓';
+            saveBtn.title = 'Saved locally & synced to Google Drive';
+            setTimeout(() => presetUpdateDirtyState(tool), 1800);
+          }
         } catch (err) {
           alert('Failed to save preset: ' + err.message);
           presetRenderBar(tool);

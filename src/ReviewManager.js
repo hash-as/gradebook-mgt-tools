@@ -52,6 +52,13 @@ function getQuickComments_(activityKey) {
       }
     } catch (_) {}
   }
+  // Fallback to Google Drive quick comments for this activity if not yet saved locally
+  if (typeof readQuickCommentsFromDrive_ === 'function') {
+    const fromDrive = readQuickCommentsFromDrive_(key);
+    if (Array.isArray(fromDrive) && fromDrive.length > 0) {
+      return fromDrive;
+    }
+  }
   // Fallback to legacy global quick comments if set
   const rawLegacy = props.getProperty(REVIEW_QUICK_COMMENTS_KEY_);
   if (rawLegacy) {
@@ -83,6 +90,9 @@ function saveQuickComments(payload) {
   }
   map[key] = cleaned;
   props.setProperty(REVIEW_QUICK_COMMENTS_MAP_KEY_, JSON.stringify(map));
+  if (typeof autoSyncQuickCommentsToDrive_ === 'function') {
+    autoSyncQuickCommentsToDrive_(key, cleaned);
+  }
   return { activityKey: key, comments: cleaned };
 }
 

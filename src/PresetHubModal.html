@@ -577,7 +577,11 @@
             total++;
             const entry = entries[name];
             const cfg = entry && entry.config ? entry.config : {};
-            const inOther = Boolean(otherEntries[name]);
+            const otherEntry = otherEntries[name] || null;
+            const inOther = Boolean(otherEntry);
+            const myMs = entry && entry.updatedAt ? Date.parse(entry.updatedAt) : 0;
+            const otherMs = otherEntry && otherEntry.updatedAt ? Date.parse(otherEntry.updatedAt) : 0;
+            const isNewer = inOther && myMs && otherMs && myMs > otherMs + 1000;
 
             const card = document.createElement('div');
             card.className = 'preset-card';
@@ -591,15 +595,31 @@
             nameEl.title = name;
 
             const tag = document.createElement('span');
-            tag.className = 'sync-tag ' + (inOther ? 'both' : 'only');
-            tag.textContent = inOther ? (isLocal ? 'In Drive' : 'In Workbook') : (isLocal ? 'Local only' : 'Drive only');
+            if (isNewer) {
+              tag.className = 'sync-tag both';
+              tag.style.background = '#fef7e0';
+              tag.style.color = '#b06000';
+              tag.textContent = isLocal ? 'Newer Here' : 'Newer in Drive';
+            } else {
+              tag.className = 'sync-tag ' + (inOther ? 'both' : 'only');
+              tag.textContent = inOther ? (isLocal ? 'In Drive' : 'In Workbook') : (isLocal ? 'Local only' : 'Drive only');
+            }
 
             top.appendChild(nameEl);
             top.appendChild(tag);
 
             const sum = document.createElement('div');
             sum.className = 'preset-summary';
-            sum.textContent = summarizePreset(tool, cfg);
+            const metaParts = [];
+            if (entry && entry.sourceWorkbook) metaParts.push(entry.sourceWorkbook);
+            if (entry && entry.updatedAt) {
+              const dt = new Date(entry.updatedAt);
+              if (!isNaN(dt.getTime())) {
+                metaParts.push(dt.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }));
+              }
+            }
+            const baseSum = summarizePreset(tool, cfg);
+            sum.textContent = metaParts.length > 0 ? `${metaParts.join(' · ')} — ${baseSum}` : baseSum;
             sum.title = sum.textContent;
 
             const actions = document.createElement('div');

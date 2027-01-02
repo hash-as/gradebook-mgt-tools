@@ -986,6 +986,18 @@ test('PresetManager transfers presets across workbooks via Google Drive (_Instit
   const savedB = plain(wbB.getDrivePresetsSummary());
   assert.equal(savedB.totalCount, 2);
 
+  // Auto-sync toggle can be paused cleanly
+  wbB.setPresetAutoSyncSetting({ enabled: false });
+  assert.equal(plain(wbB.getPresetAutoSyncSetting()).enabled, false);
+  const pausedRes = plain(wbB.saveToolPreset({ tool: 'email', name: 'Temp Only', config: { subject: 'Temp' } }));
+  assert.equal(pausedRes.driveSynced, false);
+  assert.equal(plain(wbB.getDrivePresetsSummary()).totalCount, 2);
+  wbB.setPresetAutoSyncSetting({ enabled: true });
+
+  // Quick comments auto-sync to Drive and can be read in another workbook
+  wbA.autoSyncQuickCommentsToDrive_('Reflections', ['Great reflection!', 'Add timeline']);
+  assert.deepEqual(plain(wbB.readQuickCommentsFromDrive_('Reflections')), ['Great reflection!', 'Add timeline']);
+
   // Workbook C selectively loads only EoS Reminder with resetCourseFields = true
   const wbC = makeWorkbookCtx();
   const loadedC = plain(
