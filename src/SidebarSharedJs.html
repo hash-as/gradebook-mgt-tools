@@ -647,6 +647,94 @@
         }
       }
 
+      // ==================== IN-TAB GUIDES ====================
+      const TOOL_GUIDE_COPY = {
+        gen: {
+          create: {
+            lead: 'Create individual student workbooks from your template &amp; log links.',
+            steps: [
+              'Pick your roster sheet, folder, and template workbook.',
+              'Optional: enable <strong>Auto-share</strong> to give students Editor access right away.',
+              'Click <strong>Preview</strong>, then <strong>Generate Workbooks</strong> (safe for late adds too).'
+            ]
+          },
+          share: {
+            lead: 'Manage student Drive access (share, change role, or revoke) on existing workbooks.',
+            steps: [
+              'Pick your action: Share, Change Role (e.g. Editor &rarr; Viewer), or Revoke Access.',
+              'Optional: use <strong>Only If</strong> or <strong>Selected rows only</strong> to target specific students.',
+              'Click <strong>Preview</strong>, then run the access update.'
+            ]
+          }
+        },
+        rv: {
+          pull_review: {
+            lead: 'Weekly round-trip: <strong>1.</strong> Pull answers &rarr; <strong>2.</strong> Review Deck &rarr; <strong>3.</strong> Push feedback.',
+            steps: [
+              'Pick your saved preset (or set Student Tab &amp; Pull columns once).',
+              'Change just <strong>Week / Row</strong> (e.g. <code>Week 8</code>) — weekly columns auto-match or create.',
+              'Click <strong>1. Pull Answers</strong>, write notes in <strong>2. Review Deck</strong>, then <strong>3. Push Feedback</strong>.'
+            ]
+          },
+          review_push: {
+            lead: 'Review work already in your sheet (e.g. links/notes) in Review Deck &amp; push feedback.',
+            steps: [
+              'Pick optional reference columns to display alongside each student in Review Deck.',
+              'Click <strong>1. Open Review Deck</strong> to read &amp; write feedback with Quick Comments.',
+              'Click <strong>2. Push Feedback</strong> (or enable instant push inside Review Deck).'
+            ]
+          }
+        },
+        col: {
+          workbooks: {
+            lead: 'One-way pull of fixed cells, Last Modified dates, or a Workbook Health Check.',
+            steps: [
+              'Choose what to pull: fixed cell(s), matched row(s), Last Modified, or Health Check.',
+              'Pick the source tab in the student workbook &amp; destination column(s) here.',
+              'Click <strong>Preview</strong>, then <strong>Collect from Students</strong>.'
+            ]
+          },
+          calendar: {
+            lead: 'Import Google Calendar bookings into your sheet &amp; 1-click email unbooked students.',
+            steps: [
+              'Enter your Bookable Schedule title (e.g. <code>EoS Check In</code>) and date range.',
+              'Pick the <strong>Booking Col</strong> where each student&#39;s latest slot should be written.',
+              'Click <strong>Sync Bookings</strong>, then click <strong>Email Unbooked Students &rarr;</strong>.'
+            ]
+          }
+        },
+        em: {
+          new: {
+            lead: 'Email personalized progress tables or cell-based notes via Gmail.',
+            steps: [
+              'Write your message (use <code>+ Insert column...</code> for <code>{{Column}}</code>) &amp; optional tables.',
+              'Click <strong>Recipients</strong> &amp; <strong>Preview</strong> (or <strong>Test</strong>) to check formatting before sending.',
+              'Click <strong>Send Emails</strong> (or check <strong>Save as Gmail Drafts</strong> first).'
+            ]
+          },
+          reply: {
+            lead: 'Reply inside each student&#39;s existing Gmail thread (for reminders &amp; follow-ups).',
+            steps: [
+              'Enter the subject keyword of the prior sent email to reply to.',
+              'Use <strong>Send Only If</strong> (e.g. <code>Booking Col is blank</code>) to target only who still needs a nudge.',
+              'Preview &amp; send (or schedule under <strong>Daily Auto-Reminders</strong>).'
+            ]
+          }
+        }
+      };
+
+      function updateToolGuide(prefix, mode) {
+        const map = TOOL_GUIDE_COPY[prefix];
+        const cfg = map && map[mode];
+        if (!cfg) return;
+        const leadEl = document.getElementById(`${prefix}-guideLead`);
+        const stepsEl = document.getElementById(`${prefix}-guideSteps`);
+        if (leadEl) leadEl.innerHTML = cfg.lead;
+        if (stepsEl) {
+          stepsEl.innerHTML = cfg.steps.map(s => `<li>${s}</li>`).join('');
+        }
+      }
+
       // ==================== SHARED COURSE DEFAULTS & PRESET TRANSFER ====================
       function cfgCollectDefaults() {
         return {

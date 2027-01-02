@@ -189,6 +189,48 @@
       }
 
       /* ==================== CARDS & COLLAPSIBLE SUMMARIES ==================== */
+      .tool-guide {
+        background: #f0f6ff;
+        border: 1px solid #d2e3fc;
+        border-radius: 7px;
+        margin-bottom: 8px;
+        font-size: 11px;
+        color: #1f3a5f;
+      }
+      .tool-guide summary {
+        list-style: none;
+        cursor: pointer;
+        padding: 6px 8px;
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 6px;
+        line-height: 1.35;
+        user-select: none;
+      }
+      .tool-guide summary::-webkit-details-marker { display: none; }
+      .tool-guide-lead {
+        flex: 1;
+        min-width: 0;
+      }
+      .tool-guide-toggle {
+        flex-shrink: 0;
+        font-size: 10px;
+        font-weight: 700;
+        color: #1a73e8;
+        white-space: nowrap;
+      }
+      .tool-guide-steps {
+        margin: 0;
+        padding: 0 10px 8px 22px;
+        border-top: 1px dashed #c6dafc;
+        padding-top: 6px;
+        color: #334155;
+        line-height: 1.45;
+      }
+      .tool-guide-steps li { margin-bottom: 3px; }
+      .tool-guide-steps li:last-child { margin-bottom: 0; }
+
       .card {
         background: #ffffff;
         border: 1px solid #e1e5eb;

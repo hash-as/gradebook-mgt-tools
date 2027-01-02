@@ -15,6 +15,7 @@
         document.getElementById('gen-view-share').style.display = isCreate ? 'none' : 'block';
         document.getElementById('gen-footer-create').style.display = isCreate ? 'flex' : 'none';
         document.getElementById('gen-footer-share').style.display = isCreate ? 'none' : 'flex';
+        updateToolGuide('gen', genCurrentMode);
         presetUpdateDirtyState('generator');
       }
 

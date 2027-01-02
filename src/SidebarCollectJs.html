@@ -20,6 +20,7 @@
         document.getElementById('col-footer-workbooks').style.display = isCal ? 'none' : 'flex';
         document.getElementById('col-footer-calendar').style.display = isCal ? 'block' : 'none';
         colSyncEmailColRowVisibility();
+        updateToolGuide('col', colCurrentMode);
         updateAllSummaryBadges();
         presetRenderBar('collect');
       }

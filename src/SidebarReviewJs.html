@@ -125,6 +125,7 @@
         document.getElementById('rv-fbSectionLabel').textContent = isDirect
           ? 'Feedback: Master → Student'
           : '4. Push Feedback: Master → Student';
+        updateToolGuide('rv', rvCurrentMode);
 
         presetRenderBar('review');
         if (!skipSave) {
