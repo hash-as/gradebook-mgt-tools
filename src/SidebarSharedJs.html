@@ -1245,6 +1245,92 @@
         presetRenderReadyCard(tool);
       }
 
+      // ==================== LIVE PLAIN-ENGLISH PREFLIGHT SUMMARIES ====================
+      function buildPreflightText(tool) {
+        try {
+          const adapter = getPresetAdapter(tool);
+          if (!adapter) return '';
+          const cfg = adapter.collect() || {};
+          const p = adapter.prefix;
+          const sheet = cfg.masterSheetName || cfg.studentSheetName || cfg.sheetName || '';
+          const scope = (cfg.selectedRowsOnly || cfg.selectedOnly)
+            ? 'highlighted rows only'
+            : (sheet ? `rows on "${sheet}"` : 'matching students');
+          const filterDesc = typeof formatFilterSummary === 'function' ? formatFilterSummary(p) : '';
+          const filterNote = filterDesc ? ` (filtered: ${filterDesc})` : '';
+
+          if (tool === 'generator') {
+            if (genCurrentMode === 'share') {
+              const act = cfg.shareAction || 'share';
+              const verb = act === 'revoke' ? 'Revoke access on' : act === 'change_role' ? `Change role (${cfg.shareRole || 'viewer'}) on` : `Share (${cfg.shareRole || 'editor'})`;
+              return `${verb} workbooks for ${scope}${filterNote}.`;
+            }
+            const shareNote = cfg.autoShareOnGenerate ? ` & auto-share as ${cfg.autoShareRole || 'editor'}` : '';
+            return `Generate missing workbooks for ${scope}${shareNote}${filterNote}.`;
+          }
+          if (tool === 'copysheet') {
+            const tabs = Array.isArray(cfg.templateSheets) && cfg.templateSheets.length
+              ? cfg.templateSheets
+              : (cfg.templateSheetName ? [cfg.templateSheetName] : []);
+            const tabText = tabs.length ? `${tabs.length} tab${tabs.length === 1 ? '' : 's'} (${tabs.slice(0, 2).join(', ')}${tabs.length > 2 ? '…' : ''})` : 'selected template tab(s)';
+            const skipNote = cfg.dateCol ? ', skipping already-copied rows' : '';
+            return `Copy ${tabText} to ${scope}${skipNote}${filterNote}.`;
+          }
+          if (tool === 'review') {
+            const rowLbl = cfg.weekLabel ? `"${cfg.weekLabel}"` : 'selected row';
+            const stTab = cfg.studentSheetName ? ` on "${cfg.studentSheetName}"` : '';
+            if (rvCurrentMode === 'review_push') {
+              return `Review ${scope}${filterNote} in Review Deck & push feedback${stTab}.`;
+            }
+            return `Pull ${rowLbl}${stTab}, review in Review Deck, and push feedback for ${scope}${filterNote}.`;
+          }
+          if (tool === 'feedback') {
+            const cnt = Array.isArray(cfg.pushItems) ? cfg.pushItems.length : 1;
+            const dest = cfg.destSheetName ? ` to "${cfg.destSheetName}"` : '';
+            const modeLabel = cfg.writeMode === 'append' ? 'append with date' : cfg.writeMode === 'skip' ? 'skip non-empty' : 'overwrite';
+            return `Push ${cnt} feedback col${cnt === 1 ? '' : 's'}${dest} (${modeLabel}) for ${scope}${filterNote}.`;
+          }
+          if (tool === 'collect') {
+            if (colCurrentMode === 'calendar') {
+              const title = cfg.titleFilter ? `"${cfg.titleFilter}"` : 'matching calendar events';
+              return `Sync ${title} bookings into ${scope}${filterNote}.`;
+            }
+            const m = cfg.extractMode || 'cell';
+            const what = m === 'health_check' ? 'Run Workbook Health Check' : m === 'last_modified' ? 'Pull Drive Last Modified dates' : `Pull from "${cfg.sourceSheetName || 'student tab'}"`;
+            return `${what} for ${scope}${filterNote}.`;
+          }
+          if (tool === 'email') {
+            const draftEl = document.getElementById('em-saveAsDraft');
+            const delivery = draftEl && draftEl.checked ? 'Save Gmail Drafts' : (emCurrentMode === 'reply' ? 'Send in-thread replies' : 'Send emails');
+            const skipNote = cfg.skipAlreadySent && cfg.dateCol ? ', skipping already-sent' : '';
+            return `${delivery} to ${scope}${skipNote}${filterNote}.`;
+          }
+        } catch (_) {}
+        return '';
+      }
+
+      function updatePreflightSummary(tool) {
+        const adapter = getPresetAdapter(tool);
+        if (!adapter) return;
+        const el = document.getElementById(adapter.prefix + '-preflight');
+        if (!el) return;
+        el.textContent = buildPreflightText(tool);
+      }
+
+      function updateAllPreflightSummaries() {
+        PRESET_TOOLS.forEach(updatePreflightSummary);
+      }
+
+      document.addEventListener('change', e => {
+        const panel = e.target && e.target.closest ? e.target.closest('.panel') : null;
+        if (!panel || !panel.id || !panel.id.startsWith('tab-')) return;
+        const tool = panel.id.slice(4);
+        if (PRESET_TOOLS.includes(tool)) {
+          updatePreflightSummary(tool);
+          presetRenderReadyCard(tool);
+        }
+      });
+
       function getPresetAdapter(tool) {
         const adapters = {
           generator: { prefix: 'gen', hasTemplate: true, collect: genCollectSettings, apply: genApplyConfig, subMode: () => 'default' },
@@ -1360,6 +1446,7 @@
         delBtn.disabled = !selectEl.value;
         presetUpdateDirtyState(tool);
         presetRenderReadyCard(tool);
+        updatePreflightSummary(tool);
       }
 
       function presetRenderAll() {
