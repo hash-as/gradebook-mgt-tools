@@ -154,6 +154,12 @@
         padding: 12px 16px;
         overflow: hidden;
       }
+      .deck-main.single-pane {
+        grid-template-columns: 1fr;
+        max-width: 760px;
+        width: 100%;
+        margin: 0 auto;
+      }
       .pane {
         background: #ffffff;
         border: 1px solid #e2e8f0;
@@ -479,10 +485,13 @@
       <div class="pane" id="deck-rightPane">
         <div class="pane-head">
           <div>
-            <div class="student-name" style="font-size: 13.5px;">Your Feedback</div>
+            <div class="student-name" id="deck-rightTitle" style="font-size: 14px;">Your Feedback</div>
             <div class="student-meta" id="deck-fbTargetMeta">Saved to master sheet</div>
           </div>
-          <span style="font-size: 10.5px; color: #64748b;">Ctrl+Enter = Save &amp; Next</span>
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <span class="pill-status pill-pending" id="deck-rightStatusPill" style="display: none;">—</span>
+            <span style="font-size: 10.5px; color: #64748b;">Ctrl+Enter = Save &amp; Next</span>
+          </div>
         </div>
         <div class="pane-body">
           <textarea id="deck-fbInput" class="fb-textarea" placeholder="Write feedback for this student…"></textarea>
@@ -623,14 +632,20 @@
           reviewed: 'Reviewed',
           all: 'All'
         };
+        const isSinglePane = Boolean(deckCtx && deckCtx.reviewMode === 'review_push' && (!deckCtx.pullCols || deckCtx.pullCols.length === 0));
         document.querySelectorAll('.fpill').forEach(btn => {
           const f = btn.dataset.filter;
+          if (isSinglePane && (f === 'no_answer' || f === 'has_answer')) {
+            btn.style.display = 'none';
+            return;
+          }
+          btn.style.display = 'inline-block';
           btn.textContent = `${labels[f]} (${counts[f]})`;
           btn.classList.toggle('active', f === currentFilter);
         });
 
         const fillBtn = document.getElementById('deck-fillMissingBtn');
-        if (missingNoFb > 0) {
+        if (!isSinglePane && missingNoFb > 0) {
           fillBtn.style.display = 'inline-flex';
           fillBtn.textContent = `Fill Missing (${missingNoFb})…`;
         } else {
@@ -826,7 +841,10 @@
           return;
         }
 
-        leftPane.style.display = 'flex';
+        const isSinglePane = Boolean(deckCtx && deckCtx.reviewMode === 'review_push' && (!deckCtx.pullCols || deckCtx.pullCols.length === 0));
+        const mainEl = document.getElementById('deck-main');
+        mainEl.classList.toggle('single-pane', isSinglePane);
+        leftPane.style.display = isSinglePane ? 'none' : 'flex';
         rightPane.style.display = 'flex';
 
         let student = list.find(s => s.row === currentRow);
@@ -848,24 +866,36 @@
           wbLink.style.display = 'none';
         }
 
+        const statusText = student.datePushed
+          ? `Pushed ${student.datePushed}`
+          : student.feedback.trim()
+            ? 'Saved in Sheet'
+            : (student.hasAnswer ? 'Needs Feedback' : 'No Submission');
+        const statusCls = student.datePushed
+          ? 'pill-status pill-pushed'
+          : student.feedback.trim()
+            ? 'pill-status pill-saved'
+            : 'pill-status pill-pending';
+
         const pill = document.getElementById('deck-statusPill');
-        if (student.datePushed) {
-          pill.textContent = `Pushed ${student.datePushed}`;
-          pill.className = 'pill-status pill-pushed';
-        } else if (student.feedback.trim()) {
-          pill.textContent = 'Saved in Sheet';
-          pill.className = 'pill-status pill-saved';
+        pill.textContent = statusText;
+        pill.className = statusCls;
+
+        const rightTitle = document.getElementById('deck-rightTitle');
+        const rightPill = document.getElementById('deck-rightStatusPill');
+        if (isSinglePane) {
+          rightTitle.textContent = `${student.name}  (${idx + 1} of ${list.length})`;
+          rightPill.textContent = statusText;
+          rightPill.className = statusCls;
+          rightPill.style.display = 'inline-block';
         } else {
-          pill.textContent = student.hasAnswer ? 'Needs Feedback' : 'No Submission';
-          pill.className = 'pill-status pill-pending';
+          rightTitle.textContent = 'Your Feedback';
+          rightPill.style.display = 'none';
         }
 
-        const ansBody = document.getElementById('deck-answersBody');
-        ansBody.innerHTML = '';
-        if ((student.answers || []).length === 0) {
-          ansBody.innerHTML =
-            '<div class="answer-card"><div class="answer-card-body answer-blank" style="padding:18px 14px;text-align:center;">Reviewing external work (no columns pulled).<br>Use <strong>Open Workbook &#x2197;</strong> above or watch/review externally while writing feedback on the right.</div></div>';
-        } else {
+        if (!isSinglePane) {
+          const ansBody = document.getElementById('deck-answersBody');
+          ansBody.innerHTML = '';
           (student.answers || []).forEach(a => {
             const card = document.createElement('div');
             card.className = 'answer-card';
