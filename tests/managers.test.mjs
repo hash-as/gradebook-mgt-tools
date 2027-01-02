@@ -2307,6 +2307,7 @@ test('ReviewManager resolves/creates weekly columns, pulls multi-cell answers, s
     ['Name', 'Workbook'],
     ['Alice Chen', '1ALICE_WB_ID_000000001'],
     ['Bob Patel', '1BOB_WB_ID_00000000002'],
+    ['Cara Diaz', '1CARA_WB_ID_000000003'],
   ]);
 
   const aliceTab = createMockSheet('Reflections', [
@@ -2384,9 +2385,9 @@ test('ReviewManager resolves/creates weekly columns, pulls multi-cell answers, s
     writeMode: 'overwrite',
   };
 
-  // 1. Preview & auto-create weekly columns
+  // 1. Preview & auto-create weekly columns (3 students != col 2 verifies readColumnIds_ arg order)
   const preview = plain(ctx.previewReviewTargets({ ...cfg, createMissing: true }));
-  assert.equal(preview.totalStudents, 2);
+  assert.equal(preview.totalStudents, 3);
   assert.equal(preview.columns.createdCount, 4);
   assert.equal(masterSheet._data[0][2], 'Week 7 Plan');
   assert.equal(masterSheet._data[0][3], 'Week 7 Reflection');
@@ -2428,7 +2429,7 @@ test('ReviewManager resolves/creates weekly columns, pulls multi-cell answers, s
   ctx.openReviewDeckDialog(cfg);
   assert.equal(openedDialogTitle, 'Review Deck — Week 7');
   const deckData = plain(ctx.getReviewDeckData());
-  assert.equal(deckData.students.length, 2);
+  assert.equal(deckData.students.length, 3);
   assert.equal(deckData.students[0].hasAnswer, true);
   assert.equal(deckData.students[1].hasAnswer, false);
 

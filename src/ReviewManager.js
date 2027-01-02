@@ -290,22 +290,31 @@ function scanReviewTargets_(sheet, cfg) {
   let wbUrls = [];
   if (!useRoster && cfg.workbookCol) {
     const wbColIdx = letterToColumn(cfg.workbookCol);
-    wbIds = readColumnIds_(sheet, startRow, wbColIdx, numRows);
-    wbUrls = readColumnUrls_(sheet, startRow, wbColIdx, numRows);
+    wbIds = readColumnIds_(sheet, startRow, numRows, wbColIdx, allDisplay);
+    wbUrls = readColumnUrls_(sheet, startRow, numRows, wbColIdx, allDisplay);
   }
 
   const selectedSet = cfg.selectedOnly ? getSelectedRowSet_(sheet) : null;
   const targets = [];
+  let skippedFilter = 0;
+  let skippedNoName = 0;
+  let skippedNoWorkbook = 0;
 
   for (let i = 0; i < numRows; i++) {
     const rowNum = startRow + i;
     if (selectedSet && !selectedSet.has(rowNum)) continue;
 
     const rowArr = allDisplay[i] || [];
-    if (!rowMatchesColumnFilter_(rowArr, cfg)) continue;
+    if (!rowMatchesColumnFilter_(rowArr, cfg)) {
+      skippedFilter++;
+      continue;
+    }
 
     const name = String(rowArr[nameColIdx - 1] || '').trim();
-    if (!name) continue;
+    if (!name) {
+      skippedNoName++;
+      continue;
+    }
 
     let workbookId = '';
     let workbookUrl = '';
@@ -320,7 +329,10 @@ function scanReviewTargets_(sheet, cfg) {
       workbookUrl = wbUrls[i] || (workbookId ? `https://docs.google.com/spreadsheets/d/${workbookId}/edit` : '');
     }
 
-    if (!workbookId) continue;
+    if (!workbookId) {
+      skippedNoWorkbook++;
+      continue;
+    }
 
     targets.push({
       row: rowNum,
@@ -330,6 +342,14 @@ function scanReviewTargets_(sheet, cfg) {
     });
   }
 
+  targets._stats = {
+    rowsScanned: numRows,
+    skippedFilter: skippedFilter,
+    skippedNoName: skippedNoName,
+    skippedNoWorkbook: skippedNoWorkbook,
+    useRoster: useRoster,
+    workbookCol: cfg.workbookCol || '',
+  };
   return targets;
 }
 
@@ -341,12 +361,29 @@ function previewReviewTargets(payload) {
 
   const cols = resolveReviewColumns_(sheet, cfg, Boolean(cfg.createMissing));
   const targets = scanReviewTargets_(sheet, cfg);
+  const stats = targets._stats || {};
+
+  let diagnostic = '';
+  if (targets.length === 0) {
+    if (cfg.selectedOnly) {
+      diagnostic = 'No highlighted student rows matched. Highlight student rows or uncheck "Selected rows only".';
+    } else if (stats.skippedNoWorkbook > 0) {
+      diagnostic = stats.useRoster
+        ? `${stats.skippedNoWorkbook} student(s) had no matching workbook in your Central Roster.`
+        : `${stats.skippedNoWorkbook} student(s) had no valid Workbook URL/ID in Col ${stats.workbookCol || '?'}. Open "Sheet & Columns" to pick the right Workbook column (or Central Roster).`;
+    } else if (stats.skippedFilter > 0) {
+      diagnostic = `All ${stats.skippedFilter} row(s) were excluded by your "Only Include If" filter.`;
+    } else {
+      diagnostic = 'No student names found in the selected sheet / row range.';
+    }
+  }
 
   return {
     masterSheetName: sheet.getName(),
     totalStudents: targets.length,
     targets: targets,
     columns: cols,
+    diagnostic: diagnostic,
   };
 }
 

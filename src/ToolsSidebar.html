@@ -1204,67 +1204,70 @@
 
         <div class="card">
           <div class="card-header">
-            <div class="card-title">Student Activity &amp; Row</div>
+            <div class="card-title">Weekly Review</div>
             <button type="button" class="mini-btn subtle" onclick="rvLoadTemplateMeta(true)" title="Reload tabs, columns &amp; rows from your Student Template Workbook">&#x21bb; Template</button>
           </div>
 
           <div class="form-group">
-            <label for="rv-studentTabSelect">Student Tab <span class="help-tip" tabindex="0" data-tip="Loaded from your Student Template Workbook in Settings. You can also type a custom tab name if needed.">?</span></label>
+            <label for="rv-studentTabSelect">1. Student Tab</label>
             <select id="rv-studentTabSelect"><option value="">Loading from Template...</option></select>
             <input type="text" id="rv-studentSheetName" placeholder="Or type custom tab name..." style="margin-top: 4px; display: none;">
           </div>
 
-          <div class="row-flex form-group">
-            <div style="flex: 2;">
-              <label for="rv-matchColSelect">Match Col <span class="help-tip" tabindex="0" data-tip="Column in the student tab that lists the week/row labels (e.g. A — Week).">?</span></label>
-              <select id="rv-matchColSelect"><option value="A">A</option></select>
-            </div>
-            <div style="flex: 1;">
-              <label for="rv-tplHeaderRow">Tab Header Row</label>
-              <input type="number" id="rv-tplHeaderRow" value="1" min="1">
-            </div>
-          </div>
-
-          <div class="form-group" style="margin-bottom: 0;">
-            <label for="rv-weekRowSelect">Student Row to Review <span class="help-tip" tabindex="0" data-tip="Pick the exact row from your student template (e.g. Week 7: 10/19-10/25). Matches both exact text and short prefix.">?</span></label>
-            <select id="rv-weekRowSelect"><option value="">-- Pick row or type below --</option></select>
-            <input type="text" id="rv-weekLabel" placeholder="e.g. Week 7: 10/19-10/25" style="margin-top: 4px;">
-          </div>
-        </div>
-
-        <div class="card">
-          <div class="card-header">
-            <div class="card-title">Column Mapping</div>
-            <button type="button" class="mini-btn subtle" onclick="rvCheckColumns(true)" title="Create any missing Auto columns on your master sheet now">Create Cols</button>
-          </div>
-
           <div class="form-group">
-            <label for="rv-masterPrefix">Master Column Prefix (for Auto) <span class="help-tip" tabindex="0" data-tip="Short prefix used when a column below is set to 'Auto' (e.g. W7 or Week 7). Auto-fills when you pick a Student Row, or pick existing Master Columns directly below.">?</span></label>
-            <input type="text" id="rv-masterPrefix" placeholder="e.g. W7 or Week 7">
+            <label for="rv-weekRowSelect">2. Week / Row to Review</label>
+            <select id="rv-weekRowSelect"><option value="">-- Pick row from template --</option></select>
+            <input type="text" id="rv-weekLabel" placeholder="e.g. Week 7: 10/19-10/25" style="margin-top: 4px; display: none;">
           </div>
 
           <div style="margin-top: 8px; border-top: 1px solid #eef1f5; padding-top: 8px;">
             <div class="card-header" style="margin-bottom: 5px;">
-              <label style="margin: 0;">Pull From Student &rarr; Master</label>
-              <button type="button" class="mini-btn" onclick="rvAddPullRow()">+ Add Cell</button>
+              <label style="margin: 0;">3. Pull Student &rarr; Master</label>
+              <button type="button" class="mini-btn" onclick="rvAddPullRow()">+ Add</button>
             </div>
             <div id="rv-pullRows"></div>
           </div>
 
           <div style="margin-top: 8px; border-top: 1px solid #eef1f5; padding-top: 8px;">
-            <label style="margin-bottom: 5px;">Push Feedback: Master &rarr; Student</label>
-            <div class="form-group">
-              <label for="rv-feedbackMasterCol" style="font-weight: 400; font-size: 10.5px;">Master Feedback Col</label>
-              <select id="rv-feedbackMasterCol"><option value="">&#x2605; Auto (by prefix)</option></select>
+            <label style="margin-bottom: 5px;">4. Push Feedback: Master &rarr; Student</label>
+            <div class="form-group" style="margin-bottom: 5px;">
+              <select id="rv-feedbackMasterCol" title="Master Feedback column (pick existing or Auto-create)"><option value="">&#x2605; Auto-create by prefix</option></select>
               <input type="text" id="rv-feedbackPattern" value="{{Prefix}} Feedback" placeholder="{{Prefix}} Feedback" style="margin-top: 4px;">
             </div>
+            <div class="form-group" style="margin-bottom: 0;">
+              <select id="rv-studentFeedbackCol" title="Destination column in student workbook"><option value="D">D</option></select>
+            </div>
+          </div>
+
+          <div id="rv-colPreview" class="rv-col-summary">Pick a Week / Row above to get started.</div>
+        </div>
+
+        <details class="collapse-card">
+          <summary>
+            <span class="sum-left"><span class="sum-chevron">&#x25B8;</span> Advanced Options</span>
+            <span class="sum-meta">Match col, prefix, dates</span>
+          </summary>
+          <div class="collapse-body">
+            <div class="row-flex form-group">
+              <div style="flex: 2;">
+                <label for="rv-matchColSelect">Match Col</label>
+                <select id="rv-matchColSelect"><option value="A">A</option></select>
+              </div>
+              <div style="flex: 1;">
+                <label for="rv-tplHeaderRow">Tab Header Row</label>
+                <input type="number" id="rv-tplHeaderRow" value="1" min="1">
+              </div>
+            </div>
             <div class="form-group">
-              <label for="rv-studentFeedbackCol" style="font-weight: 400; font-size: 10.5px;">Student Feedback Col</label>
-              <select id="rv-studentFeedbackCol"><option value="D">D</option></select>
+              <label for="rv-masterPrefix">Auto-Create Column Prefix</label>
+              <div class="row-flex">
+                <div style="flex: 2;"><input type="text" id="rv-masterPrefix" placeholder="e.g. W7 or Week 7"></div>
+                <div style="flex: 1;"><button type="button" class="btn btn-secondary btn-full" style="padding: 5px 6px; font-size: 11px;" onclick="rvCheckColumns(true)">Create Cols</button></div>
+              </div>
             </div>
             <div class="row-flex form-group">
               <div style="flex: 1;">
-                <label for="rv-writeMode" style="font-weight: 400; font-size: 10.5px;">Write Mode</label>
+                <label for="rv-writeMode">Write Mode</label>
                 <select id="rv-writeMode">
                   <option value="overwrite">Overwrite</option>
                   <option value="append">Append [MM/dd]</option>
@@ -1272,19 +1275,17 @@
                 </select>
               </div>
               <div style="flex: 1;">
-                <label for="rv-studentDateCol" style="font-weight: 400; font-size: 10.5px;">Student Date Col (Opt)</label>
+                <label for="rv-studentDateCol">Student Date Col</label>
                 <select id="rv-studentDateCol"><option value="">(None)</option></select>
               </div>
             </div>
             <div class="form-group" style="margin-bottom: 0;">
-              <label for="rv-datePushedMasterCol" style="font-weight: 400; font-size: 10.5px;">Master Date Pushed Col (Opt)</label>
+              <label for="rv-datePushedMasterCol">Master Date Pushed Col</label>
               <select id="rv-datePushedMasterCol"><option value="">(None)</option></select>
               <input type="text" id="rv-datePushedPattern" placeholder="e.g. {{Prefix}} Pushed" style="margin-top: 4px; display: none;">
             </div>
           </div>
-
-          <div id="rv-colPreview" class="rv-col-summary">Pick a Student Row to preview columns.</div>
-        </div>
+        </details>
       </div>
 
       <div class="panel-footer">
@@ -6890,7 +6891,8 @@ Here is a summary of what I currently have recorded for your work in the course.
           );
 
           const rowSel = document.getElementById('rv-weekRowSelect');
-          const curWeek = document.getElementById('rv-weekLabel').value.trim();
+          const weekInp = document.getElementById('rv-weekLabel');
+          const curWeek = weekInp.value.trim();
           rowSel.innerHTML = '<option value="">-- Pick row from template --</option>';
           (rvTplMeta.rowLabels || []).forEach(lbl => {
             const opt = document.createElement('option');
@@ -6898,8 +6900,22 @@ Here is a summary of what I currently have recorded for your work in the course.
             opt.text = lbl;
             rowSel.appendChild(opt);
           });
+          const customRowOpt = document.createElement('option');
+          customRowOpt.value = '__CUSTOM__';
+          customRowOpt.text = '(Type custom row label...)';
+          rowSel.appendChild(customRowOpt);
+
           if (curWeek && (rvTplMeta.rowLabels || []).includes(curWeek)) {
             rowSel.value = curWeek;
+            weekInp.style.display = 'none';
+          } else if (curWeek) {
+            rowSel.value = '__CUSTOM__';
+            weekInp.style.display = 'block';
+          } else if ((rvTplMeta.rowLabels || []).length === 0) {
+            rowSel.value = '__CUSTOM__';
+            weekInp.style.display = 'block';
+          } else {
+            weekInp.style.display = 'none';
           }
 
           rvRefreshPullRowDropdowns();
@@ -7091,7 +7107,7 @@ Here is a summary of what I currently have recorded for your work in the course.
           const pullCols = (preview.columns && preview.columns.pullCols) || [];
 
           if (targets.length === 0) {
-            statusDiv.innerHTML = '<span style="color:#b06000;">No matching students found.</span>';
+            statusDiv.innerHTML = `<span style="color:#b06000;">${escapeHtml(preview.diagnostic || 'No matching students found.')}</span>`;
             return;
           }
           if (pullCols.length === 0) {
@@ -7161,7 +7177,7 @@ Here is a summary of what I currently have recorded for your work in the course.
           const dateCol = preview.columns && preview.columns.datePushedCol;
 
           if (targets.length === 0) {
-            statusDiv.innerHTML = '<span style="color:#b06000;">No matching students found.</span>';
+            statusDiv.innerHTML = `<span style="color:#b06000;">${escapeHtml(preview.diagnostic || 'No matching students found.')}</span>`;
             return;
           }
           if (!fbCol || !fbCol.colIndex) {
@@ -7287,8 +7303,15 @@ Here is a summary of what I currently have recorded for your work in the course.
           rvSaveSettings();
         });
         document.getElementById('rv-weekRowSelect').addEventListener('change', e => {
+          const weekInp = document.getElementById('rv-weekLabel');
+          if (e.target.value === '__CUSTOM__') {
+            weekInp.style.display = 'block';
+            weekInp.focus();
+            return;
+          }
+          weekInp.style.display = 'none';
           if (!e.target.value) return;
-          document.getElementById('rv-weekLabel').value = e.target.value;
+          weekInp.value = e.target.value;
           const prefixEl = document.getElementById('rv-masterPrefix');
           prefixEl.value = rvSuggestPrefixFromRow(e.target.value, prefixEl.value);
           rvSaveSettings();
