@@ -420,3 +420,21 @@ function findStudentTargetSheet_(studentSs, gidRaw, sheetNameRaw) {
   }
   return null;
 }
+
+/**
+ * Chunked Collect: processes a small batch of 4–5 students in a single Apps Script call.
+ */
+function collectFromStudentChunk(options) {
+  const opts = options || {};
+  const students = Array.isArray(opts.students) ? opts.students : [];
+  const results = students.map(s => {
+    const res = collectFromSingleStudent(Object.assign({}, opts, { currentRow: s.row }));
+    return {
+      row: s.row,
+      name: s.name,
+      success: res && res.success ? 1 : 0,
+      errors: (res && res.errors) || [],
+    };
+  });
+  return { results: results };
+}

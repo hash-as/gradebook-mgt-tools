@@ -248,6 +248,88 @@ function copyTemplateSheetToSingleStudent(options) {
 }
 
 /**
+ * Chunked copy: opens the Template Workbook ONCE and copies selected template sheet(s)
+ * into a small batch of 4–5 student workbooks in a single Apps Script execution.
+ */
+function copyTemplateSheetToStudentChunk(options) {
+  const opts = options || {};
+  const students = Array.isArray(opts.students) ? opts.students : [];
+  if (students.length === 0) return { results: [] };
+
+  const templateId = extractId_(opts.templateId);
+  if (!templateId) {
+    return {
+      results: students.map(s => ({
+        row: s.row,
+        name: s.name,
+        success: 0,
+        errors: [`Row ${s.row}: Valid Template Workbook URL or ID is required.`],
+      })),
+    };
+  }
+
+  const targetGids = resolveCopySheetIds_(opts);
+  const templateSs = SpreadsheetApp.openById(templateId);
+  const allTemplateSheets = templateSs.getSheets();
+  const templateSheets = targetGids
+    .map(gid => allTemplateSheets.find(s => s.getSheetId() === gid))
+    .filter(Boolean);
+
+  if (templateSheets.length === 0) {
+    return {
+      results: students.map(s => ({
+        row: s.row,
+        name: s.name,
+        success: 0,
+        errors: [`Row ${s.row}: Could not find selected sheet(s) in Template Workbook.`],
+      })),
+    };
+  }
+
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const rosterSheet = ss.getSheetByName(opts.studentSheetName) || ss.getActiveSheet();
+  const dateColIdx = opts.dateCol ? letterToColumn(opts.dateCol) : 0;
+  const moveFirst = opts.tabPosition === 'first';
+  const results = [];
+
+  for (let i = 0; i < students.length; i++) {
+    const s = students[i];
+    const rowNum = parseInt(s.row, 10);
+    const studentId = String(s.id || '').trim();
+    if (!studentId) {
+      results.push({ row: rowNum, name: s.name, success: 0, skipped: 1, errors: [] });
+      continue;
+    }
+    try {
+      const studentSs = SpreadsheetApp.openById(studentId);
+      const errors = [];
+      let copiedAny = false;
+      templateSheets.forEach((tplSheet, idx) => {
+        const res = copySingleSheetIntoOpenWorkbook_(
+          tplSheet,
+          studentSs,
+          tplSheet.getName(),
+          tplSheet.getSheetId(),
+          rowNum,
+          opts,
+          moveFirst ? idx + 1 : 0
+        );
+        if (res.success) copiedAny = true;
+        if (res.errors && res.errors.length) errors.push.apply(errors, res.errors);
+      });
+      if (copiedAny && dateColIdx) {
+        rosterSheet.getRange(rowNum, dateColIdx).setValue(formatTimestamp_());
+      }
+      results.push({ row: rowNum, name: s.name, success: copiedAny ? 1 : 0, errors: errors });
+    } catch (e) {
+      results.push({ row: rowNum, name: s.name, success: 0, errors: [`Row ${rowNum} (${s.name}): Failed - ${e.message}`] });
+    }
+  }
+
+  return { results: results };
+}
+
+/**
  * Legacy single-call copy across all rows in range (kept for backwards compatibility).
  */
 function copyTemplateSheetToStudents(options) {

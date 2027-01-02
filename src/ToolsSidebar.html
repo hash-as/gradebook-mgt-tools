@@ -2678,6 +2678,9 @@ Here is a summary of what I currently have recorded for your work in the course.
         document.querySelectorAll('.panel').forEach(panel => {
           panel.classList.toggle('active', panel.id === 'tab-' + target);
         });
+        if (target === 'review' && typeof rvEnsureTemplateMetaLoaded === 'function') {
+          rvEnsureTemplateMetaLoaded();
+        }
       }
 
       function toggleSettingsPanel() {
@@ -2895,6 +2898,139 @@ Here is a summary of what I currently have recorded for your work in the course.
         return { successCount, processedCount, cancelled, errors, failedItems };
       }
 
+      /**
+       * Shared in-session cache for Student Template Workbook tab lists so switching
+       * between Setup (Copy), Push, and Pull never re-opens the template workbook.
+       */
+      const sharedTemplateSheetsCache = {};
+
+      async function fetchTemplateSheetDetailsCached(templateId, { forceRefresh = false } = {}) {
+        const key = String(templateId || '').trim();
+        if (!key) return [];
+        if (!forceRefresh && sharedTemplateSheetsCache[key]) {
+          return sharedTemplateSheetsCache[key];
+        }
+        const sheets = (await callBackend('getTemplateSheetDetails', key)) || [];
+        sharedTemplateSheetsCache[key] = sheets;
+        return sheets;
+      }
+
+      /**
+       * Chunked batch runner: sends 4 students per Apps Script call (cutting round-trip
+       * overhead 3–4x) while preserving live progress bar, Stop button, and individual
+       * student Retry Failed.
+       */
+      async function runChunkedBatchWithProgress({
+        items,
+        chunkSize = 4,
+        statusDiv,
+        panelSelector,
+        actionLabel,
+        doneVerb,
+        formatItemLabel,
+        processChunk,
+        onComplete
+      }) {
+        let cancelled = false;
+        let successCount = 0;
+        let processedCount = 0;
+        let errors = [];
+        const failedItems = [];
+
+        const renderProgress = (startIdx, endIdx, label) => {
+          const pct = Math.round((startIdx / items.length) * 100);
+          const rangeLabel = startIdx + 1 === endIdx ? `${startIdx + 1}` : `${startIdx + 1}–${endIdx}`;
+          statusDiv.innerHTML = `
+            <div class="progress-header">
+              <strong style="color:#1a73e8;">${escapeHtml(actionLabel)} ${rangeLabel} of ${items.length}</strong>
+              <button type="button" class="stop-btn js-stop-btn">${cancelled ? 'Stopping...' : 'Stop'}</button>
+            </div>
+            <div style="font-size:10.5px; color:#5f6368;">${escapeHtml(label)}</div>
+            <div class="progress-track"><div class="progress-fill" style="width:${pct}%;"></div></div>`;
+          const stopBtn = statusDiv.querySelector('.js-stop-btn');
+          if (stopBtn) {
+            stopBtn.disabled = cancelled;
+            stopBtn.addEventListener('click', () => {
+              cancelled = true;
+              stopBtn.disabled = true;
+              stopBtn.textContent = 'Stopping...';
+            });
+          }
+        };
+
+        for (let i = 0; i < items.length; i += chunkSize) {
+          if (cancelled) break;
+          const chunk = items.slice(i, i + chunkSize);
+          const endIdx = i + chunk.length;
+          renderProgress(i, endIdx, chunk.map(formatItemLabel).join(', '));
+
+          try {
+            const res = await processChunk(chunk);
+            const results = (res && Array.isArray(res.results)) ? res.results : [];
+            chunk.forEach((item, k) => {
+              const r = results[k];
+              if (r && r.success) {
+                successCount++;
+              } else if (r && r.errors && r.errors.length) {
+                errors = errors.concat(r.errors);
+                failedItems.push(item);
+              } else if (!r) {
+                errors.push(`${formatItemLabel(item)}: No result returned`);
+                failedItems.push(item);
+              }
+            });
+          } catch (err) {
+            chunk.forEach(item => {
+              errors.push(`${formatItemLabel(item)}: ${err.message}`);
+              failedItems.push(item);
+            });
+          }
+          processedCount += chunk.length;
+        }
+
+        let summaryHtml = cancelled
+          ? `<span style="color:#b06000;"><strong>Stopped.</strong> ${escapeHtml(doneVerb)} ${successCount} of ${processedCount} processed (${items.length} total).</span>`
+          : `<span style="color:#137333;"><strong>Complete!</strong> ${escapeHtml(doneVerb)} ${successCount} of ${items.length}.</span>`;
+
+        if (errors.length > 0) {
+          summaryHtml +=
+            `<br><br><span style="color:#d93025;"><strong>Errors (${errors.length}):</strong></span><br>` +
+            errors.map(escapeHtml).join('<br>');
+        }
+        statusDiv.innerHTML = summaryHtml;
+
+        if (failedItems.length > 0 && panelSelector) {
+          const retryBtn = document.createElement('button');
+          retryBtn.type = 'button';
+          retryBtn.className = 'retry-btn';
+          retryBtn.textContent = `Retry Failed (${failedItems.length})`;
+          retryBtn.addEventListener('click', () => {
+            withPanelLock(panelSelector, async () => {
+              await runChunkedBatchWithProgress({
+                items: failedItems,
+                chunkSize: Math.min(chunkSize, 2),
+                statusDiv,
+                panelSelector,
+                actionLabel: `Retrying (${actionLabel})`,
+                doneVerb,
+                formatItemLabel,
+                processChunk,
+                onComplete
+              });
+            });
+          });
+          statusDiv.appendChild(retryBtn);
+        }
+
+        if (typeof onComplete === 'function') {
+          try {
+            await onComplete({ successCount, processedCount, cancelled, errors, failedItems });
+          } catch (e) {}
+        }
+
+        return { successCount, processedCount, cancelled, errors, failedItems };
+      }
+
       // ==================== SHARED COURSE DEFAULTS & PRESET TRANSFER ====================
       function cfgCollectDefaults() {
         return {
@@ -2944,9 +3080,9 @@ Here is a summary of what I currently have recorded for your work in the course.
         } catch (err) {}
       }
 
-      async function cfgInit() {
+      async function cfgInit(boot) {
         try {
-          const saved = await callBackend('getCourseDefaults');
+          const saved = (boot && boot.courseDefaults) || (await callBackend('getCourseDefaults'));
           sharedCourseDefaults = saved || {};
           document.getElementById('cfg-templateId').value = saved.templateId || '';
           const rosterSel = document.getElementById('cfg-rosterSheetName');
@@ -3701,13 +3837,16 @@ Here is a summary of what I currently have recorded for your work in the course.
         if (saveAfter) genSaveSettings();
       }
 
-      async function genInit() {
+      async function genInit(boot) {
         const select = document.getElementById('gen-sheetName');
         try {
-          const [info, saved] = await Promise.all([
-            callBackend('getSheetInfo'),
-            callBackend('getSettings')
-          ]);
+          let info, saved;
+          if (boot && boot.sheetInfo && boot.saved) {
+            info = boot.sheetInfo;
+            saved = boot.saved.generator || {};
+          } else {
+            [info, saved] = await Promise.all([callBackend('getSheetInfo'), callBackend('getSettings')]);
+          }
           const fallbackSheet = (saved && saved.sheetName) || info.activeSheet;
           populateSheetDropdown(select, info.sheets, fallbackSheet);
           await genApplyConfig(saved || {}, { saveAfter: false });
@@ -4077,7 +4216,7 @@ Here is a summary of what I currently have recorded for your work in the course.
         select.disabled = true;
 
         try {
-          const sheets = await callBackend('getTemplateSheetDetails', templateId);
+          const sheets = await fetchTemplateSheetDetailsCached(templateId);
           select.innerHTML = '<option value="">-- Choose a target sheet --</option>';
           (sheets || []).forEach(s => {
             const opt = document.createElement('option');
@@ -4124,10 +4263,10 @@ Here is a summary of what I currently have recorded for your work in the course.
         if (saveAfter) fbSaveSettings();
       }
 
-      async function fbInit() {
+      async function fbInit(boot) {
         const select = document.getElementById('fb-studentSheetSelect');
         try {
-          const saved = await callBackend('getSavedFeedbackSettings');
+          const saved = (boot && boot.saved && boot.saved.feedback) || (await callBackend('getSavedFeedbackSettings'));
           if (!saved) return;
           const fallbackSheet = saved.studentSheetName || saved.activeSheet;
           populateSheetDropdown(select, saved.sheets, fallbackSheet);
@@ -4423,10 +4562,10 @@ Here is a summary of what I currently have recorded for your work in the course.
         if (saveAfter) csSaveSettings();
       }
 
-      async function csInit() {
+      async function csInit(boot) {
         const select = document.getElementById('cs-studentSheetSelect');
         try {
-          const saved = await callBackend('getSavedCopySheetSettings');
+          const saved = (boot && boot.saved && boot.saved.copysheet) || (await callBackend('getSavedCopySheetSettings'));
           if (!saved) return;
           const fallbackSheet = saved.studentSheetName || saved.activeSheet;
           populateSheetDropdown(select, saved.sheets, fallbackSheet);
@@ -4455,7 +4594,7 @@ Here is a summary of what I currently have recorded for your work in the course.
         statusDiv.textContent = 'Fetching template sheets...';
 
         try {
-          const sheets = await callBackend('getTemplateSheetDetails', id);
+          const sheets = await fetchTemplateSheetDetailsCached(id, { forceRefresh: false });
           csTemplateSheetsData = sheets || [];
           const validIds = new Set(csTemplateSheetsData.map(s => String(s.id)));
           csSelectedSheetIds = csSelectedSheetIds.filter(gid => validIds.has(String(gid)));
@@ -4550,17 +4689,18 @@ Here is a summary of what I currently have recorded for your work in the course.
               return;
             }
 
-            await runBatchWithProgress({
+            await runChunkedBatchWithProgress({
               items: preview.students,
+              chunkSize: 4,
               statusDiv: statusDiv,
               panelSelector: '#tab-copysheet',
               actionLabel: options.sheetIds.length > 1 ? `Copying ${options.sheetIds.length} sheets` : 'Copying sheet',
               doneVerb: options.sheetIds.length > 1 ? `Copied ${options.sheetIds.length} sheets to` : 'Copied sheet to',
               formatItemLabel: s => `Row ${s.row}: ${s.name}`,
-              processItem: s =>
+              processChunk: chunk =>
                 callBackend(
-                  'copyTemplateSheetToSingleStudent',
-                  Object.assign({}, options, { currentRow: s.row, studentWorkbookId: s.id })
+                  'copyTemplateSheetToStudentChunk',
+                  Object.assign({}, options, { students: chunk })
                 )
             });
           } catch (err) {
@@ -5277,15 +5417,19 @@ Here is a summary of what I currently have recorded for your work in the course.
         if (saveAfter) emSaveSettings();
       }
 
-      async function emInit() {
+      async function emInit(boot) {
         const sheetSelect = document.getElementById('em-sheetName');
         try {
-          const saved = await callBackend('getSavedEmailSettings');
+          const saved = (boot && boot.saved && boot.saved.email) || (await callBackend('getSavedEmailSettings'));
           if (!saved) return;
 
           const fallbackSheet = saved.sheetName || saved.activeSheet;
           populateSheetDropdown(sheetSelect, saved.sheets, fallbackSheet);
-          emUpdateQuotaDisplay(saved.remainingQuota);
+          if (saved.remainingQuota !== undefined) {
+            emUpdateQuotaDisplay(saved.remainingQuota);
+          } else {
+            callBackend('getEmailQuota').then(q => emUpdateQuotaDisplay(q && q.remaining)).catch(() => {});
+          }
           await emApplyConfig(saved, { saveAfter: false, defaultUserEmail: saved.userEmail || '' });
         } catch (err) {
           sheetSelect.innerHTML = '<option>Error loading sheets</option>';
@@ -6135,7 +6279,7 @@ Here is a summary of what I currently have recorded for your work in the course.
         select.disabled = true;
 
         try {
-          const sheets = await callBackend('getTemplateSheetDetails', templateId);
+          const sheets = await fetchTemplateSheetDetailsCached(templateId);
           select.innerHTML = '<option value="">-- Choose a source sheet --</option>';
           (sheets || []).forEach(s => {
             const opt = document.createElement('option');
@@ -6189,10 +6333,10 @@ Here is a summary of what I currently have recorded for your work in the course.
         if (saveAfter) colSaveSettings();
       }
 
-      async function colInit() {
+      async function colInit(boot) {
         const select = document.getElementById('col-studentSheetSelect');
         try {
-          const saved = await callBackend('getSavedCollectSettings');
+          const saved = (boot && boot.saved && boot.saved.collect) || (await callBackend('getSavedCollectSettings'));
           if (!saved) return;
           const fallbackSheet = saved.studentSheetName || saved.activeSheet;
           populateSheetDropdown(select, saved.sheets, fallbackSheet);
@@ -6521,15 +6665,16 @@ Here is a summary of what I currently have recorded for your work in the course.
               return;
             }
 
-            await runBatchWithProgress({
+            await runChunkedBatchWithProgress({
               items: scan.students,
+              chunkSize: 4,
               statusDiv: statusDiv,
               panelSelector: '#tab-collect',
               actionLabel: options.extractMode === 'health_check' ? 'Checking' : 'Collecting',
               doneVerb: options.extractMode === 'health_check' ? 'Checked' : 'Collected from',
               formatItemLabel: s => `Row ${s.row}: ${s.name}`,
-              processItem: s =>
-                callBackend('collectFromSingleStudent', Object.assign({}, options, { currentRow: s.row }))
+              processChunk: chunk =>
+                callBackend('collectFromStudentChunk', Object.assign({}, options, { students: chunk }))
             });
           } catch (err) {
             statusDiv.innerHTML = `<span style="color:#d93025;">Error: ${escapeHtml(err.message)}</span>`;
@@ -7178,7 +7323,6 @@ Here is a summary of what I currently have recorded for your work in the course.
         rvPopulateStudentColSelect(document.getElementById('rv-studentDateCol'), s.studentDateCol || '', true);
 
         await rvLoadColumns(s);
-        await rvLoadTemplateMeta(false);
 
         const pullBox = document.getElementById('rv-pullRows');
         pullBox.innerHTML = '';
@@ -7198,15 +7342,34 @@ Here is a summary of what I currently have recorded for your work in the course.
         }
 
         rvSetMode(s.reviewMode || 'pull_review', { skipSave: true });
-        await rvCheckColumns(false);
+        if (lastActiveTab === 'review') {
+          rvTemplateMetaLoaded = true;
+          await rvLoadTemplateMeta(false);
+          await rvCheckColumns(false);
+        } else {
+          rvTemplateMetaLoaded = false;
+        }
       }
 
-      async function rvInit() {
+      let rvTemplateMetaLoaded = false;
+      function rvEnsureTemplateMetaLoaded() {
+        if (rvTemplateMetaLoaded) return;
+        rvTemplateMetaLoaded = true;
+        rvLoadTemplateMeta(false).then(() => rvCheckColumns(false)).catch(() => {});
+      }
+
+      async function rvInit(boot) {
         try {
-          const [info, saved] = await Promise.all([
-            callBackend('getSheetInfo'),
-            callBackend('getSavedReviewSettings')
-          ]);
+          let info, saved;
+          if (boot && boot.sheetInfo && boot.saved) {
+            info = boot.sheetInfo;
+            saved = boot.saved.review || {};
+          } else {
+            [info, saved] = await Promise.all([
+              callBackend('getSheetInfo'),
+              callBackend('getSavedReviewSettings')
+            ]);
+          }
           const sel = document.getElementById('rv-masterSheet');
           sel.innerHTML = '';
           (info.sheets || []).forEach(name => {
@@ -7299,29 +7462,23 @@ Here is a summary of what I currently have recorded for your work in the course.
             return;
           }
 
-          await runBatchWithProgress({
+          await runChunkedBatchWithProgress({
             items: targets,
+            chunkSize: 4,
             statusDiv: statusDiv,
             panelSelector: '#tab-review',
             actionLabel: `Pulling ${cfg.weekLabel}`,
             doneVerb: 'Processed',
             formatItemLabel: t => `Row ${t.row} (${t.name})`,
-            processItem: async t => {
-              const res = await callBackend('pullReviewSingleStudent', {
-                row: t.row,
-                name: t.name,
-                workbookId: t.workbookId,
+            processChunk: chunk =>
+              callBackend('pullReviewStudentChunk', {
+                students: chunk,
                 masterSheetName: cfg.masterSheetName,
                 studentSheetName: cfg.studentSheetName,
                 matchCol: cfg.matchCol,
                 weekLabel: cfg.weekLabel,
                 pullCols: pullCols
-              });
-              if (res.status === 'error' || res.status === 'not_found') {
-                return { success: false, errors: [`Row ${t.row} (${t.name}): ${res.detail}`] };
-              }
-              return { success: true };
-            }
+              })
           });
         });
       }
@@ -7374,18 +7531,17 @@ Here is a summary of what I currently have recorded for your work in the course.
             return;
           }
 
-          await runBatchWithProgress({
+          await runChunkedBatchWithProgress({
             items: targets,
+            chunkSize: 4,
             statusDiv: statusDiv,
             panelSelector: '#tab-review',
             actionLabel: `Pushing ${hasFixed ? cfg.studentFeedbackCell : cfg.weekLabel} Feedback`,
             doneVerb: 'Processed',
             formatItemLabel: t => `Row ${t.row} (${t.name})`,
-            processItem: async t => {
-              const res = await callBackend('pushReviewSingleStudent', {
-                row: t.row,
-                name: t.name,
-                workbookId: t.workbookId,
+            processChunk: chunk =>
+              callBackend('pushReviewStudentChunk', {
+                students: chunk,
                 masterSheetName: cfg.masterSheetName,
                 feedbackColIndex: fbCol.colIndex,
                 datePushedColIndex: dateCol ? dateCol.colIndex : null,
@@ -7396,12 +7552,7 @@ Here is a summary of what I currently have recorded for your work in the course.
                 studentFeedbackCell: cfg.studentFeedbackCell,
                 studentDateCol: cfg.studentDateCol,
                 writeMode: cfg.writeMode
-              });
-              if (res.status === 'error' || res.status === 'not_found') {
-                return { success: false, errors: [`Row ${t.row} (${t.name}): ${res.detail}`] };
-              }
-              return { success: true };
-            }
+              })
           });
         });
       }
@@ -7411,10 +7562,36 @@ Here is a summary of what I currently have recorded for your work in the course.
         setLoaderStep(1);
         try {
           Object.keys(sheetHeadersCache).forEach(k => delete sheetHeadersCache[k]);
-          await Promise.allSettled([cfgInit(), presetInitAll()]);
+          Object.keys(sharedTemplateSheetsCache).forEach(k => delete sharedTemplateSheetsCache[k]);
+          rvTemplateMetaLoaded = false;
+
+          // Single-call bootstrap (replaces ~14 individual startup RPCs!)
+          let boot = null;
+          try {
+            boot = await callBackend('getSidebarBootstrapData');
+          } catch (_) {}
+
+          if (boot) {
+            if (boot.allPresets) presetState = boot.allPresets;
+            if (boot.activeSheetHeaders && boot.activeSheetHeaders.sheetName) {
+              const hKey = `${boot.activeSheetHeaders.sheetName}::${boot.activeSheetHeaders.headerRow || 1}`;
+              sheetHeadersCache[hKey] = boot.activeSheetHeaders.columns || [];
+            }
+            await cfgInit(boot);
+          } else {
+            await Promise.allSettled([cfgInit(), presetInitAll()]);
+          }
+
           setLoaderStep(2);
           showSidebarLoader('Loading columns for all tabs…');
-          await Promise.allSettled([genInit(), rvInit(), fbInit(), csInit(), emInit(), colInit()]);
+          await Promise.allSettled([
+            genInit(boot),
+            rvInit(boot),
+            fbInit(boot),
+            csInit(boot),
+            emInit(boot),
+            colInit(boot)
+          ]);
           try { updateAllSummaryBadges(); } catch (e) {}
           try { presetRenderAll(); } catch (e) {}
           try { emPopulatePreSyncCalDropdown(); } catch (e) {}

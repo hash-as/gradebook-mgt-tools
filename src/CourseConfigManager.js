@@ -66,3 +66,60 @@ function getSheetHeaders(options) {
     lastRow: sheet.getLastRow(),
   };
 }
+
+/**
+ * Single-call sidebar bootstrap loader: returns Course Defaults, Named Presets,
+ * sheet list, active sheet Row 1 headers, and all 6 tool settings in ONE RPC
+ * (cutting ~14 startup round-trips down to 1).
+ */
+function getSidebarBootstrapData() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheets = ss.getSheets().map(s => s.getName());
+  const activeSheetObj = ss.getActiveSheet();
+  const activeSheet = activeSheetObj.getName();
+
+  const props = PropertiesService.getDocumentProperties();
+  const allProps = props.getProperties() || {};
+
+  const parseJson = (key, fallback) => {
+    const raw = allProps[key];
+    if (!raw) return fallback;
+    try {
+      return JSON.parse(raw) || fallback;
+    } catch (_) {
+      return fallback;
+    }
+  };
+
+  const courseDefaults = parseJson('COURSE_DEFAULTS', {});
+  courseDefaults.sheets = sheets;
+  courseDefaults.activeSheet = activeSheet;
+
+  const activeSheetHeaders = getSheetHeaders({ sheetName: activeSheet, headerRow: 1 });
+  const allPresets = typeof getAllToolPresets === 'function' ? getAllToolPresets() : {};
+
+  // Match each tool's saved settings format (attaching sheets & activeSheet)
+  const attachSheetMeta = obj => {
+    const out = Object.assign({}, obj || {});
+    out.sheets = sheets;
+    out.activeSheet = activeSheet;
+    return out;
+  };
+
+  const saved = {
+    generator: attachSheetMeta(parseJson('WORKBOOK_GENERATOR_SETTINGS', {})),
+    review: parseJson('REVIEW_SETTINGS', {}),
+    feedback: attachSheetMeta(parseJson('feedbackSettings', {})),
+    copysheet: attachSheetMeta(parseJson('copySheetSettings', {})),
+    email: attachSheetMeta(parseJson('emailProgressSettings', {})),
+    collect: attachSheetMeta(parseJson('collectSettings', {})),
+  };
+
+  return {
+    sheetInfo: { sheets: sheets, activeSheet: activeSheet },
+    courseDefaults: courseDefaults,
+    allPresets: allPresets,
+    activeSheetHeaders: activeSheetHeaders,
+    saved: saved,
+  };
+}

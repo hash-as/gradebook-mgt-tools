@@ -663,7 +663,7 @@
       <div class="status-line" id="deck-statusLine">Ready.</div>
       <div style="display: flex; gap: 6px;">
         <button type="button" class="btn btn-success btn-sm" id="deck-pushAllBtn" onclick="pushAllFeedbackFromDeck()">Push All Feedback &#x2192;</button>
-        <button type="button" class="btn btn-sm" onclick="google.script.host.close()">Close</button>
+        <button type="button" class="btn btn-sm" onclick="closeDeckSafely()">Close</button>
       </div>
     </div>
 
@@ -783,6 +783,35 @@
         }
       }
 
+      let pendingSaveChain = Promise.resolve();
+      let pendingSaveCount = 0;
+
+      function enqueueDeckSheetSave(student, feedbackText) {
+        pendingSaveCount++;
+        setStatus(`Saving feedback for ${student.name} (${pendingSaveCount} pending)…`);
+        const payload = {
+          row: student.row,
+          name: student.name,
+          workbookId: student.workbookId,
+          feedbackText: feedbackText,
+          pushNow: false
+        };
+        pendingSaveChain = pendingSaveChain
+          .then(() => callBackend('saveReviewDeckFeedback', payload))
+          .then(() => {
+            pendingSaveCount = Math.max(0, pendingSaveCount - 1);
+            if (pendingSaveCount === 0) {
+              setStatus(`All changes saved ✓ (${student.name})`, 'ok');
+            } else {
+              setStatus(`Saving… (${pendingSaveCount} pending)`);
+            }
+          })
+          .catch(err => {
+            pendingSaveCount = Math.max(0, pendingSaveCount - 1);
+            setStatus(`Save error for ${student.name}: ${err.message}`, 'err');
+          });
+      }
+
       async function autoSaveIfDirty() {
         if (!deckCtx || isBusy || !currentRow) return;
         const rightPane = document.getElementById('deck-rightPane');
@@ -793,19 +822,7 @@
         if (draft === (student.feedback || '')) return;
 
         student.feedback = draft;
-        setStatus(`Auto-saving draft for ${student.name}…`);
-        try {
-          await callBackend('saveReviewDeckFeedback', {
-            row: student.row,
-            name: student.name,
-            workbookId: student.workbookId,
-            feedbackText: draft,
-            pushNow: false
-          });
-          setStatus(`Auto-saved feedback for ${student.name}.`, 'ok');
-        } catch (err) {
-          setStatus(`Auto-save error for ${student.name}: ${err.message}`, 'err');
-        }
+        enqueueDeckSheetSave(student, draft);
       }
 
       async function setDeckFilter(filter) {
@@ -1130,16 +1147,28 @@
         const curIdx = list.indexOf(student);
         const nextRowAfter = list[curIdx + 1] ? list[curIdx + 1].row : (list[0] ? list[0].row : null);
 
+        // Optimistic instant save when saving to Master Sheet (0ms lag between students!)
+        if (!pushNow) {
+          student.feedback = feedbackText;
+          if (advanceNext && nextRowAfter && nextRowAfter !== student.row) {
+            currentRow = nextRowAfter;
+          }
+          renderDeck();
+          enqueueDeckSheetSave(student, feedbackText);
+          return;
+        }
+
         setBusy(true);
-        setStatus(pushNow ? `Saving & pushing feedback for ${student.name}…` : `Saving feedback for ${student.name}…`);
+        setStatus(`Saving & pushing feedback for ${student.name}…`);
 
         try {
+          await pendingSaveChain;
           const res = await callBackend('saveReviewDeckFeedback', {
             row: student.row,
             name: student.name,
             workbookId: student.workbookId,
             feedbackText: feedbackText,
-            pushNow: pushNow
+            pushNow: true
           });
 
           student.feedback = feedbackText;
@@ -1166,6 +1195,10 @@
       async function pushAllFeedbackFromDeck() {
         if (!deckCtx || isBusy) return;
         await autoSaveIfDirty();
+        if (pendingSaveCount > 0) {
+          setStatus('Finishing pending saves before pushing…');
+          await pendingSaveChain;
+        }
         const ready = allStudents.filter(s => s.feedback.trim());
         if (ready.length === 0) {
           setStatus('No feedback written yet to push.', 'err');
@@ -1221,6 +1254,15 @@
           `Push complete: ${pushed} pushed${skipped ? `, ${skipped} skipped` : ''}${failed ? `, ${failed} failed` : ''}.`,
           failed > 0 ? 'err' : 'ok'
         );
+      }
+
+      async function closeDeckSafely() {
+        await autoSaveIfDirty();
+        if (pendingSaveCount > 0) {
+          setStatus('Saving final edits before closing…');
+          await pendingSaveChain;
+        }
+        google.script.host.close();
       }
 
       document.addEventListener('keydown', e => {

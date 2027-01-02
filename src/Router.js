@@ -22,6 +22,7 @@ const ACTION_REGISTRY = {
   getCourseDefaults: () => getCourseDefaults(),
   saveCourseDefaults: (payload) => saveCourseDefaults(payload),
   getSheetHeaders: (payload) => getSheetHeaders(payload),
+  getSidebarBootstrapData: () => getSidebarBootstrapData(),
 
   // Named Presets (PresetManager.js)
   getAllToolPresets: () => getAllToolPresets(),
@@ -69,6 +70,7 @@ const ACTION_REGISTRY = {
   getTemplateSheetDetails: (payload) => getTemplateSheetDetails(payload),
   previewStudentsToAffect: (payload) => previewStudentsToAffect(payload),
   copyTemplateSheetToSingleStudent: (payload) => copyTemplateSheetToSingleStudent(payload),
+  copyTemplateSheetToStudentChunk: (payload) => copyTemplateSheetToStudentChunk(payload),
   copyTemplateSheetToStudents: (payload) => copyTemplateSheetToStudents(payload),
 
   // Email Progress Summary (EmailManager.js)
@@ -86,6 +88,7 @@ const ACTION_REGISTRY = {
   saveCollectSettings: (payload) => saveCollectSettings(payload),
   previewCollectTargets: (payload) => previewCollectTargets(payload),
   collectFromSingleStudent: (payload) => collectFromSingleStudent(payload),
+  collectFromStudentChunk: (payload) => collectFromStudentChunk(payload),
 
   // Calendar Bookings Sync (CalendarManager.js)
   getSavedCalendarSettings: () => getSavedCalendarSettings(),
@@ -117,11 +120,13 @@ const ACTION_REGISTRY = {
   ensureReviewColumns: (payload) => ensureReviewColumns(payload),
   previewReviewTargets: (payload) => previewReviewTargets(payload),
   pullReviewSingleStudent: (payload) => pullReviewSingleStudent(payload),
+  pullReviewStudentChunk: (payload) => pullReviewStudentChunk(payload),
   openReviewDeckDialog: (payload) => openReviewDeckDialog(payload),
   getReviewDeckData: () => getReviewDeckData(),
   saveReviewDeckFeedback: (payload) => saveReviewDeckFeedback(payload),
   bulkSaveReviewDeckFeedback: (payload) => bulkSaveReviewDeckFeedback(payload),
   pushReviewSingleStudent: (payload) => pushReviewSingleStudent(payload),
+  pushReviewStudentChunk: (payload) => pushReviewStudentChunk(payload),
 };
 
 /**

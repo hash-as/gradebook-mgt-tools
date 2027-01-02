@@ -2590,4 +2590,29 @@ test('ReviewManager resolves/creates weekly columns, pulls multi-cell answers, s
   );
   assert.equal(fixedRes.status, 'pushed');
   assert.equal(fixedStudentTab._data[1][0], 'Clear delivery and strong visuals!');
+
+  // 9. getSidebarBootstrapData returns sheetInfo, activeSheetHeaders, courseDefaults, presets, and saved settings in 1 call
+  const bootCtx = loadContext(['Utils.js', 'PresetManager.js', 'CourseConfigManager.js'], {
+    SpreadsheetApp: {
+      getActiveSpreadsheet: () => ({
+        getSheets: () => [masterSheet],
+        getActiveSheet: () => masterSheet,
+        getSheetByName: () => masterSheet,
+      }),
+    },
+    PropertiesService: {
+      getDocumentProperties: () => ({
+        getProperties: () => ({
+          COURSE_DEFAULTS: JSON.stringify({ templateId: '1TPL_0000000000001' }),
+          REVIEW_SETTINGS: JSON.stringify({ weekLabel: 'Week 7' }),
+        }),
+        getProperty: () => null,
+      }),
+    },
+  });
+  const boot = plain(bootCtx.getSidebarBootstrapData());
+  assert.equal(boot.sheetInfo.activeSheet, 'Weekly Reflections');
+  assert.equal(boot.courseDefaults.templateId, '1TPL_0000000000001');
+  assert.equal(boot.saved.review.weekLabel, 'Week 7');
+  assert.ok(boot.activeSheetHeaders.columns.length >= 2);
 });

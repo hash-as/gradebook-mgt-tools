@@ -876,3 +876,45 @@ function pushReviewSingleStudent(payload) {
     return { row: rowNum, name: name, status: 'error', detail: err.message };
   }
 }
+
+/**
+ * Chunked Review Pull: processes a small batch of students in one Apps Script call.
+ */
+function pullReviewStudentChunk(payload) {
+  const cfg = payload || {};
+  const students = Array.isArray(cfg.students) ? cfg.students : [];
+  const results = students.map(s => {
+    const res = pullReviewSingleStudent(
+      Object.assign({}, cfg, { row: s.row, name: s.name, workbookId: s.workbookId })
+    );
+    const failed = res.status === 'error' || res.status === 'not_found';
+    return {
+      row: s.row,
+      name: s.name,
+      success: failed ? 0 : 1,
+      errors: failed ? [`Row ${s.row} (${s.name}): ${res.detail}`] : [],
+    };
+  });
+  return { results: results };
+}
+
+/**
+ * Chunked Review Push: processes a small batch of students in one Apps Script call.
+ */
+function pushReviewStudentChunk(payload) {
+  const cfg = payload || {};
+  const students = Array.isArray(cfg.students) ? cfg.students : [];
+  const results = students.map(s => {
+    const res = pushReviewSingleStudent(
+      Object.assign({}, cfg, { row: s.row, name: s.name, workbookId: s.workbookId })
+    );
+    const failed = res.status === 'error' || res.status === 'not_found';
+    return {
+      row: s.row,
+      name: s.name,
+      success: failed ? 0 : 1,
+      errors: failed ? [`Row ${s.row} (${s.name}): ${res.detail}`] : [],
+    };
+  });
+  return { results: results };
+}
