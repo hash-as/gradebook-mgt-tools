@@ -99,7 +99,77 @@ function getAllToolPresets() {
 }
 
 /**
+ * Silently merges a single saved/renamed preset into the active Google Drive presets file
+ * so it is immediately available to load in other course workbooks without manual export.
+ * Never throws — returns { synced: boolean, error?: string }.
+ */
+function autoSyncPresetToDrive_(tool, name, config, oldNameToRemove) {
+  if (typeof DriveApp === 'undefined' || typeof DriveApp.getRootFolder !== 'function') {
+    return { synced: false };
+  }
+  try {
+    let existingFile = findDrivePresetsFile_();
+    const mergedPresets = {};
+    PRESET_TOOLS_.forEach(t => (mergedPresets[t] = {}));
+
+    if (existingFile) {
+      try {
+        const prev = JSON.parse(existingFile.getBlob().getDataAsString() || '{}');
+        if (prev && prev.presets && typeof prev.presets === 'object') {
+          PRESET_TOOLS_.forEach(t => {
+            const prevTool = prev.presets[t];
+            if (prevTool && typeof prevTool === 'object' && !Array.isArray(prevTool)) {
+              Object.keys(prevTool).forEach(k => {
+                mergedPresets[t][k] = prevTool[k];
+              });
+            }
+          });
+        }
+      } catch (_) {}
+    }
+
+    if (oldNameToRemove && oldNameToRemove !== name && mergedPresets[tool]) {
+      delete mergedPresets[tool][oldNameToRemove];
+    }
+    mergedPresets[tool][name] = config || {};
+
+    const cleanPresets = {};
+    PRESET_TOOLS_.forEach(t => {
+      const names = Object.keys(mergedPresets[t]);
+      if (names.length === 0) return;
+      cleanPresets[t] = {};
+      names.sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+      names.forEach(k => {
+        cleanPresets[t][k] = mergedPresets[t][k];
+      });
+    });
+
+    const finalJson = JSON.stringify(
+      {
+        format: 'workbook-tools-presets',
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        presets: cleanPresets,
+      },
+      null,
+      2
+    );
+
+    if (existingFile) {
+      existingFile.setContent(finalJson);
+    } else {
+      const folder = resolveDrivePresetsFolder_();
+      folder.createFile(SHARED_PRESETS_FILENAME_, finalJson, 'application/json');
+    }
+    return { synced: true };
+  } catch (err) {
+    return { synced: false, error: err && err.message ? err.message : String(err) };
+  }
+}
+
+/**
  * Creates or updates a named preset for a tool and marks it active.
+ * Automatically syncs the preset to Google Drive so it can be loaded in other workbooks.
  *
  * @param {{ tool: string, name: string, config: Object }} payload
  */
@@ -118,11 +188,14 @@ function saveToolPreset(payload) {
   props.setProperty(presetKey_(tool, name), JSON.stringify(entry));
   props.setProperty(presetActiveKey_(tool), name);
 
+  const driveSync = autoSyncPresetToDrive_(tool, name, config);
+
   const all = getAllToolPresets();
   return {
     tool: tool,
     activePreset: all[tool].activePreset,
     presets: all[tool].presets,
+    driveSynced: Boolean(driveSync.synced),
   };
 }
 
@@ -181,6 +254,7 @@ function renameToolPreset(payload) {
     if (props.getProperty(presetActiveKey_(tool)) === oldName) {
       props.setProperty(presetActiveKey_(tool), newName);
     }
+    autoSyncPresetToDrive_(tool, newName, updated.config, oldName);
   }
 
   const all = getAllToolPresets();
@@ -522,6 +596,7 @@ function updatePresetConfig(payload) {
     presetKey_(tool, newName),
     JSON.stringify({ name: newName, updatedAt: new Date().toISOString(), config: config })
   );
+  autoSyncPresetToDrive_(tool, newName, config, oldName !== newName ? oldName : '');
   return getPresetHubData();
 }
 

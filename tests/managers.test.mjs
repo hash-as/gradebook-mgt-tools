@@ -949,36 +949,42 @@ test('PresetManager transfers presets across workbooks via Google Drive (_Instit
     });
   };
 
-  // Workbook A saves two local presets and selectively saves only 1 to Drive
+  // Workbook A saves two local presets — both auto-sync to Drive immediately!
   const wbA = makeWorkbookCtx();
-  wbA.saveToolPreset({
-    tool: 'email',
-    name: 'EoS Reminder',
-    config: { subject: 'Book your EoS Check-In', emailStyle: 'minimal', courseLabel: 'COMP 123', endRow: '35' },
-  });
+  const resA1 = plain(
+    wbA.saveToolPreset({
+      tool: 'email',
+      name: 'EoS Reminder',
+      config: { subject: 'Book your EoS Check-In', emailStyle: 'minimal', courseLabel: 'COMP 123', endRow: '35' },
+    })
+  );
+  assert.equal(resA1.driveSynced, true);
   wbA.saveToolPreset({
     tool: 'email',
     name: 'Course-Only Draft',
     config: { subject: 'Local Only' },
   });
-  const savedA = plain(
-    wbA.savePresetsToDrive({ replaceExisting: false, selected: [{ tool: 'email', name: 'EoS Reminder' }] })
-  );
   assert.equal(createdFolderParent, 'Scripts');
   assert.equal(createdFolderName, 'Workbook Tools');
+  assert.equal(plain(wbA.getDrivePresetsSummary()).totalCount, 2);
+
+  // Selective replaceExisting can still narrow Drive down to just selected presets
+  const savedA = plain(
+    wbA.savePresetsToDrive({ replaceExisting: true, selected: [{ tool: 'email', name: 'EoS Reminder' }] })
+  );
   assert.equal(savedA.savedCount, 1);
   assert.equal(savedA.totalInDrive, 1);
   assert.deepEqual(savedA.driveSummary.presets.email, ['EoS Reminder']);
 
-  // Workbook B saves a different preset and merges it into Drive without losing Course A's preset
+  // Workbook B saves a different preset — auto-sync merges it into Drive without losing Course A's preset
   const wbB = makeWorkbookCtx();
   wbB.saveToolPreset({
     tool: 'feedback',
     name: 'Weekly Planning',
     config: { targetSheetName: 'Weekly Plan', templateId: '1OLD_TPL' },
   });
-  const savedB = plain(wbB.savePresetsToDrive({ replaceExisting: false }));
-  assert.equal(savedB.totalInDrive, 2);
+  const savedB = plain(wbB.getDrivePresetsSummary());
+  assert.equal(savedB.totalCount, 2);
 
   // Workbook C selectively loads only EoS Reminder with resetCourseFields = true
   const wbC = makeWorkbookCtx();
