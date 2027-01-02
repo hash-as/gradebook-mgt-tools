@@ -2450,9 +2450,25 @@ test('ReviewManager resolves/creates weekly columns, pulls multi-cell answers, s
   assert.equal(aliceTab._data[2][3], 'Awesome progress on loops!');
   assert.equal(aliceTab._data[2][4], '1/1 4:55 PM');
 
-  // 5. Quick comments persist
-  const qcRes = plain(ctx.saveQuickComments({ comments: ['Great job!', 'Add timeline'] }));
-  assert.deepEqual(qcRes.comments, ['Great job!', 'Add timeline']);
+  // 5. Quick comments persist per activity (Reflections vs Lab Reports stay independent!)
+  const qcRef = plain(ctx.saveQuickComments({ activityKey: 'Reflections', comments: ['Great reflection!', 'Add timeline'] }));
+  assert.deepEqual(qcRef.comments, ['Great reflection!', 'Add timeline']);
+  ctx.saveQuickComments({ activityKey: 'Lab Reports', comments: ['Include error bars'] });
+  assert.deepEqual(plain(ctx.getQuickComments_('Reflections')), ['Great reflection!', 'Add timeline']);
+  assert.deepEqual(plain(ctx.getQuickComments_('Lab Reports')), ['Include error bars']);
+
+  // 5b. Bulk fill feedback for students with no answers skips Alice (already reviewed) and fills Bob & Cara
+  const bulkRes = plain(
+    ctx.bulkSaveReviewDeckFeedback({
+      rows: [2, 3, 4],
+      feedbackText: 'Please submit your Week 7 reflection when you can.',
+      overwriteExisting: false,
+    })
+  );
+  assert.deepEqual(bulkRes.updatedRows, [3, 4]);
+  assert.equal(masterSheet._data[1][4], 'Awesome progress on loops!'); // Alice untouched
+  assert.equal(masterSheet._data[2][4], 'Please submit your Week 7 reflection when you can.');
+  assert.equal(masterSheet._data[3][4], 'Please submit your Week 7 reflection when you can.');
 
   // 6. Template metadata loader + safe prefix matching ("Week 1" must NOT match "Week 10: ...")
   const tplTab = createMockSheet('Reflections', [

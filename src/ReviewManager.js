@@ -11,6 +11,7 @@
 
 const REVIEW_SETTINGS_KEY_ = 'REVIEW_SETTINGS';
 const REVIEW_QUICK_COMMENTS_KEY_ = 'REVIEW_QUICK_COMMENTS';
+const REVIEW_QUICK_COMMENTS_MAP_KEY_ = 'REVIEW_QUICK_COMMENTS_BY_ACTIVITY';
 const ACTIVE_REVIEW_DECK_CTX_KEY_ = 'ACTIVE_REVIEW_DECK_CTX';
 
 const DEFAULT_QUICK_COMMENTS_ = [
@@ -39,23 +40,47 @@ function saveReviewSettings(config) {
   return { saved: true };
 }
 
-function getQuickComments_() {
+function getQuickComments_(activityKey) {
   const props = PropertiesService.getDocumentProperties();
-  const raw = props.getProperty(REVIEW_QUICK_COMMENTS_KEY_);
-  if (!raw) return DEFAULT_QUICK_COMMENTS_.slice();
-  try {
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.filter(c => String(c || '').trim()) : DEFAULT_QUICK_COMMENTS_.slice();
-  } catch (_) {
-    return DEFAULT_QUICK_COMMENTS_.slice();
+  const key = String(activityKey || '').trim().toLowerCase() || 'default';
+  const rawMap = props.getProperty(REVIEW_QUICK_COMMENTS_MAP_KEY_);
+  if (rawMap) {
+    try {
+      const map = JSON.parse(rawMap) || {};
+      if (Array.isArray(map[key])) {
+        return map[key].filter(c => String(c || '').trim());
+      }
+    } catch (_) {}
   }
+  // Fallback to legacy global quick comments if set
+  const rawLegacy = props.getProperty(REVIEW_QUICK_COMMENTS_KEY_);
+  if (rawLegacy) {
+    try {
+      const parsed = JSON.parse(rawLegacy);
+      if (Array.isArray(parsed)) return parsed.filter(c => String(c || '').trim());
+    } catch (_) {}
+  }
+  return DEFAULT_QUICK_COMMENTS_.slice();
 }
 
 function saveQuickComments(payload) {
+  const props = PropertiesService.getDocumentProperties();
+  const key = String((payload && payload.activityKey) || '').trim().toLowerCase() || 'default';
   const list = Array.isArray(payload && payload.comments) ? payload.comments : [];
-  const cleaned = list.map(c => String(c || '').trim()).filter(Boolean).slice(0, 30);
-  PropertiesService.getDocumentProperties().setProperty(REVIEW_QUICK_COMMENTS_KEY_, JSON.stringify(cleaned));
-  return { comments: cleaned };
+  const cleaned = list.map(c => String(c || '').trim()).filter(Boolean).slice(0, 40);
+
+  let map = {};
+  const rawMap = props.getProperty(REVIEW_QUICK_COMMENTS_MAP_KEY_);
+  if (rawMap) {
+    try {
+      map = JSON.parse(rawMap) || {};
+    } catch (_) {
+      map = {};
+    }
+  }
+  map[key] = cleaned;
+  props.setProperty(REVIEW_QUICK_COMMENTS_MAP_KEY_, JSON.stringify(map));
+  return { activityKey: key, comments: cleaned };
 }
 
 /* ==================== TEMPLATE WORKBOOK METADATA ==================== */
@@ -583,11 +608,46 @@ function getReviewDeckData() {
     };
   });
 
+  const activityName = String(ctx.studentSheetName || ctx.masterSheetName || 'Default').trim();
+
   return {
     context: ctx,
+    activityName: activityName,
     students: students,
-    quickComments: getQuickComments_(),
+    quickComments: getQuickComments_(activityName),
   };
+}
+
+function bulkSaveReviewDeckFeedback(payload) {
+  const opts = payload || {};
+  const raw = PropertiesService.getUserProperties().getProperty(ACTIVE_REVIEW_DECK_CTX_KEY_);
+  if (!raw) throw new Error('No active Review Deck session found.');
+  const ctx = JSON.parse(raw);
+
+  const rows = Array.isArray(opts.rows) ? opts.rows.map(r => parseInt(r, 10)).filter(r => r > 0) : [];
+  const feedbackText = String(opts.feedbackText || '').trim();
+  const overwriteExisting = Boolean(opts.overwriteExisting);
+
+  if (rows.length === 0) return { updatedRows: [] };
+  if (!feedbackText) throw new Error('Enter feedback text to apply.');
+
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(ctx.masterSheetName) || ss.getActiveSheet();
+  if (!sheet) throw new Error(`Master sheet "${ctx.masterSheetName}" not found.`);
+
+  const updatedRows = [];
+  rows.forEach(rowNum => {
+    const cell = sheet.getRange(rowNum, ctx.feedbackCol.colIndex);
+    const cur = String(cell.getDisplayValue() || '').trim();
+    if (!overwriteExisting && cur) return;
+    cell.setValue(feedbackText);
+    try {
+      cell.setWrap(true);
+    } catch (_) {}
+    updatedRows.push(rowNum);
+  });
+
+  return { updatedRows: updatedRows };
 }
 
 function saveReviewDeckFeedback(payload) {

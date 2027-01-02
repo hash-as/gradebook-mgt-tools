@@ -118,6 +118,7 @@ const ACTION_REGISTRY = {
   openReviewDeckDialog: (payload) => openReviewDeckDialog(payload),
   getReviewDeckData: () => getReviewDeckData(),
   saveReviewDeckFeedback: (payload) => saveReviewDeckFeedback(payload),
+  bulkSaveReviewDeckFeedback: (payload) => bulkSaveReviewDeckFeedback(payload),
   pushReviewSingleStudent: (payload) => pushReviewSingleStudent(payload),
 };
 
