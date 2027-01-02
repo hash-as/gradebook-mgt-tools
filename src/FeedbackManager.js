@@ -213,9 +213,10 @@ function previewFeedbackPush(options) {
   };
 }
 
-function runFeedbackPush(options) {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const sourceSheet = ss.getSheetByName(options.studentSheetName) || ss.getActiveSheet();
+function runFeedbackPush(options, preloadedCtx) {
+  const ctx = preloadedCtx || {};
+  const ss = ctx.ss || SpreadsheetApp.getActiveSpreadsheet();
+  const sourceSheet = ctx.sourceSheet || ss.getSheetByName(options.studentSheetName) || ss.getActiveSheet();
   if (!sourceSheet) return { success: 0, errors: ['Sheet not found.'] };
 
   const useRosterId = isRosterSentinel_(options.studentIdCol);
@@ -249,8 +250,8 @@ function runFeedbackPush(options) {
   const r = parseInt(options.currentRow, 10);
   if (!r || r < 1) return { success: 0, errors: ['Invalid row number.'] };
 
-  const lastCol = sourceSheet.getLastColumn();
-  const headers = sourceSheet.getRange(headerRow, 1, 1, lastCol).getDisplayValues()[0];
+  const lastCol = ctx.lastCol || sourceSheet.getLastColumn();
+  const headers = ctx.headers || sourceSheet.getRange(headerRow, 1, 1, lastCol).getDisplayValues()[0];
   const rowValues = sourceSheet.getRange(r, 1, 1, lastCol).getDisplayValues()[0];
 
   if (!rowMatchesColumnFilter_(rowValues, options)) {
@@ -260,7 +261,7 @@ function runFeedbackPush(options) {
   const studentName = nameColIdx && nameColIdx <= rowValues.length ? String(rowValues[nameColIdx - 1] || '').trim() : '';
   let studentId = '';
   if (useRosterId) {
-    const rosterMap = loadCentralRosterMap_(ss);
+    const rosterMap = Object.prototype.hasOwnProperty.call(ctx, 'rosterMap') ? ctx.rosterMap : loadCentralRosterMap_(ss);
     const entry = rosterMap ? lookupCentralRosterEntry_(rosterMap, studentName) : null;
     studentId = entry ? entry.workbookId : '';
   } else {
@@ -446,4 +447,40 @@ function writeFeedbackCell_(sourceSheet, sourceRow, sourceColIdx, plainText, des
   if (opts.wrapText && typeof destRange.setWrap === 'function') {
     destRange.setWrap(true);
   }
+}
+
+/**
+ * Chunked Push Feedback: loads sheet headers and Central Roster ONCE and pushes
+ * feedback for a small batch of 4–5 students in a single Apps Script call.
+ */
+function runFeedbackPushChunk(options) {
+  const opts = options || {};
+  const students = Array.isArray(opts.students) ? opts.students : [];
+  if (students.length === 0) return { results: [] };
+
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sourceSheet = ss.getSheetByName(opts.studentSheetName) || ss.getActiveSheet();
+  if (!sourceSheet) {
+    return {
+      results: students.map(s => ({ row: s.row, name: s.name, success: 0, errors: ['Sheet not found.'] })),
+    };
+  }
+
+  const headerRow = Math.max(1, parseInt(opts.headerRow, 10) || 1);
+  const lastCol = sourceSheet.getLastColumn();
+  const headers = lastCol > 0 ? sourceSheet.getRange(headerRow, 1, 1, lastCol).getDisplayValues()[0] : [];
+  const rosterMap = isRosterSentinel_(opts.studentIdCol) ? loadCentralRosterMap_(ss) : null;
+  const preloadedCtx = { ss, sourceSheet, lastCol, headers, rosterMap };
+
+  const results = students.map(s => {
+    const res = runFeedbackPush(Object.assign({}, opts, { currentRow: s.row }), preloadedCtx);
+    return {
+      row: s.row,
+      name: s.name,
+      success: res && res.success ? 1 : 0,
+      skipped: res && res.skipped ? 1 : 0,
+      errors: (res && res.errors) || [],
+    };
+  });
+  return { results: results };
 }

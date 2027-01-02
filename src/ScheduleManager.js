@@ -9,6 +9,7 @@
 
 const SCHEDULED_REMINDERS_KEY_ = 'scheduledRemindersConfig';
 const SCHEDULE_TRIGGER_FN_ = 'runScheduledReminders';
+const SCHEDULE_MAX_RUNTIME_MS_ = 270000; // 4.5 min safety cap (Apps Script trigger limit is 6 min)
 
 function loadScheduleConfig_() {
   const props = PropertiesService.getDocumentProperties();
@@ -140,6 +141,32 @@ function runScheduledReminders(payload) {
   const opts = payload || {};
   const dryRun = Boolean(opts.dryRun);
   const targetJobId = String(opts.jobId || '').trim();
+  const maxRuntimeMs = Math.max(1000, parseInt(opts._maxRuntimeMs, 10) || SCHEDULE_MAX_RUNTIME_MS_);
+  const startedAtMs = Date.now();
+
+  // Prevent overlapping live trigger runs from double-sending student emails
+  let lock = null;
+  if (!dryRun && typeof LockService !== 'undefined' && typeof LockService.getDocumentLock === 'function') {
+    lock = LockService.getDocumentLock();
+    if (!lock.tryLock(15000)) {
+      return {
+        dryRun: false,
+        skippedLocked: true,
+        results: [],
+      };
+    }
+  }
+
+  try {
+    return runScheduledRemindersLocked_(opts, dryRun, targetJobId, startedAtMs, maxRuntimeMs);
+  } finally {
+    if (lock) {
+      try { lock.releaseLock(); } catch (_) {}
+    }
+  }
+}
+
+function runScheduledRemindersLocked_(opts, dryRun, targetJobId, startedAtMs, maxRuntimeMs) {
 
   const cfg = loadScheduleConfig_();
   const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -298,14 +325,51 @@ function runScheduledReminders(payload) {
         return;
       }
 
-      // Live run: send/draft each eligible student
+      // Live run: hoist sheet headers & Central Roster once per job and respect execution time budget
+      const jobSheet =
+        (emailOpts.sheetName && ss && typeof ss.getSheetByName === 'function' ? ss.getSheetByName(emailOpts.sheetName) : null) ||
+        (ss && typeof ss.getActiveSheet === 'function' ? ss.getActiveSheet() : null);
+      const jobHeaderRow = Math.max(1, parseInt(emailOpts.headerRow, 10) || 1);
+      const jobLastCol = jobSheet && typeof jobSheet.getLastColumn === 'function' ? jobSheet.getLastColumn() : 0;
+      const jobHeaders =
+        jobSheet && jobLastCol > 0 ? jobSheet.getRange(jobHeaderRow, 1, 1, jobLastCol).getDisplayValues()[0] : [];
+      const jobRosterMap =
+        typeof emailNeedsCentralRoster_ === 'function' && !emailNeedsCentralRoster_(emailOpts)
+          ? null
+          : loadCentralRosterMap_(ss);
+      const jobSections = typeof parseEmailSections_ === 'function' ? parseEmailSections_(jobHeaders, emailOpts) : null;
+      const jobReferencedCols =
+        typeof findReferencedColumnIndices_ === 'function'
+          ? findReferencedColumnIndices_([emailOpts.subject, emailOpts.introText, emailOpts.closingText], jobHeaders)
+          : null;
+      const preloadedCtx = jobSheet
+        ? {
+            ss: ss,
+            sheet: jobSheet,
+            lastCol: jobLastCol,
+            headers: jobHeaders,
+            rosterMap: jobRosterMap,
+            sections: jobSections,
+            referencedCols: jobReferencedCols,
+          }
+        : null;
+
+      let pausedForTimeLimit = false;
+      let remainingCount = 0;
+
       for (let i = 0; i < scan.recipients.length; i++) {
+        if (i > 0 && Date.now() - startedAtMs >= maxRuntimeMs) {
+          pausedForTimeLimit = true;
+          remainingCount = scan.recipients.length - i;
+          break;
+        }
         const r = scan.recipients[i];
         const sendRes = sendSingleProgressEmail(
           Object.assign({}, emailOpts, {
             currentRow: r.row,
             matchedThreadId: r.matchedThreadId || '',
-          })
+          }),
+          preloadedCtx
         );
         if (sendRes && sendRes.success) {
           if (sendRes.draft) res.draftCount++;
@@ -315,9 +379,14 @@ function runScheduledReminders(payload) {
         }
       }
 
-      res.note = `Sent ${res.sentCount}${res.draftCount ? `, drafted ${res.draftCount}` : ''}${
-        res.errors.length ? `, ${res.errors.length} error(s)` : ''
-      }.`;
+      if (pausedForTimeLimit) {
+        res.status = 'partial_timeout';
+        res.note = `Sent ${res.sentCount}${res.draftCount ? `, drafted ${res.draftCount}` : ''}; paused near time limit (${remainingCount} remaining for next run).`;
+      } else {
+        res.note = `Sent ${res.sentCount}${res.draftCount ? `, drafted ${res.draftCount}` : ''}${
+          res.errors.length ? `, ${res.errors.length} error(s)` : ''
+        }.`;
+      }
       job.lastStatus = res.note;
       job.lastRunAt = runStamp;
       configMutated = true;

@@ -111,7 +111,7 @@ function prepareGenerateFolder(settings) {
  * Generates a single student's workbook (called row-by-row from ToolsSidebar for live
  * progress bars and timeout safety).
  */
-function generateSingleWorkbook(settings) {
+function generateSingleWorkbook(settings, preloadedCtx) {
   const rowNum = parseInt(settings.currentRow, 10);
   if (!rowNum || rowNum < 1) {
     return { success: 0, errors: ['Invalid row number.'] };
@@ -122,11 +122,12 @@ function generateSingleWorkbook(settings) {
     return { success: 0, errors: [`Row ${rowNum}: Template Workbook URL or ID is required.`] };
   }
 
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const sheet = ss.getSheetByName(settings.sheetName) || ss.getActiveSheet();
+  const ctx = preloadedCtx || {};
+  const ss = ctx.ss || SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ctx.sheet || ss.getSheetByName(settings.sheetName) || ss.getActiveSheet();
   if (!sheet) return { success: 0, errors: [`Sheet "${settings.sheetName}" not found.`] };
 
-  const lastCol = sheet.getLastColumn();
+  const lastCol = ctx.lastCol || sheet.getLastColumn();
   const rowValues = sheet.getRange(rowNum, 1, 1, lastCol).getDisplayValues()[0];
   if (!rowMatchesColumnFilter_(rowValues, settings)) {
     return { success: 0, skipped: 1, errors: [] };
@@ -144,10 +145,12 @@ function generateSingleWorkbook(settings) {
   }
 
   try {
-    const templateFile = DriveApp.getFileById(templateId);
-    const folder = settings.resolvedFolderId
-      ? DriveApp.getFolderById(settings.resolvedFolderId)
-      : resolveTargetFolder_(settings.folderName, settings.createInWorkbookFolder !== false);
+    const templateFile = ctx.templateFile || DriveApp.getFileById(templateId);
+    const folder =
+      ctx.folder ||
+      (settings.resolvedFolderId
+        ? DriveApp.getFolderById(settings.resolvedFolderId)
+        : resolveTargetFolder_(settings.folderName, settings.createInWorkbookFolder !== false));
 
     const newFileName = formatPatternFromRow_(settings.namingPattern, rowValues) || `${studentName} Workbook`;
     const newFile = templateFile.makeCopy(newFileName, folder);
@@ -191,6 +194,60 @@ function generateSingleWorkbook(settings) {
       errors: [`Row ${rowNum} (${studentName}): ${e.message}`],
     };
   }
+}
+
+/**
+ * Chunked generator: opens the template file, folder, and roster sheet ONCE per 4-student batch.
+ */
+function generateWorkbookChunk(settings) {
+  const opts = settings || {};
+  const students = Array.isArray(opts.students) ? opts.students : [];
+  if (students.length === 0) return { results: [] };
+
+  const templateId = extractId_(opts.templateId);
+  if (!templateId) {
+    return {
+      results: students.map(s => ({
+        row: s.row,
+        name: s.name,
+        success: 0,
+        errors: [`Row ${s.row}: Template Workbook URL or ID is required.`],
+      })),
+    };
+  }
+
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(opts.sheetName) || ss.getActiveSheet();
+  if (!sheet) {
+    return {
+      results: students.map(s => ({
+        row: s.row,
+        name: s.name,
+        success: 0,
+        errors: [`Sheet "${opts.sheetName}" not found.`],
+      })),
+    };
+  }
+
+  const templateFile = DriveApp.getFileById(templateId);
+  const folder = opts.resolvedFolderId
+    ? DriveApp.getFolderById(opts.resolvedFolderId)
+    : resolveTargetFolder_(opts.folderName, opts.createInWorkbookFolder !== false);
+  const preloadedCtx = { ss, sheet, lastCol: sheet.getLastColumn(), templateFile, folder };
+
+  const results = students.map(s => {
+    const res = generateSingleWorkbook(Object.assign({}, opts, { currentRow: s.row }), preloadedCtx);
+    return {
+      row: s.row,
+      name: s.name,
+      success: res && res.success ? 1 : 0,
+      skipped: res && res.skipped ? 1 : 0,
+      fileId: (res && res.fileId) || '',
+      shared: Boolean(res && res.shared),
+      errors: (res && res.errors) || [],
+    };
+  });
+  return { results: results };
 }
 
 /**
@@ -309,17 +366,18 @@ function previewShare(settings) {
  * Shares a single student's workbook with the configured role (editor/commenter/viewer)
  * and logs the timestamp to Date Shared column.
  */
-function shareSingleWorkbook(settings) {
+function shareSingleWorkbook(settings, preloadedCtx) {
   const rowNum = parseInt(settings.currentRow, 10);
   if (!rowNum || rowNum < 1) {
     return { success: 0, errors: ['Invalid row number.'] };
   }
 
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const sheet = ss.getSheetByName(settings.sheetName) || ss.getActiveSheet();
+  const ctx = preloadedCtx || {};
+  const ss = ctx.ss || SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ctx.sheet || ss.getSheetByName(settings.sheetName) || ss.getActiveSheet();
   if (!sheet) return { success: 0, errors: [`Sheet "${settings.sheetName}" not found.`] };
 
-  const lastCol = sheet.getLastColumn();
+  const lastCol = ctx.lastCol || sheet.getLastColumn();
   const rowValues = sheet.getRange(rowNum, 1, 1, lastCol).getDisplayValues()[0];
   if (!rowMatchesColumnFilter_(rowValues, settings)) {
     return { success: 0, skipped: 1, errors: [] };
@@ -357,6 +415,41 @@ function shareSingleWorkbook(settings) {
     Logger.log(`Failed to share Row ${rowNum} (${email}): ${e.message}`);
     return { success: 0, errors: [`Row ${rowNum} (${email}): ${e.message}`] };
   }
+}
+
+/**
+ * Chunked sharer: resolves the roster sheet ONCE per 4-student batch.
+ */
+function shareWorkbookChunk(settings) {
+  const opts = settings || {};
+  const students = Array.isArray(opts.students) ? opts.students : [];
+  if (students.length === 0) return { results: [] };
+
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(opts.sheetName) || ss.getActiveSheet();
+  if (!sheet) {
+    return {
+      results: students.map(s => ({
+        row: s.row,
+        name: s.name,
+        success: 0,
+        errors: [`Sheet "${opts.sheetName}" not found.`],
+      })),
+    };
+  }
+
+  const preloadedCtx = { ss, sheet, lastCol: sheet.getLastColumn() };
+  const results = students.map(s => {
+    const res = shareSingleWorkbook(Object.assign({}, opts, { currentRow: s.row }), preloadedCtx);
+    return {
+      row: s.row,
+      name: s.name,
+      success: res && res.success ? 1 : 0,
+      skipped: res && res.skipped ? 1 : 0,
+      errors: (res && res.errors) || [],
+    };
+  });
+  return { results: results };
 }
 
 /**

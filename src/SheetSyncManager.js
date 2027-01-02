@@ -461,6 +461,29 @@ function syncSheetFormulaColumns_(srcSheet, destSheet, headerRows) {
   });
 }
 
+function syncColumnWidthsBatched_(srcSheet, destSheet, colCount) {
+  if (!srcSheet || !destSheet || colCount < 1) return;
+  if (typeof srcSheet.getColumnWidth !== 'function') return;
+  const applyRun =
+    typeof applyColumnWidthRun_ === 'function'
+      ? applyColumnWidthRun_
+      : (sh, startCol, count, w) => {
+          if (count > 1 && typeof sh.setColumnWidths === 'function') sh.setColumnWidths(startCol, count, w);
+          else for (let k = 0; k < count; k++) sh.setColumnWidth(startCol + k, w);
+        };
+  let runStart = 1;
+  let runWidth = srcSheet.getColumnWidth(1);
+  for (let c = 2; c <= colCount; c++) {
+    const w = srcSheet.getColumnWidth(c);
+    if (w !== runWidth) {
+      try { applyRun(destSheet, runStart, c - runStart, runWidth); } catch (err) {}
+      runStart = c;
+      runWidth = w;
+    }
+  }
+  try { applyRun(destSheet, runStart, colCount - runStart + 1, runWidth); } catch (err) {}
+}
+
 /**
  * Syncs header rows (1..headerRows), column widths, frozen panes, gridlines, tab color,
  * conditional formatting rules, and data validations from `srcSheet` into `destSheet`
@@ -488,9 +511,7 @@ function syncSheetLayoutOnly_(srcSheet, destSheet, destSs, headerRows, opts, tar
     try { dstHdr.setFontColors(srcHdr.getFontColors()); } catch (err) {}
     try { dstHdr.setFontWeights(srcHdr.getFontWeights()); } catch (err) {}
     try { dstHdr.setHorizontalAlignments(srcHdr.getHorizontalAlignments()); } catch (err) {}
-    for (let c = 1; c <= srcMaxCols; c++) {
-      try { destSheet.setColumnWidth(c, srcSheet.getColumnWidth(c)); } catch (err) {}
-    }
+    syncColumnWidthsBatched_(srcSheet, destSheet, srcMaxCols);
     try { destSheet.setFrozenRows(srcSheet.getFrozenRows()); } catch (err) {}
     try { destSheet.setFrozenColumns(srcSheet.getFrozenColumns()); } catch (err) {}
     syncTabColor_(srcSheet, destSheet);
@@ -522,12 +543,8 @@ function syncSheetLayoutOnly_(srcSheet, destSheet, destSs, headerRows, opts, tar
       }
     }
 
-    // 2. Sync column widths & view settings
-    for (let c = 1; c <= srcMaxCols; c++) {
-      if (typeof tempSheet.getColumnWidth === 'function' && typeof destSheet.setColumnWidth === 'function') {
-        destSheet.setColumnWidth(c, tempSheet.getColumnWidth(c));
-      }
-    }
+    // 2. Sync column widths (run-length batched) & view settings
+    syncColumnWidthsBatched_(tempSheet, destSheet, srcMaxCols);
     if (typeof destSheet.setFrozenRows === 'function') destSheet.setFrozenRows(tempSheet.getFrozenRows());
     if (typeof destSheet.setFrozenColumns === 'function') destSheet.setFrozenColumns(tempSheet.getFrozenColumns());
     if (typeof destSheet.setHiddenGridlines === 'function') {

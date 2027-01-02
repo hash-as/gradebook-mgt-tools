@@ -4041,17 +4041,18 @@ Here is a summary of what I currently have recorded for your work in the course.
               return;
             }
 
-            await runBatchWithProgress({
+            await runChunkedBatchWithProgress({
               items: scan.students,
+              chunkSize: 4,
               statusDiv: statusDiv,
               panelSelector: '#tab-generator',
               actionLabel: 'Generating',
               doneVerb: `Generated (in "${prep.folderName}")`,
-              formatItemLabel: s => `Row ${s.row}: ${s.name} → "${s.fileName}"`,
-              processItem: s =>
+              formatItemLabel: s => `Row ${s.row}: ${s.name}`,
+              processChunk: chunk =>
                 callBackend(
-                  'generateSingleWorkbook',
-                  Object.assign({}, settings, { currentRow: s.row, resolvedFolderId: prep.folderId })
+                  'generateWorkbookChunk',
+                  Object.assign({}, settings, { resolvedFolderId: prep.folderId, students: chunk })
                 )
             });
           } catch (err) {
@@ -4079,15 +4080,16 @@ Here is a summary of what I currently have recorded for your work in the course.
               return;
             }
 
-            await runBatchWithProgress({
+            await runChunkedBatchWithProgress({
               items: scan.students,
+              chunkSize: 4,
               statusDiv: statusDiv,
               panelSelector: '#tab-generator',
               actionLabel: 'Sharing',
               doneVerb: `Shared (${settings.shareRole})`,
               formatItemLabel: s => `Row ${s.row}: ${s.email}`,
-              processItem: s =>
-                callBackend('shareSingleWorkbook', Object.assign({}, settings, { currentRow: s.row }))
+              processChunk: chunk =>
+                callBackend('shareWorkbookChunk', Object.assign({}, settings, { students: chunk }))
             });
           } catch (err) {
             statusDiv.innerHTML = '<span style="color:#d93025;">Error: ' + escapeHtml(err.message) + '</span>';
@@ -4403,15 +4405,16 @@ Here is a summary of what I currently have recorded for your work in the course.
               return;
             }
 
-            await runBatchWithProgress({
+            await runChunkedBatchWithProgress({
               items: res.students,
+              chunkSize: 4,
               statusDiv: statusDiv,
               panelSelector: '#tab-feedback',
               actionLabel: 'Pushing',
               doneVerb: 'Pushed feedback for',
               formatItemLabel: s => `Row ${s.row}: ${s.name}`,
-              processItem: s =>
-                callBackend('runFeedbackPush', Object.assign({}, options, { currentRow: s.row }))
+              processChunk: chunk =>
+                callBackend('runFeedbackPushChunk', Object.assign({}, options, { students: chunk }))
             });
           } catch (err) {
             statusDiv.innerHTML = `<span style="color:#d93025;">Error: ${escapeHtml(err.message)}</span>`;
@@ -5705,8 +5708,9 @@ Here is a summary of what I currently have recorded for your work in the course.
               return;
             }
 
-            await runBatchWithProgress({
+            await runChunkedBatchWithProgress({
               items: scan.recipients,
+              chunkSize: 4,
               statusDiv: statusDiv,
               panelSelector: '#tab-email',
               actionLabel: isReply
@@ -5715,12 +5719,23 @@ Here is a summary of what I currently have recorded for your work in the course.
               doneVerb: isReply
                 ? (options.saveAsDraft ? 'Created Gmail draft replies for' : 'Sent follow-up replies to')
                 : (options.saveAsDraft ? 'Created Gmail drafts for' : 'Sent emails to'),
-              formatItemLabel: r => `Row ${r.row}: ${r.name} (${r.email})`,
-              processItem: r =>
-                callBackend(
-                  'sendSingleProgressEmail',
-                  Object.assign({}, options, { currentRow: r.row, matchedThreadId: r.matchedThreadId || '' })
-                ),
+              formatItemLabel: r => `Row ${r.row}: ${r.name}`,
+              processChunk: async chunk => {
+                const res = await callBackend(
+                  'sendProgressEmailChunk',
+                  Object.assign({}, options, {
+                    students: chunk.map(r => ({
+                      row: r.row,
+                      name: r.name,
+                      matchedThreadId: r.matchedThreadId || ''
+                    }))
+                  })
+                );
+                if (res && res.remainingQuota !== undefined) {
+                  emUpdateQuotaDisplay(res.remainingQuota);
+                }
+                return res;
+              },
               onComplete: async () => {
                 const q = await callBackend('getEmailQuota');
                 if (q) emUpdateQuotaDisplay(q.remainingQuota);

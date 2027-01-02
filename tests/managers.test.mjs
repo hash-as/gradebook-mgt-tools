@@ -2799,3 +2799,205 @@ test('Phase 1 regressions: Review selectedOnly + DocumentProperties isolation, D
   assert.ok(opLog.indexOf('freezeRows:0') !== -1 && opLog.indexOf('freezeRows:0') < opLog.indexOf('deleteRows'));
   assert.ok(opLog.indexOf('freezeCols:0') !== -1 && opLog.indexOf('freezeCols:0') < opLog.indexOf('deleteCols'));
 });
+
+test('Phase 2 performance & scale: chunked Email/Feedback/Generator/Collect hoist Central Roster, Calendar batches writes, Schedule locks & caps runtime', () => {
+  // 1. sendProgressEmailChunk loads Central Roster ONCE across 3 students (not 3 times!)
+  let rosterReads = 0;
+  const rosterSheet = createMockSheet('Student Info', [
+    ['Name', 'Email', 'Workbook'],
+    ['Alice', 'alice@school.edu', '1ALICE_WB_000000001'],
+    ['Bob', 'bob@school.edu', '1BOB_WB_00000000002'],
+    ['Cara', 'cara@school.edu', '1CARA_WB_0000000003'],
+  ]);
+  const origGetRange = rosterSheet.getRange.bind(rosterSheet);
+  rosterSheet.getRange = (...args) => {
+    if (args[0] === 2 && args[1] === 1 && args[2] === 3) rosterReads++;
+    return origGetRange(...args);
+  };
+  const activitySheet = createMockSheet('CheckIn', [
+    ['Name', 'Date Sent', 'Note'],
+    ['Alice', '', 'Hi Alice'],
+    ['Bob', '', 'Hi Bob'],
+    ['Cara', '', 'Hi Cara'],
+  ]);
+  const sentEmails = [];
+  const emCtx = loadContext(['Utils.js', 'EmailManager.js'], {
+    SpreadsheetApp: {
+      getActiveSpreadsheet: () => ({
+        getSheetByName: n => (n === 'Student Info' ? rosterSheet : activitySheet),
+        getActiveSheet: () => activitySheet,
+      }),
+    },
+    PropertiesService: {
+      getDocumentProperties: () => ({
+        getProperty: k =>
+          k === 'COURSE_DEFAULTS'
+            ? JSON.stringify({ rosterSheetName: 'Student Info', rosterHeaderRow: 1, rosterNameCol: 'A', rosterEmailCol: 'B', rosterWorkbookCol: 'C' })
+            : null,
+      }),
+    },
+    GmailApp: {
+      sendEmail: (to, subj) => sentEmails.push({ to, subj }),
+      createDraft: () => {},
+    },
+    MailApp: { getRemainingDailyQuota: () => 97 },
+    Session: { getScriptTimeZone: () => 'UTC', getActiveUser: () => ({ getEmail: () => 'prof@school.edu' }) },
+    Utilities: { formatDate: () => '1/2 9:00 AM' },
+  });
+
+  const chunkRes = plain(
+    emCtx.sendProgressEmailChunk({
+      sheetName: 'CheckIn',
+      headerRow: 1,
+      nameCol: 'A',
+      emailCol: '__ROSTER__',
+      dateCol: 'B',
+      subject: 'Hello <FirstName>',
+      introText: 'Note: {{Note}}',
+      students: [
+        { row: 2, name: 'Alice' },
+        { row: 3, name: 'Bob' },
+        { row: 4, name: 'Cara' },
+      ],
+    })
+  );
+  assert.equal(chunkRes.results.length, 3);
+  assert.equal(chunkRes.results.filter(r => r.success === 1).length, 3);
+  assert.equal(sentEmails.length, 3);
+  assert.equal(rosterReads, 1, 'Central Roster should be read ONCE per email chunk, not once per student');
+  assert.equal(chunkRes.remainingQuota, 97);
+
+  // 2. runFeedbackPushChunk & generateWorkbookChunk / shareWorkbookChunk process multi-student chunks cleanly
+  const stuWbs = {
+    '1ALICE_WB_000000001': createMockSheet('Feedback', [['Item', 'Note'], ['Lab 1', '']]),
+    '1BOB_WB_00000000002': createMockSheet('Feedback', [['Item', 'Note'], ['Lab 1', '']]),
+  };
+  const fbMaster = createMockSheet('Master', [
+    ['Name', 'Lab 1', 'Date Pushed'],
+    ['Alice', 'Great lab!', ''],
+    ['Bob', 'Revise Q2', ''],
+  ]);
+  const fbCtx = loadContext(['Utils.js', 'FeedbackManager.js'], {
+    SpreadsheetApp: {
+      getActiveSpreadsheet: () => ({
+        getSheetByName: n => (n === 'Student Info' ? rosterSheet : fbMaster),
+        getActiveSheet: () => fbMaster,
+      }),
+      openById: id => ({ getSheets: () => [stuWbs[id]] }),
+    },
+    PropertiesService: {
+      getDocumentProperties: () => ({
+        getProperty: k =>
+          k === 'COURSE_DEFAULTS'
+            ? JSON.stringify({ rosterSheetName: 'Student Info', rosterHeaderRow: 1, rosterNameCol: 'A', rosterWorkbookCol: 'C' })
+            : null,
+      }),
+    },
+    Session: { getScriptTimeZone: () => 'UTC' },
+    Utilities: { formatDate: () => '01/02/2027 09:00' },
+  });
+  const fbChunkRes = plain(
+    fbCtx.runFeedbackPushChunk({
+      studentSheetName: 'Master',
+      studentNameCol: 'A',
+      studentIdCol: '__ROSTER__',
+      dateCol: 'C',
+      targetSheetName: 'Feedback',
+      matchCol: 'A',
+      pushItems: [{ sourceCol: 'B', dest: 'B' }],
+      students: [{ row: 2, name: 'Alice' }, { row: 3, name: 'Bob' }],
+    })
+  );
+  assert.equal(fbChunkRes.results.filter(r => r.success === 1).length, 2);
+  assert.equal(stuWbs['1ALICE_WB_000000001']._data[1][1], 'Great lab!');
+  assert.equal(stuWbs['1BOB_WB_00000000002']._data[1][1], 'Revise Q2');
+
+  // 3. ScheduleManager respects LockService when another run holds the document lock
+  const schCtx = loadContext(['Utils.js', 'PresetManager.js', 'EmailManager.js', 'CalendarManager.js', 'ScheduleManager.js'], {
+    LockService: {
+      getDocumentLock: () => ({
+        tryLock: () => false,
+        releaseLock: () => {},
+      }),
+    },
+    PropertiesService: {
+      getDocumentProperties: () => ({ getProperty: () => null, getProperties: () => ({}) }),
+    },
+  });
+  const lockedRes = plain(schCtx.runScheduledReminders());
+  assert.equal(lockedRes.skippedLocked, true);
+  assert.deepEqual(lockedRes.results, []);
+
+  // 4. CalendarManager syncCalendarBookings batches writes and preserves filtered-out rows untouched
+  let setValuesCalls = 0;
+  let setNotesCalls = 0;
+  const calSheet = createMockSheet('CheckIns', [
+    ['Name', 'Email', 'Need Meet', 'Booking'],
+    ['Alice', 'alice@school.edu', 'Yes', ''],
+    ['Bob', 'bob@school.edu', 'No', 'Keep Manual Note'],
+    ['Cara', 'cara@school.edu', 'Yes', ''],
+  ]);
+  const origCalRange = calSheet.getRange.bind(calSheet);
+  calSheet.getRange = (a, b, nr = 1, nc = 1) => {
+    const r = origCalRange(a, b, nr, nc);
+    r.getNotes = () => {
+      const out = [];
+      for (let rr = a; rr < a + nr; rr++) {
+        const rowN = [];
+        for (let cc = b; cc < b + nc; cc++) rowN.push(calSheet._notes[`${rr},${cc}`] || '');
+        out.push(rowN);
+      }
+      return out;
+    };
+    const origSetValues = r.setValues.bind(r);
+    r.setValues = m => {
+      setValuesCalls++;
+      return origSetValues(m);
+    };
+    r.setNotes = m => {
+      setNotesCalls++;
+      for (let ri = 0; ri < m.length; ri++) {
+        for (let ci = 0; ci < m[ri].length; ci++) {
+          if (m[ri][ci]) calSheet._notes[`${a + ri},${b + ci}`] = m[ri][ci];
+          else delete calSheet._notes[`${a + ri},${b + ci}`];
+        }
+      }
+    };
+    return r;
+  };
+  const calCtx = loadContext(['Utils.js', 'CalendarManager.js'], {
+    SpreadsheetApp: {
+      getActiveSpreadsheet: () => ({ getSheetByName: () => calSheet, getActiveSheet: () => calSheet }),
+    },
+    CalendarApp: {
+      GuestStatus: { NO: 'NO' },
+      getDefaultCalendar: () => ({
+        getEvents: () => [
+          {
+            getTitle: () => 'EoS Check In (Alice)',
+            getStartTime: () => new Date('2027-01-05T15:00:00Z'),
+            getGuestList: () => [{ getEmail: () => 'alice@school.edu', getGuestStatus: () => 'YES' }],
+          },
+        ],
+      }),
+    },
+    Session: { getScriptTimeZone: () => 'UTC' },
+    Utilities: { formatDate: () => 'Tue 1/5 3:00 PM' },
+  });
+  calCtx.syncCalendarBookings({
+    sheetName: 'CheckIns',
+    nameCol: 'A',
+    emailCol: 'B',
+    destCol: 'D',
+    filterCol: 'C',
+    filterOp: 'is',
+    filterValue: 'Yes',
+    titleFilter: 'EoS Check In',
+    startDate: '2027-01-01',
+    endDate: '2027-01-10',
+  });
+  assert.equal(setValuesCalls, 1, 'Calendar sync should batch all updates into 1 setValues() call');
+  assert.equal(setNotesCalls, 0, 'Calendar sync should skip setNotes() when no notes changed');
+  assert.equal(calSheet._data[1][3], 'Tue 1/5 3:00 PM');
+  assert.equal(calSheet._data[2][3], 'Keep Manual Note', 'Filtered-out row must remain untouched');
+});

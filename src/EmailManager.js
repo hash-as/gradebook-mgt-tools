@@ -226,23 +226,33 @@ function sendTestProgressEmail(options) {
   };
 }
 
+function emailNeedsCentralRoster_(options) {
+  const opts = options || {};
+  if (isRosterSentinel_(opts.emailCol) || isRosterSentinel_(opts.workbookCol)) return true;
+  const combined = `${opts.subject || ''}\n${opts.introText || ''}\n${opts.closingText || ''}\n${opts.replySubject || ''}`;
+  return /\{\{[^}]+\}\}/.test(combined);
+}
+
 /**
  * Sends (or saves as a Gmail Draft) a single student's email and logs the
  * timestamp to Date Sent column if configured.
+ * Accepts an optional `preloadedCtx` ({ ss, sheet, headers, rosterMap, sections, referencedCols })
+ * so chunked & scheduled sends never re-read headers or the Central Roster per student.
  */
-function sendSingleProgressEmail(options) {
+function sendSingleProgressEmail(options, preloadedCtx) {
   const rowNum = parseInt(options.currentRow, 10);
   if (!rowNum || rowNum < 1) {
     return { success: 0, errors: ['Invalid row number.'] };
   }
 
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const sheet = ss.getSheetByName(options.sheetName) || ss.getActiveSheet();
+  const ctx = preloadedCtx || {};
+  const ss = ctx.ss || SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ctx.sheet || ss.getSheetByName(options.sheetName) || ss.getActiveSheet();
   if (!sheet) return { success: 0, errors: [`Sheet "${options.sheetName}" not found.`] };
 
   const headerRow = Math.max(1, parseInt(options.headerRow, 10) || 1);
-  const lastCol = sheet.getLastColumn();
-  const headers = sheet.getRange(headerRow, 1, 1, lastCol).getDisplayValues()[0];
+  const lastCol = ctx.lastCol || sheet.getLastColumn();
+  const headers = ctx.headers || sheet.getRange(headerRow, 1, 1, lastCol).getDisplayValues()[0];
   const rowValues = sheet.getRange(rowNum, 1, 1, lastCol).getDisplayValues()[0];
 
   const nameColIdx = letterToColumn(options.nameCol);
@@ -252,7 +262,11 @@ function sendSingleProgressEmail(options) {
   const useRosterWorkbook = isRosterSentinel_(options.workbookCol);
 
   const rawName = nameColIdx ? String(rowValues[nameColIdx - 1] || '').trim() : '';
-  const rosterMap = loadCentralRosterMap_(ss);
+  const rosterMap = Object.prototype.hasOwnProperty.call(ctx, 'rosterMap')
+    ? ctx.rosterMap
+    : emailNeedsCentralRoster_(options)
+      ? loadCentralRosterMap_(ss)
+      : null;
   const rosterEntry = rosterMap ? lookupCentralRosterEntry_(rosterMap, rawName) : null;
 
   if ((useRosterEmail || useRosterWorkbook) && !rosterMap) {
@@ -302,16 +316,15 @@ function sendSingleProgressEmail(options) {
   }
 
   try {
-    const sections = parseEmailSections_(headers, options);
+    const sections = ctx.sections || parseEmailSections_(headers, options);
     const introText = String(options.introText || '').trim();
     if (sections.length === 0 && !introText) {
       return { success: 0, errors: [`Row ${rowNum}: Add a message or at least one table section.`] };
     }
 
-    const referencedCols = findReferencedColumnIndices_(
-      [options.subject, options.introText, options.closingText],
-      headers
-    );
+    const referencedCols =
+      ctx.referencedCols ||
+      findReferencedColumnIndices_([options.subject, options.introText, options.closingText], headers);
     if (options.skipIfPlaceholdersBlank && referencedCols.length > 0) {
       const hasAnyPlaceholderValue = referencedCols.some(idx => String(rowValues[idx] || '').trim() !== '');
       if (!hasAnyPlaceholderValue) {
@@ -426,6 +439,61 @@ function sendSingleProgressEmail(options) {
   } catch (e) {
     return { success: 0, errors: [`Row ${rowNum} (${parsedName.displayName || email}): ${e.message}`] };
   }
+}
+
+/**
+ * Chunked Email sender: loads sheet headers, Central Roster, and section definitions ONCE
+ * and sends/drafts a small batch of 4–5 students in a single Apps Script call.
+ */
+function sendProgressEmailChunk(options) {
+  const opts = options || {};
+  const students = Array.isArray(opts.students) ? opts.students : [];
+  if (students.length === 0) return { results: [] };
+
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(opts.sheetName) || ss.getActiveSheet();
+  if (!sheet) {
+    return {
+      results: students.map(s => ({
+        row: s.row,
+        name: s.name,
+        success: 0,
+        errors: [`Sheet "${opts.sheetName}" not found.`],
+      })),
+    };
+  }
+
+  const headerRow = Math.max(1, parseInt(opts.headerRow, 10) || 1);
+  const lastCol = sheet.getLastColumn();
+  const headers = lastCol > 0 ? sheet.getRange(headerRow, 1, 1, lastCol).getDisplayValues()[0] : [];
+  const rosterMap = emailNeedsCentralRoster_(opts) ? loadCentralRosterMap_(ss) : null;
+  const sections = parseEmailSections_(headers, opts);
+  const referencedCols = findReferencedColumnIndices_([opts.subject, opts.introText, opts.closingText], headers);
+
+  const preloadedCtx = { ss, sheet, lastCol, headers, rosterMap, sections, referencedCols };
+  const results = students.map(s => {
+    const res = sendSingleProgressEmail(
+      Object.assign({}, opts, {
+        currentRow: s.row,
+        matchedThreadId: s.matchedThreadId || '',
+      }),
+      preloadedCtx
+    );
+    return {
+      row: s.row,
+      name: s.name,
+      success: res && res.success ? 1 : 0,
+      skipped: res && res.skipped ? 1 : 0,
+      draft: Boolean(res && res.draft),
+      replied: Boolean(res && res.replied),
+      errors: (res && res.errors) || [],
+    };
+  });
+
+  return {
+    results: results,
+    remainingQuota: getRemainingEmailQuota_(),
+  };
 }
 
 /* ==================== INTERNAL HELPERS ==================== */

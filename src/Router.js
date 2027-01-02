@@ -52,10 +52,12 @@ const ACTION_REGISTRY = {
   prepareGenerateFolder: (payload) => prepareGenerateFolder(payload),
   previewGenerate: (payload) => previewGenerate(payload),
   generateSingleWorkbook: (payload) => generateSingleWorkbook(payload),
+  generateWorkbookChunk: (payload) => generateWorkbookChunk(payload),
   generateWorkbooks: (payload) => generateWorkbooks(payload),
   scanShareTargets: (payload) => scanShareTargets(payload),
   previewShare: (payload) => previewShare(payload),
   shareSingleWorkbook: (payload) => shareSingleWorkbook(payload),
+  shareWorkbookChunk: (payload) => shareWorkbookChunk(payload),
   shareWorkbooks: (payload) => shareWorkbooks(payload),
 
   // Push Feedback (FeedbackManager.js)
@@ -63,6 +65,7 @@ const ACTION_REGISTRY = {
   saveFeedbackSettings: (payload) => saveFeedbackSettings(payload),
   previewFeedbackPush: (payload) => previewFeedbackPush(payload),
   runFeedbackPush: (payload) => runFeedbackPush(payload),
+  runFeedbackPushChunk: (payload) => runFeedbackPushChunk(payload),
 
   // Copy Sheet to Student Workbooks (SheetCopyManager.js)
   getSavedCopySheetSettings: () => getSavedCopySheetSettings(),
@@ -82,6 +85,7 @@ const ACTION_REGISTRY = {
   showEmailPreviewModal: (payload) => showEmailPreviewModal(payload),
   sendTestProgressEmail: (payload) => sendTestProgressEmail(payload),
   sendSingleProgressEmail: (payload) => sendSingleProgressEmail(payload),
+  sendProgressEmailChunk: (payload) => sendProgressEmailChunk(payload),
 
   // Collect / Reverse-Sync from Student Workbooks (CollectManager.js)
   getSavedCollectSettings: () => getSavedCollectSettings(),

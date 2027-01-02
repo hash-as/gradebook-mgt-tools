@@ -110,14 +110,15 @@ function previewCollectTargets(options) {
  *   - "last_modified": Only reads the student workbook's Drive Last Modified date (no sheet open).
  *   - "health_check":  Checks Drive link validity, student sharing access, and days since last edit.
  */
-function collectFromSingleStudent(options) {
+function collectFromSingleStudent(options, preloadedCtx) {
   const rowNum = parseInt(options.currentRow, 10);
   if (!rowNum || rowNum < 1) {
     return { success: 0, errors: ['Invalid row number.'] };
   }
 
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const rosterSheet = ss.getSheetByName(options.studentSheetName) || ss.getActiveSheet();
+  const ctx = preloadedCtx || {};
+  const ss = ctx.ss || SpreadsheetApp.getActiveSpreadsheet();
+  const rosterSheet = ctx.rosterSheet || ss.getSheetByName(options.studentSheetName) || ss.getActiveSheet();
   if (!rosterSheet) return { success: 0, errors: ['Roster sheet not found.'] };
 
   const useRosterId = isRosterSentinel_(options.studentIdCol);
@@ -132,13 +133,17 @@ function collectFromSingleStudent(options) {
   const headerRow = Math.max(1, parseInt(options.headerRow, 10) || 1);
   const mode = normalizeCollectMode_(options.extractMode);
 
-  const lastCol = rosterSheet.getLastColumn();
+  const lastCol = ctx.lastCol || rosterSheet.getLastColumn();
   const rowValues = rosterSheet.getRange(rowNum, 1, 1, lastCol).getDisplayValues()[0];
   if (!rowMatchesColumnFilter_(rowValues, options)) {
     return { success: 0, skipped: 1, errors: [] };
   }
   const rawName = nameColIdx <= rowValues.length ? String(rowValues[nameColIdx - 1] || '').trim() : '';
-  const rosterMap = useRosterId || useRosterEmail ? loadCentralRosterMap_(ss) : null;
+  const rosterMap = Object.prototype.hasOwnProperty.call(ctx, 'rosterMap')
+    ? ctx.rosterMap
+    : useRosterId || useRosterEmail
+      ? loadCentralRosterMap_(ss)
+      : null;
   const rosterEntry = rosterMap ? lookupCentralRosterEntry_(rosterMap, rawName) : null;
   const studentId = useRosterId
     ? (rosterEntry ? rosterEntry.workbookId : '')
@@ -231,7 +236,7 @@ function collectFromSingleStudent(options) {
         }
         const lastSheetRow = Math.max(sourceSheet.getLastRow(), 1);
         const matchValues = sourceSheet.getRange(1, matchColIdx, lastSheetRow, 1).getDisplayValues();
-        const headerValues = rosterSheet.getRange(headerRow, 1, 1, lastCol).getDisplayValues()[0];
+        const headerValues = ctx.headerValues || rosterSheet.getRange(headerRow, 1, 1, lastCol).getDisplayValues()[0];
 
         items.forEach(item => {
           const dIdx = letterToColumn(item.destCol);
@@ -422,17 +427,39 @@ function findStudentTargetSheet_(studentSs, gidRaw, sheetNameRaw) {
 }
 
 /**
- * Chunked Collect: processes a small batch of 4–5 students in a single Apps Script call.
+ * Chunked Collect: loads roster sheet, headers, and Central Roster ONCE and processes
+ * a small batch of 4–5 students in a single Apps Script call.
  */
 function collectFromStudentChunk(options) {
   const opts = options || {};
   const students = Array.isArray(opts.students) ? opts.students : [];
+  if (students.length === 0) return { results: [] };
+
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const rosterSheet = ss.getSheetByName(opts.studentSheetName) || ss.getActiveSheet();
+  if (!rosterSheet) {
+    return {
+      results: students.map(s => ({ row: s.row, name: s.name, success: 0, errors: ['Roster sheet not found.'] })),
+    };
+  }
+
+  const headerRow = Math.max(1, parseInt(opts.headerRow, 10) || 1);
+  const lastCol = rosterSheet.getLastColumn();
+  const headerValues = lastCol > 0 ? rosterSheet.getRange(headerRow, 1, 1, lastCol).getDisplayValues()[0] : [];
+  const needsRoster = isRosterSentinel_(opts.studentIdCol) || isRosterSentinel_(opts.studentEmailCol);
+  const rosterMap = needsRoster ? loadCentralRosterMap_(ss) : null;
+  const preloadedCtx = { ss, rosterSheet, lastCol, headerValues, rosterMap };
+
   const results = students.map(s => {
-    const res = collectFromSingleStudent(Object.assign({}, opts, { currentRow: s.row }));
+    const res = collectFromSingleStudent(Object.assign({}, opts, { currentRow: s.row }), preloadedCtx);
     return {
       row: s.row,
       name: s.name,
       success: res && res.success ? 1 : 0,
+      skipped: res && res.skipped ? 1 : 0,
+      unchanged: res && res.unchanged ? 1 : 0,
+      warning: Boolean(res && res.warning),
+      healthStatus: (res && res.healthStatus) || '',
       errors: (res && res.errors) || [],
     };
   });

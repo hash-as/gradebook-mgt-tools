@@ -1215,15 +1215,15 @@
         let pushed = 0;
         let skipped = 0;
         let failed = 0;
+        const CHUNK_SIZE = 4;
 
-        for (let i = 0; i < ready.length; i++) {
-          const s = ready[i];
-          setStatus(`Pushing ${i + 1} / ${ready.length}: ${s.name}…`);
+        for (let i = 0; i < ready.length; i += CHUNK_SIZE) {
+          const chunk = ready.slice(i, i + CHUNK_SIZE);
+          const endIdx = i + chunk.length;
+          const rangeLabel = i + 1 === endIdx ? `${i + 1}` : `${i + 1}–${endIdx}`;
+          setStatus(`Pushing ${rangeLabel} / ${ready.length}: ${chunk.map(s => s.name).join(', ')}…`);
           try {
-            const res = await callBackend('pushReviewSingleStudent', {
-              row: s.row,
-              name: s.name,
-              workbookId: s.workbookId,
+            const chunkRes = await callBackend('pushReviewStudentChunk', {
               masterSheetName: deckCtx.masterSheetName,
               feedbackColIndex: deckCtx.feedbackCol.colIndex,
               datePushedColIndex: deckCtx.datePushedCol ? deckCtx.datePushedCol.colIndex : null,
@@ -1233,18 +1233,23 @@
               studentFeedbackCol: deckCtx.studentFeedbackCol,
               studentFeedbackCell: deckCtx.studentFeedbackCell,
               studentDateCol: deckCtx.studentDateCol,
-              writeMode: deckCtx.writeMode || 'overwrite'
+              writeMode: deckCtx.writeMode || 'overwrite',
+              students: chunk.map(s => ({ row: s.row, name: s.name, workbookId: s.workbookId }))
             });
-            if (res.status === 'pushed') {
-              pushed++;
-              if (res.datePushed) s.datePushed = res.datePushed;
-            } else if (res.status === 'skipped_blank' || res.status === 'skipped_existing') {
-              skipped++;
-            } else {
-              failed++;
-            }
+            const results = (chunkRes && chunkRes.results) || [];
+            chunk.forEach((s, k) => {
+              const res = results[k];
+              if (res && res.status === 'pushed') {
+                pushed++;
+                if (res.datePushed) s.datePushed = res.datePushed;
+              } else if (res && (res.status === 'skipped_blank' || res.status === 'skipped_existing')) {
+                skipped++;
+              } else {
+                failed++;
+              }
+            });
           } catch (_) {
-            failed++;
+            failed += chunk.length;
           }
         }
 

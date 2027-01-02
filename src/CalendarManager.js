@@ -98,16 +98,51 @@ function syncCalendarBookings(options) {
   const scan = scanCalendarBookings_(opts);
   const sheet = scan.sheet;
 
-  for (let i = 0; i < scan.rows.length; i++) {
-    const entry = scan.rows[i];
-    const cell = sheet.getRange(entry.row, destColIdx);
-    cell.setValue(entry.cellValue);
-    if (entry.note) {
-      if (typeof cell.setNote === 'function') cell.setNote(entry.note);
-    } else if (typeof cell.clearNote === 'function') {
-      cell.clearNote();
-    } else if (typeof cell.setNote === 'function') {
-      cell.setNote('');
+  if (scan.rows.length > 0) {
+    const minRow = scan.rows.reduce((m, r) => Math.min(m, r.row), scan.rows[0].row);
+    const maxRow = scan.rows.reduce((m, r) => Math.max(m, r.row), scan.rows[0].row);
+    const span = maxRow - minRow + 1;
+    const colRange = sheet.getRange(minRow, destColIdx, span, 1);
+
+    if (typeof colRange.getValues === 'function' && typeof colRange.setValues === 'function' &&
+        typeof colRange.getNotes === 'function' && typeof colRange.setNotes === 'function') {
+      const vals = colRange.getValues();
+      const notes = colRange.getNotes();
+      let valsDirty = false;
+      let notesDirty = false;
+
+      for (let i = 0; i < scan.rows.length; i++) {
+        const entry = scan.rows[i];
+        const idx = entry.row - minRow;
+        const nextVal = entry.cellValue;
+        const nextNote = entry.note || '';
+        if (String(vals[idx][0] === undefined || vals[idx][0] === null ? '' : vals[idx][0]) !== String(nextVal)) {
+          vals[idx][0] = nextVal;
+          valsDirty = true;
+        }
+        if (String(notes[idx][0] || '') !== nextNote) {
+          notes[idx][0] = nextNote;
+          notesDirty = true;
+        }
+      }
+
+      if (valsDirty) colRange.setValues(vals);
+      if (notesDirty) colRange.setNotes(notes);
+    } else {
+      for (let i = 0; i < scan.rows.length; i++) {
+        const entry = scan.rows[i];
+        const cell = sheet.getRange(entry.row, destColIdx);
+        if (entry.syncState !== 'synced') {
+          cell.setValue(entry.cellValue);
+        }
+        if (entry.note) {
+          if (typeof cell.setNote === 'function') cell.setNote(entry.note);
+        } else if (typeof cell.clearNote === 'function') {
+          cell.clearNote();
+        } else if (typeof cell.setNote === 'function') {
+          cell.setNote('');
+        }
+      }
     }
   }
 

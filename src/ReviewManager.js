@@ -474,7 +474,7 @@ function findStudentMatchedRow_(studentSs, studentSheetName, matchCol, matchLabe
 
 /* ==================== 1. PULL ANSWERS (PER STUDENT) ==================== */
 
-function pullReviewSingleStudent(payload) {
+function pullReviewSingleStudent(payload, preloadedCtx) {
   const cfg = payload || {};
   const rowNum = parseInt(cfg.row, 10);
   const name = String(cfg.name || `Row ${rowNum}`);
@@ -484,8 +484,9 @@ function pullReviewSingleStudent(payload) {
   if (!workbookId) return { row: rowNum, name: name, status: 'error', detail: 'Missing workbook ID' };
   if (pullCols.length === 0) return { row: rowNum, name: name, status: 'error', detail: 'No pull columns configured' };
 
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const masterSheet = cfg.masterSheetName ? ss.getSheetByName(cfg.masterSheetName) : ss.getActiveSheet();
+  const ctx = preloadedCtx || {};
+  const ss = ctx.ss || SpreadsheetApp.getActiveSpreadsheet();
+  const masterSheet = ctx.masterSheet || (cfg.masterSheetName ? ss.getSheetByName(cfg.masterSheetName) : ss.getActiveSheet());
   if (!masterSheet) return { row: rowNum, name: name, status: 'error', detail: 'Master sheet not found' };
 
   try {
@@ -696,17 +697,27 @@ function bulkSaveReviewDeckFeedback(payload) {
   const sheet = ss.getSheetByName(ctx.masterSheetName) || ss.getActiveSheet();
   if (!sheet) throw new Error(`Master sheet "${ctx.masterSheetName}" not found.`);
 
+  const minRow = Math.min.apply(null, rows);
+  const maxRow = Math.max.apply(null, rows);
+  const span = maxRow - minRow + 1;
+  const colRange = sheet.getRange(minRow, ctx.feedbackCol.colIndex, span, 1);
+  const existingCol = colRange.getDisplayValues();
+  const rowSet = {};
+  rows.forEach(r => (rowSet[r] = true));
+
   const updatedRows = [];
-  rows.forEach(rowNum => {
+  for (let i = 0; i < span; i++) {
+    const rowNum = minRow + i;
+    if (!rowSet[rowNum]) continue;
+    const cur = String(existingCol[i][0] || '').trim();
+    if (!overwriteExisting && cur) continue;
     const cell = sheet.getRange(rowNum, ctx.feedbackCol.colIndex);
-    const cur = String(cell.getDisplayValue() || '').trim();
-    if (!overwriteExisting && cur) return;
     cell.setValue(feedbackText);
     try {
       cell.setWrap(true);
     } catch (_) {}
     updatedRows.push(rowNum);
-  });
+  }
 
   return { updatedRows: updatedRows };
 }
@@ -764,7 +775,7 @@ function saveReviewDeckFeedback(payload) {
 
 /* ==================== 3. PUSH FEEDBACK (PER STUDENT) ==================== */
 
-function pushReviewSingleStudent(payload) {
+function pushReviewSingleStudent(payload, preloadedCtx) {
   const cfg = payload || {};
   const rowNum = parseInt(cfg.row, 10);
   const name = String(cfg.name || `Row ${rowNum}`);
@@ -782,8 +793,9 @@ function pushReviewSingleStudent(payload) {
     return { row: rowNum, name: name, status: 'error', detail: 'Missing student feedback column or cell' };
   }
 
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const masterSheet = cfg.masterSheetName ? ss.getSheetByName(cfg.masterSheetName) : ss.getActiveSheet();
+  const ctx = preloadedCtx || {};
+  const ss = ctx.ss || SpreadsheetApp.getActiveSpreadsheet();
+  const masterSheet = ctx.masterSheet || (cfg.masterSheetName ? ss.getSheetByName(cfg.masterSheetName) : ss.getActiveSheet());
   if (!masterSheet) return { row: rowNum, name: name, status: 'error', detail: 'Master sheet not found' };
 
   const fbColIdx = cfg.feedbackColIndex || letterToColumn(cfg.feedbackMasterCol);
@@ -881,19 +893,28 @@ function pushReviewSingleStudent(payload) {
 }
 
 /**
- * Chunked Review Pull: processes a small batch of students in one Apps Script call.
+ * Chunked Review Pull: resolves master sheet ONCE and processes a small batch of students.
  */
 function pullReviewStudentChunk(payload) {
   const cfg = payload || {};
   const students = Array.isArray(cfg.students) ? cfg.students : [];
+  if (students.length === 0) return { results: [] };
+
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const masterSheet = cfg.masterSheetName ? ss.getSheetByName(cfg.masterSheetName) : ss.getActiveSheet();
+  const preloadedCtx = { ss, masterSheet };
+
   const results = students.map(s => {
     const res = pullReviewSingleStudent(
-      Object.assign({}, cfg, { row: s.row, name: s.name, workbookId: s.workbookId })
+      Object.assign({}, cfg, { row: s.row, name: s.name, workbookId: s.workbookId }),
+      preloadedCtx
     );
     const failed = res.status === 'error' || res.status === 'not_found';
     return {
       row: s.row,
       name: s.name,
+      status: res.status,
+      detail: res.detail || '',
       success: failed ? 0 : 1,
       errors: failed ? [`Row ${s.row} (${s.name}): ${res.detail}`] : [],
     };
@@ -902,19 +923,29 @@ function pullReviewStudentChunk(payload) {
 }
 
 /**
- * Chunked Review Push: processes a small batch of students in one Apps Script call.
+ * Chunked Review Push: resolves master sheet ONCE and processes a small batch of students.
  */
 function pushReviewStudentChunk(payload) {
   const cfg = payload || {};
   const students = Array.isArray(cfg.students) ? cfg.students : [];
+  if (students.length === 0) return { results: [] };
+
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const masterSheet = cfg.masterSheetName ? ss.getSheetByName(cfg.masterSheetName) : ss.getActiveSheet();
+  const preloadedCtx = { ss, masterSheet };
+
   const results = students.map(s => {
     const res = pushReviewSingleStudent(
-      Object.assign({}, cfg, { row: s.row, name: s.name, workbookId: s.workbookId })
+      Object.assign({}, cfg, { row: s.row, name: s.name, workbookId: s.workbookId }),
+      preloadedCtx
     );
     const failed = res.status === 'error' || res.status === 'not_found';
     return {
       row: s.row,
       name: s.name,
+      status: res.status,
+      detail: res.detail || '',
+      datePushed: res.datePushed || '',
       success: failed ? 0 : 1,
       errors: failed ? [`Row ${s.row} (${s.name}): ${res.detail}`] : [],
     };
