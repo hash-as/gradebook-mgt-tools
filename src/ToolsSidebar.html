@@ -1821,6 +1821,9 @@
           </div>
 
           <div class="form-group">
+            <div style="font-size: 10.5px; color: #5f6368; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 5px; padding: 5px 7px; margin-bottom: 6px; line-height: 1.4;">
+              Matches existing student tabs by <strong>Tab ID (GID)</strong> first (so renamed tabs still update in place), then by tab name.
+            </div>
             <div class="mini-actions" id="cs-sheetBulkActions" style="display: none;">
               <button type="button" class="mini-btn subtle" onclick="csToggleAllSheets(true)">Select All</button>
               <button type="button" class="mini-btn subtle" onclick="csToggleAllSheets(false)">Clear</button>
@@ -4307,8 +4310,14 @@ Here is a summary of what I currently have recorded for your work in the course.
           const text = document.createElement('span');
           text.textContent = item.label;
 
+          const gidTag = document.createElement('span');
+          gidTag.className = 'col-used-tag';
+          gidTag.textContent = `ID: ${item.id}`;
+          gidTag.title = `Tab ID (GID): ${item.id} — matched by ID first in student workbooks`;
+
           lbl.appendChild(cb);
           lbl.appendChild(text);
+          lbl.appendChild(gidTag);
           container.appendChild(lbl);
         });
 
@@ -4500,7 +4509,10 @@ Here is a summary of what I currently have recorded for your work in the course.
               doneVerb: options.sheetIds.length > 1 ? `Copied ${options.sheetIds.length} sheets to` : 'Copied sheet to',
               formatItemLabel: s => `Row ${s.row}: ${s.name}`,
               processItem: s =>
-                callBackend('copyTemplateSheetToSingleStudent', Object.assign({}, options, { currentRow: s.row }))
+                callBackend(
+                  'copyTemplateSheetToSingleStudent',
+                  Object.assign({}, options, { currentRow: s.row, studentWorkbookId: s.id })
+                )
             });
           } catch (err) {
             statusDiv.innerHTML = '<span style="color:#d93025;">Error: ' + escapeHtml(err.message) + '</span>';

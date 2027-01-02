@@ -186,28 +186,32 @@ function copyTemplateSheetToSingleStudent(options) {
 
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const rosterSheet = ss.getSheetByName(options.studentSheetName) || ss.getActiveSheet();
-  const useRosterId = isRosterSentinel_(options.studentIdCol);
-  const idColIdx = useRosterId ? 0 : letterToColumn(options.studentIdCol);
-  const nameColIdx = letterToColumn(options.studentNameCol || 'A') || 1;
   const dateColIdx = options.dateCol ? letterToColumn(options.dateCol) : 0;
 
-  const lastCol = rosterSheet.getLastColumn();
-  const rowValues = rosterSheet.getRange(rowNum, 1, 1, lastCol).getDisplayValues()[0];
-  if (!rowMatchesColumnFilter_(rowValues, options)) {
-    return { success: 0, skipped: 1, errors: [] };
-  }
-  if (options.skipAlreadyCopied && dateColIdx && String(rowValues[dateColIdx - 1] || '').trim()) {
-    return { success: 0, skipped: 1, errors: [] };
-  }
+  // Fast path: reuse studentWorkbookId already validated by previewStudentsToAffect
+  let studentId = String(options.studentWorkbookId || '').trim();
+  if (!studentId) {
+    const useRosterId = isRosterSentinel_(options.studentIdCol);
+    const idColIdx = useRosterId ? 0 : letterToColumn(options.studentIdCol);
+    const nameColIdx = letterToColumn(options.studentNameCol || 'A') || 1;
 
-  let studentId = '';
-  if (useRosterId) {
-    const rosterMap = loadCentralRosterMap_(ss);
-    const rawName = nameColIdx <= rowValues.length ? rowValues[nameColIdx - 1] : '';
-    const entry = rosterMap ? lookupCentralRosterEntry_(rosterMap, rawName) : null;
-    studentId = entry ? entry.workbookId : '';
-  } else {
-    studentId = readSingleCellId_(rosterSheet, rowNum, idColIdx, rowValues[idColIdx - 1]);
+    const lastCol = rosterSheet.getLastColumn();
+    const rowValues = rosterSheet.getRange(rowNum, 1, 1, lastCol).getDisplayValues()[0];
+    if (!rowMatchesColumnFilter_(rowValues, options)) {
+      return { success: 0, skipped: 1, errors: [] };
+    }
+    if (options.skipAlreadyCopied && dateColIdx && String(rowValues[dateColIdx - 1] || '').trim()) {
+      return { success: 0, skipped: 1, errors: [] };
+    }
+
+    if (useRosterId) {
+      const rosterMap = loadCentralRosterMap_(ss);
+      const rawName = nameColIdx <= rowValues.length ? rowValues[nameColIdx - 1] : '';
+      const entry = rosterMap ? lookupCentralRosterEntry_(rosterMap, rawName) : null;
+      studentId = entry ? entry.workbookId : '';
+    } else {
+      studentId = readSingleCellId_(rosterSheet, rowNum, idColIdx, rowValues[idColIdx - 1]);
+    }
   }
   if (!studentId) {
     return { success: 0, skipped: 1, errors: [] };
@@ -360,10 +364,17 @@ function copySingleSheetIntoOpenWorkbook_(templateSheet, studentSs, originalName
           } catch (e) {}
         }
 
-        // 5. Copy column widths & batch hidden columns
+        // 5. Copy column widths (batched by consecutive identical widths) & hidden columns
         let startHiddenCol = -1;
+        let runStartCol = 1;
+        let runWidth = maxCols >= 1 ? tempSheet.getColumnWidth(1) : 100;
         for (let c = 1; c <= maxCols; c++) {
-          existingSheet.setColumnWidth(c, tempSheet.getColumnWidth(c));
+          const w = c === 1 ? runWidth : tempSheet.getColumnWidth(c);
+          if (w !== runWidth) {
+            applyColumnWidthRun_(existingSheet, runStartCol, c - runStartCol, runWidth);
+            runStartCol = c;
+            runWidth = w;
+          }
           if (tempSheet.isColumnHiddenByUser(c)) {
             if (startHiddenCol === -1) startHiddenCol = c;
           } else if (startHiddenCol !== -1) {
@@ -371,23 +382,44 @@ function copySingleSheetIntoOpenWorkbook_(templateSheet, studentSs, originalName
             startHiddenCol = -1;
           }
         }
+        if (maxCols >= 1) {
+          applyColumnWidthRun_(existingSheet, runStartCol, maxCols - runStartCol + 1, runWidth);
+        }
         if (startHiddenCol !== -1) {
           existingSheet.hideColumns(startHiddenCol, maxCols - startHiddenCol + 1);
         }
 
-        // 6. Reset row heights to default in one call, then copy custom row heights
+        // 6. Reset row heights to default in one call, then copy custom row heights (batched)
         if (maxRows > 0) {
           existingSheet.setRowHeights(1, maxRows, 21);
         }
         const maxDataRow = tempSheet.getLastRow();
+        let hRunStart = -1;
+        let hRunVal = 21;
         for (let i = 1; i <= maxDataRow; i++) {
           const h = tempSheet.getRowHeight(i);
-          if (h !== 21) existingSheet.setRowHeight(i, h);
+          if (h !== 21) {
+            if (hRunStart === -1) {
+              hRunStart = i;
+              hRunVal = h;
+            } else if (h !== hRunVal) {
+              existingSheet.setRowHeights(hRunStart, i - hRunStart, hRunVal);
+              hRunStart = i;
+              hRunVal = h;
+            }
+          } else if (hRunStart !== -1) {
+            existingSheet.setRowHeights(hRunStart, i - hRunStart, hRunVal);
+            hRunStart = -1;
+          }
+        }
+        if (hRunStart !== -1) {
+          existingSheet.setRowHeights(hRunStart, maxDataRow - hRunStart + 1, hRunVal);
         }
 
-        // 7. Copy hidden rows (batched)
+        // 7. Copy hidden rows (batched, bounded to used rows + buffer instead of scanning 1,000 empty rows!)
+        const hiddenScanLimit = Math.min(maxRows, Math.max(maxDataRow + 10, 50));
         let startHidden = -1;
-        for (let i = 1; i <= maxRows; i++) {
+        for (let i = 1; i <= hiddenScanLimit; i++) {
           if (tempSheet.isRowHiddenByUser(i)) {
             if (startHidden === -1) startHidden = i;
           } else if (startHidden !== -1) {
@@ -396,7 +428,7 @@ function copySingleSheetIntoOpenWorkbook_(templateSheet, studentSs, originalName
           }
         }
         if (startHidden !== -1) {
-          existingSheet.hideRows(startHidden, maxRows - startHidden + 1);
+          existingSheet.hideRows(startHidden, hiddenScanLimit - startHidden + 1);
         }
 
         // 8. Cleanup temp sheet
@@ -611,6 +643,17 @@ function restoreCorruptedFormulas_(srcSheet, destSheet) {
     }
 
     const srcFormulas = srcRange.getFormulas();
+    let hasAnySrcFormula = false;
+    for (let r = 0; r < srcFormulas.length && !hasAnySrcFormula; r++) {
+      for (let c = 0; c < srcFormulas[r].length; c++) {
+        if (srcFormulas[r][c]) {
+          hasAnySrcFormula = true;
+          break;
+        }
+      }
+    }
+    if (!hasAnySrcFormula) return 0;
+
     const destFormulas = destRange.getFormulas();
     const destDisplay = typeof destRange.getDisplayValues === 'function' ? destRange.getDisplayValues() : [];
 
@@ -653,6 +696,20 @@ function restoreCorruptedFormulas_(srcSheet, destSheet) {
     return fixedCount;
   } catch (e) {
     return 0;
+  }
+}
+
+/**
+ * Applies a run of identical column widths using batched `setColumnWidths` when available.
+ */
+function applyColumnWidthRun_(sheet, startCol, count, width) {
+  if (count <= 0) return;
+  if (count > 1 && typeof sheet.setColumnWidths === 'function') {
+    sheet.setColumnWidths(startCol, count, width);
+  } else {
+    for (let i = 0; i < count; i++) {
+      sheet.setColumnWidth(startCol + i, width);
+    }
   }
 }
 
