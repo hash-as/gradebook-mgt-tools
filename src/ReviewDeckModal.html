@@ -154,11 +154,18 @@
         padding: 12px 16px;
         overflow: hidden;
       }
-      .deck-main.single-pane {
-        grid-template-columns: 1fr;
-        max-width: 760px;
-        width: 100%;
-        margin: 0 auto;
+      .deck-main.direct-split {
+        grid-template-columns: 1.05fr 1fr;
+      }
+      .deck-main.direct-split .fb-textarea {
+        flex: 1;
+        height: auto;
+        min-height: 180px;
+        max-height: none;
+      }
+      .deck-main.direct-split .qc-wrap {
+        border-top: none;
+        padding-top: 0;
       }
       .pane {
         background: #ffffff;
@@ -493,11 +500,11 @@
             <span style="font-size: 10.5px; color: #64748b;">Ctrl+Enter = Save &amp; Next</span>
           </div>
         </div>
-        <div class="pane-body">
+        <div class="pane-body" id="deck-rightPaneBody">
           <textarea id="deck-fbInput" class="fb-textarea" placeholder="Write feedback for this student…"></textarea>
 
-          <div class="qc-wrap">
-            <div class="qc-head">
+          <div class="qc-wrap" id="deck-qcWrap">
+            <div class="qc-head" id="deck-qcHeadInline">
               <span id="deck-qcTitle">Quick Comments (click to insert)</span>
               <button type="button" class="btn btn-sm" style="padding: 1px 7px; font-size: 10.5px;" onclick="toggleAddQuickComment()">+ Add</button>
             </div>
@@ -509,7 +516,7 @@
             </div>
           </div>
 
-          <div class="fb-options">
+          <div class="fb-options" id="deck-fbOptions">
             <label class="check-inline">
               <input type="checkbox" id="deck-pushOnSave">
               <span>Push to student workbook immediately on Save</span>
@@ -526,6 +533,18 @@
             <button type="button" class="btn btn-primary btn-sm" id="deck-saveNextBtn" onclick="saveCurrent(true)">Save &amp; Next &#x2192;</button>
           </div>
         </div>
+      </div>
+
+      <!-- DEDICATED RIGHT PANE FOR QUICK COMMENTS (IN REVIEW & PUSH WITHOUT REF COLS) -->
+      <div class="pane" id="deck-qcPane" style="display: none;">
+        <div class="pane-head">
+          <div>
+            <div class="student-name" id="deck-qcPaneTitle" style="font-size: 14px;">Quick Comments</div>
+            <div class="student-meta">Click any comment to insert into feedback</div>
+          </div>
+          <button type="button" class="btn btn-sm" onclick="toggleAddQuickComment()">+ Add</button>
+        </div>
+        <div class="pane-body" id="deck-qcPaneBody"></div>
       </div>
     </div>
 
@@ -823,29 +842,47 @@
 
         const leftPane = document.getElementById('deck-leftPane');
         const rightPane = document.getElementById('deck-rightPane');
+        const qcPane = document.getElementById('deck-qcPane');
+        const qcWrap = document.getElementById('deck-qcWrap');
         const existingEmpty = document.getElementById('deck-emptyBox');
         if (existingEmpty) existingEmpty.remove();
 
         if (list.length === 0) {
           leftPane.style.display = 'none';
           rightPane.style.display = 'none';
+          qcPane.style.display = 'none';
           document.getElementById('deck-openWbLink').style.display = 'none';
           const empty = document.createElement('div');
           empty.id = 'deck-emptyBox';
           empty.className = 'empty-deck';
           empty.innerHTML =
             currentFilter === 'needs_feedback'
-              ? '<div style="font-size:15px;font-weight:700;color:#137333;margin-bottom:6px;">&#x2713; All submitted students have feedback!</div><div>Switch to <strong>Reviewed</strong> or <strong>All</strong> above, or click <strong>Push All Feedback &rarr;</strong> below.</div>'
+              ? '<div style="font-size:15px;font-weight:700;color:#137333;margin-bottom:6px;">&#x2713; All students have feedback!</div><div>Switch to <strong>Reviewed</strong> or <strong>All</strong> above, or click <strong>Push All Feedback &rarr;</strong> below.</div>'
               : '<div>No students match this filter.</div>';
           document.getElementById('deck-main').appendChild(empty);
           return;
         }
 
-        const isSinglePane = Boolean(deckCtx && deckCtx.reviewMode === 'review_push' && (!deckCtx.pullCols || deckCtx.pullCols.length === 0));
+        const isDirectSplit = Boolean(deckCtx && deckCtx.reviewMode === 'review_push' && (!deckCtx.pullCols || deckCtx.pullCols.length === 0));
         const mainEl = document.getElementById('deck-main');
-        mainEl.classList.toggle('single-pane', isSinglePane);
-        leftPane.style.display = isSinglePane ? 'none' : 'flex';
+        mainEl.classList.toggle('direct-split', isDirectSplit);
+        leftPane.style.display = isDirectSplit ? 'none' : 'flex';
         rightPane.style.display = 'flex';
+        qcPane.style.display = isDirectSplit ? 'flex' : 'none';
+
+        // Move Quick Comments into dedicated right pane in Direct Split mode, or inline otherwise
+        const qcHeadInline = document.getElementById('deck-qcHeadInline');
+        if (isDirectSplit) {
+          qcHeadInline.style.display = 'none';
+          document.getElementById('deck-qcPaneTitle').textContent = `Quick Comments · ${activityName}`;
+          const qcPaneBody = document.getElementById('deck-qcPaneBody');
+          if (qcWrap.parentElement !== qcPaneBody) qcPaneBody.appendChild(qcWrap);
+        } else {
+          qcHeadInline.style.display = 'flex';
+          const rightBody = document.getElementById('deck-rightPaneBody');
+          const fbOpts = document.getElementById('deck-fbOptions');
+          if (qcWrap.parentElement !== rightBody) rightBody.insertBefore(qcWrap, fbOpts);
+        }
 
         let student = list.find(s => s.row === currentRow);
         if (!student) {
@@ -883,7 +920,7 @@
 
         const rightTitle = document.getElementById('deck-rightTitle');
         const rightPill = document.getElementById('deck-rightStatusPill');
-        if (isSinglePane) {
+        if (isDirectSplit) {
           rightTitle.textContent = `${student.name}  (${idx + 1} of ${list.length})`;
           rightPill.textContent = statusText;
           rightPill.className = statusCls;
@@ -893,7 +930,7 @@
           rightPill.style.display = 'none';
         }
 
-        if (!isSinglePane) {
+        if (!isDirectSplit) {
           const ansBody = document.getElementById('deck-answersBody');
           ansBody.innerHTML = '';
           (student.answers || []).forEach(a => {
