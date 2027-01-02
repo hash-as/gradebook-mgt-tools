@@ -67,7 +67,10 @@ function saveQuickComments(payload) {
   const props = PropertiesService.getDocumentProperties();
   const key = String((payload && payload.activityKey) || '').trim().toLowerCase() || 'default';
   const list = Array.isArray(payload && payload.comments) ? payload.comments : [];
-  const cleaned = list.map(c => String(c || '').trim()).filter(Boolean).slice(0, 40);
+  const cleaned = list
+    .map(c => (c == null ? '' : String(c)))
+    .filter(c => c.trim().length > 0)
+    .slice(0, 40);
 
   let map = {};
   const rawMap = props.getProperty(REVIEW_QUICK_COMMENTS_MAP_KEY_);

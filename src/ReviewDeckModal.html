@@ -845,9 +845,24 @@
 
       function insertQuickComment(txt) {
         const ta = document.getElementById('deck-fbInput');
-        const cur = ta.value;
-        ta.value = cur ? (cur.endsWith('\n') || cur.endsWith(' ') ? cur + txt : cur + ' ' + txt) : txt;
+        const str = String(txt || '');
+        const start = typeof ta.selectionStart === 'number' ? ta.selectionStart : ta.value.length;
+        const end = typeof ta.selectionEnd === 'number' ? ta.selectionEnd : ta.value.length;
+        const before = ta.value.slice(0, start);
+        const after = ta.value.slice(end);
+
+        const needsSpace =
+          before.length > 0 &&
+          !/\s$/.test(before) &&
+          !/^\s/.test(str) &&
+          !/^[,.;:!?)]/.test(str);
+        const insertStr = (needsSpace ? ' ' : '') + str;
+        ta.value = before + insertStr + after;
+        const caret = before.length + insertStr.length;
         ta.focus();
+        try {
+          ta.setSelectionRange(caret, caret);
+        } catch (_) {}
       }
 
       function toggleAddQuickComment(forceShow) {
@@ -863,8 +878,8 @@
 
       async function addQuickComment() {
         const inp = document.getElementById('deck-qcNewInput');
-        const val = inp.value.trim();
-        if (!val) return;
+        const val = inp.value;
+        if (!val.trim()) return;
         quickComments.push(val);
         renderQuickComments();
         toggleAddQuickComment(false);
@@ -901,7 +916,9 @@
           chip.textContent = txt;
           chip.onclick = () => {
             const ta = document.getElementById('bulkMissingInput');
-            ta.value = ta.value ? ta.value + ' ' + txt : txt;
+            const cur = ta.value;
+            const needsSpace = cur.length > 0 && !/\s$/.test(cur) && !/^\s/.test(txt) && !/^[,.;:!?)]/.test(txt);
+            ta.value = cur + (needsSpace ? ' ' : '') + txt;
             ta.focus();
           };
           chipsBox.appendChild(chip);
