@@ -3103,3 +3103,125 @@ test('Phase 4 Review Deck UX: getReviewDeckData auto-detects Previous Week Feedb
   assert.equal(data.students[0].prevFeedback, 'Great work on Week 6!');
   assert.equal(data.students[1].prevFeedback, '');
 });
+
+test('Phase 5 Run History & Student Access Lifecycle: ring buffer cap, change_role, revoke, and late-add onboard', () => {
+  // 1. Run History ring buffer caps at 25 entries, orders newest-first, and clears cleanly
+  const histProps = {};
+  const histCtx = loadContext(['Utils.js', 'CourseConfigManager.js'], {
+    PropertiesService: {
+      getDocumentProperties: () => ({
+        getProperty: k => histProps[k] || null,
+        setProperty: (k, v) => { histProps[k] = String(v); },
+        deleteProperty: k => { delete histProps[k]; },
+      }),
+    },
+    Session: { getScriptTimeZone: () => 'UTC' },
+    Utilities: { formatDate: () => '1/2 10:00 AM' },
+  });
+  for (let i = 1; i <= 28; i++) {
+    histCtx.logRunHistoryEntry({
+      tool: 'Email',
+      action: `Run #${i}`,
+      total: 10,
+      succeeded: 10,
+      failed: 0,
+      errors: i === 28 ? ['e1', 'e2', 'e3', 'e4', 'e5', 'e6'] : [],
+    });
+  }
+  const hist = plain(histCtx.getRunHistory());
+  assert.equal(hist.entries.length, 25, 'Run history should cap at 25 entries');
+  assert.equal(hist.entries[0].action, 'Run #28');
+  assert.equal(hist.entries[0].errorCount, 6);
+  assert.equal(hist.entries[0].errors.length, 5, 'Stored error preview should cap at 5 items');
+  histCtx.clearRunHistory();
+  assert.deepEqual(plain(histCtx.getRunHistory()).entries, []);
+
+  // 2. GeneratorManager change_role & revoke access work on already-shared students
+  const roster = createMockSheet('Roster', [
+    ['Name', 'Email', 'Workbook', 'Date Shared', 'Status'],
+    ['Alice', 'alice@school.edu', '1ALICE_WB_000000001', '09/01/2026 09:00', 'Active'],
+    ['Bob', 'bob@school.edu', '1BOB_WB_00000000002', '09/01/2026 09:00', 'Dropped'],
+  ]);
+  const driveOps = [];
+  const makeMockFile = id => ({
+    getId: () => id,
+    addEditor: e => driveOps.push(`addEditor:${id}:${e}`),
+    addCommenter: e => driveOps.push(`addCommenter:${id}:${e}`),
+    addViewer: e => driveOps.push(`addViewer:${id}:${e}`),
+    removeEditor: e => driveOps.push(`removeEditor:${id}:${e}`),
+    removeCommenter: e => driveOps.push(`removeCommenter:${id}:${e}`),
+    removeViewer: e => driveOps.push(`removeViewer:${id}:${e}`),
+  });
+  const genCtx = loadContext(['Utils.js', 'GeneratorManager.js'], {
+    SpreadsheetApp: {
+      getActiveSpreadsheet: () => ({ getSheetByName: () => roster, getActiveSheet: () => roster }),
+    },
+    DriveApp: { getFileById: id => makeMockFile(id) },
+    Session: { getScriptTimeZone: () => 'UTC' },
+    Utilities: { formatDate: () => '01/02/2027 11:00' },
+  });
+
+  // Grant mode skips both already-shared rows
+  assert.equal(
+    plain(genCtx.scanShareTargets({ sheetName: 'Roster', nameCol: 'A', emailCol: 'B', idCol: 'C', dateCol: 'D', shareMode: 'grant' })).total,
+    0
+  );
+
+  // Change role (Editor -> Viewer) includes already-shared Active students
+  const downgradeScan = plain(
+    genCtx.scanShareTargets({
+      sheetName: 'Roster',
+      nameCol: 'A',
+      emailCol: 'B',
+      idCol: 'C',
+      dateCol: 'D',
+      filterCol: 'E',
+      filterOp: 'is',
+      filterValue: 'Active',
+      shareMode: 'change_role',
+      shareRole: 'viewer',
+    })
+  );
+  assert.equal(downgradeScan.total, 1);
+  genCtx.shareWorkbookChunk({
+    sheetName: 'Roster',
+    nameCol: 'A',
+    emailCol: 'B',
+    idCol: 'C',
+    dateCol: 'D',
+    shareMode: 'change_role',
+    shareRole: 'viewer',
+    students: downgradeScan.students,
+  });
+  assert.ok(driveOps.includes('removeEditor:1ALICE_WB_000000001:alice@school.edu'));
+  assert.ok(driveOps.includes('addViewer:1ALICE_WB_000000001:alice@school.edu'));
+  assert.equal(roster._data[1][3], 'Updated (viewer): 01/02/2027 11:00');
+
+  // Revoke mode removes Dropped student's access and logs Revoked timestamp
+  const revokeScan = plain(
+    genCtx.scanShareTargets({
+      sheetName: 'Roster',
+      nameCol: 'A',
+      emailCol: 'B',
+      idCol: 'C',
+      dateCol: 'D',
+      filterCol: 'E',
+      filterOp: 'is',
+      filterValue: 'Dropped',
+      shareMode: 'revoke',
+    })
+  );
+  assert.equal(revokeScan.total, 1);
+  genCtx.shareWorkbookChunk({
+    sheetName: 'Roster',
+    nameCol: 'A',
+    emailCol: 'B',
+    idCol: 'C',
+    dateCol: 'D',
+    shareMode: 'revoke',
+    students: revokeScan.students,
+  });
+  assert.ok(driveOps.includes('removeEditor:1BOB_WB_00000000002:bob@school.edu'));
+  assert.ok(driveOps.includes('removeViewer:1BOB_WB_00000000002:bob@school.edu'));
+  assert.equal(roster._data[2][3], 'Revoked: 01/02/2027 11:00');
+});

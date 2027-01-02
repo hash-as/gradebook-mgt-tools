@@ -74,9 +74,12 @@
         document.getElementById('gen-createInParent').checked =
           cfg.createInWorkbookFolder !== undefined ? cfg.createInWorkbookFolder : true;
         document.getElementById('gen-namingPattern').value = cfg.namingPattern || '<C>-<A> Workbook';
+        document.getElementById('gen-shareMode').value = cfg.shareMode || 'grant';
         document.getElementById('gen-shareRole').value = cfg.shareRole || 'editor';
         document.getElementById('gen-writeAsLink').checked = cfg.writeAsLink !== undefined ? cfg.writeAsLink : true;
         document.getElementById('gen-autoShareOnGenerate').checked = Boolean(cfg.autoShareOnGenerate);
+        document.getElementById('gen-autoCopyTabsOnGenerate').checked = Boolean(cfg.autoCopyTabsOnGenerate);
+        genSyncShareModeUI();
         genSwitchMode(cfg.mode || 'create');
 
         const container = document.getElementById('gen-mappingContainer');
@@ -157,6 +160,32 @@
         genAddMappingRow('', 'C', '', 'C2');
       }
 
+      function genSyncShareModeUI() {
+        const mode = document.getElementById('gen-shareMode').value || 'grant';
+        const isRevoke = mode === 'revoke';
+        const roleRow = document.getElementById('gen-shareRoleRow');
+        const hint = document.getElementById('gen-shareModeHint');
+        const runBtn = document.getElementById('gen-shareRunBtn');
+        if (roleRow) roleRow.style.display = isRevoke ? 'none' : 'flex';
+        if (hint) {
+          hint.textContent =
+            mode === 'revoke'
+              ? 'Removes student editor/commenter/viewer access without deleting their workbook file.'
+              : mode === 'change_role'
+                ? 'Updates permissions for already-shared workbooks (e.g. switch Editor → Viewer at end of term).'
+                : 'Rows that already have a Date Shared value are skipped automatically.';
+        }
+        if (runBtn) {
+          runBtn.textContent =
+            mode === 'revoke'
+              ? 'Revoke Student Access'
+              : mode === 'change_role'
+                ? 'Update Permissions'
+                : 'Share Workbooks';
+          runBtn.className = isRevoke ? 'btn btn-danger' : 'btn btn-primary';
+        }
+      }
+
       function genCollectSettings() {
         const mappings = Array.from(document.querySelectorAll('#gen-mappingContainer .map-row')).map(row => {
           const inputs = row.querySelectorAll('input');
@@ -184,9 +213,11 @@
           emailCol: document.getElementById('gen-emailCol').value,
           idCol: document.getElementById('gen-idCol').value,
           dateCol: document.getElementById('gen-dateCol').value,
+          shareMode: document.getElementById('gen-shareMode').value || 'grant',
           shareRole: document.getElementById('gen-shareRole').value,
           writeAsLink: document.getElementById('gen-writeAsLink').checked,
           autoShareOnGenerate: document.getElementById('gen-autoShareOnGenerate').checked,
+          autoCopyTabsOnGenerate: document.getElementById('gen-autoCopyTabsOnGenerate').checked,
           mappings: mappings
         };
       }
@@ -234,10 +265,22 @@
               return;
             }
 
+            const copyExtras =
+              settings.autoCopyTabsOnGenerate && Array.isArray(csSelectedSheetIds) && csSelectedSheetIds.length > 0
+                ? {
+                    autoCopyTemplateId: document.getElementById('cs-templateId').value.trim() || settings.templateId,
+                    autoCopySheetIds: csSelectedSheetIds.slice(),
+                    autoCopyMakeVisible: document.getElementById('cs-makeVisible').checked,
+                    autoCopyTabPosition: document.getElementById('cs-tabPosition').value || 'default'
+                  }
+                : {};
             const shareNote = settings.autoShareOnGenerate
               ? ` and immediately share as "${settings.shareRole}"`
               : '';
-            if (!(await showConfirmDialog(`Generate ${scan.total} new student workbook(s) in folder "${prep.folderName}"${shareNote}?`))) {
+            const copyNote = copyExtras.autoCopySheetIds
+              ? ` + copy ${copyExtras.autoCopySheetIds.length} tab(s) from Copy Tabs`
+              : '';
+            if (!(await showConfirmDialog(`Generate ${scan.total} new student workbook(s) in folder "${prep.folderName}"${shareNote}${copyNote}?`))) {
               statusDiv.textContent = 'Generation cancelled.';
               return;
             }
@@ -253,7 +296,7 @@
               processChunk: chunk =>
                 callBackend(
                   'generateWorkbookChunk',
-                  Object.assign({}, settings, { resolvedFolderId: prep.folderId, students: chunk })
+                  Object.assign({}, settings, copyExtras, { resolvedFolderId: prep.folderId, students: chunk })
                 )
             });
           } catch (err) {
@@ -267,17 +310,38 @@
           const settings = genCollectSettings();
           callBackend('saveSettings', settings).catch(() => {});
           const statusDiv = document.getElementById('gen-status');
-          statusDiv.innerHTML = '<span style="color:#1a73e8;">Scanning unshared workbooks...</span>';
+          const mode = settings.shareMode || 'grant';
+          statusDiv.innerHTML =
+            mode === 'revoke'
+              ? '<span style="color:#1a73e8;">Scanning student workbooks to revoke access…</span>'
+              : mode === 'change_role'
+                ? '<span style="color:#1a73e8;">Scanning student workbooks to update permissions…</span>'
+                : '<span style="color:#1a73e8;">Scanning unshared workbooks...</span>';
 
           try {
             const scan = await callBackend('scanShareTargets', settings);
             if (!scan || scan.total === 0) {
-              statusDiv.innerHTML = '<strong>No unshared workbooks found in range.</strong>';
+              statusDiv.innerHTML =
+                mode === 'grant'
+                  ? '<strong>No unshared workbooks found in range.</strong>'
+                  : '<strong>No matching student workbooks found in range.</strong>';
               return;
             }
 
-            if (!(await showConfirmDialog(`Share ${scan.total} workbook(s) with students as "${settings.shareRole}"?`))) {
-              statusDiv.textContent = 'Sharing cancelled.';
+            const confirmText =
+              mode === 'revoke'
+                ? `Revoke student access on ${scan.total} workbook(s)?\n\n(The spreadsheet files stay in your Drive; students are removed from Editors/Commenters/Viewers.)`
+                : mode === 'change_role'
+                  ? `Update access to "${settings.shareRole}" on ${scan.total} student workbook(s)?`
+                  : `Share ${scan.total} workbook(s) with students as "${settings.shareRole}"?`;
+            if (
+              !(await showConfirmDialog(confirmText, {
+                title: mode === 'revoke' ? 'Revoke Student Access' : mode === 'change_role' ? 'Update Permissions' : 'Share Workbooks',
+                confirmLabel: mode === 'revoke' ? 'Revoke Access' : mode === 'change_role' ? 'Update' : 'Share',
+                danger: mode === 'revoke'
+              }))
+            ) {
+              statusDiv.textContent = 'Access update cancelled.';
               return;
             }
 
@@ -286,8 +350,13 @@
               chunkSize: 4,
               statusDiv: statusDiv,
               panelSelector: '#tab-generator',
-              actionLabel: 'Sharing',
-              doneVerb: `Shared (${settings.shareRole})`,
+              actionLabel: mode === 'revoke' ? 'Revoking' : mode === 'change_role' ? 'Updating' : 'Sharing',
+              doneVerb:
+                mode === 'revoke'
+                  ? 'Revoked access on'
+                  : mode === 'change_role'
+                    ? `Updated (${settings.shareRole}) on`
+                    : `Shared (${settings.shareRole})`,
               formatItemLabel: s => `Row ${s.row}: ${s.email}`,
               processChunk: chunk =>
                 callBackend('shareWorkbookChunk', Object.assign({}, settings, { students: chunk }))

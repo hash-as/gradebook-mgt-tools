@@ -160,15 +160,14 @@ function generateSingleWorkbook(settings, preloadedCtx) {
     writeWorkbookIdCell_(sheet.getRange(rowNum, idColIdx), newFileId, settings.writeAsLink !== false);
 
     let shared = false;
+    let copiedTabs = 0;
     const errors = [];
     if (settings.autoShareOnGenerate) {
       const email = emailColIdx ? String(rowValues[emailColIdx - 1] || '').trim() : '';
       if (isValidEmail_(email)) {
         try {
           const role = normalizeShareRole_(settings.shareRole);
-          if (role === 'viewer') newFile.addViewer(email);
-          else if (role === 'commenter') newFile.addCommenter(email);
-          else newFile.addEditor(email);
+          applyFileShareRole_(newFile, email, role);
           if (dateColIdx) {
             sheet.getRange(rowNum, dateColIdx).setValue(formatTimestamp_());
           }
@@ -181,11 +180,52 @@ function generateSingleWorkbook(settings, preloadedCtx) {
       }
     }
 
+    // Optional Late-Add Onboard: copy extra template tabs immediately into the new workbook
+    if (
+      settings.autoCopyTabsOnGenerate &&
+      Array.isArray(settings.autoCopySheetIds) &&
+      settings.autoCopySheetIds.length > 0 &&
+      typeof copySingleSheetIntoOpenWorkbook_ === 'function'
+    ) {
+      const copyTplId = extractId_(settings.autoCopyTemplateId || settings.templateId);
+      if (copyTplId) {
+        try {
+          const copyTplSs = ctx.autoCopyTplSs || SpreadsheetApp.openById(copyTplId);
+          const allCopySheets = copyTplSs.getSheets();
+          const selectedCopySheets = settings.autoCopySheetIds
+            .map(gid => allCopySheets.find(s => s.getSheetId() === parseInt(gid, 10)))
+            .filter(Boolean);
+          if (selectedCopySheets.length > 0) {
+            const newSs = SpreadsheetApp.openById(newFileId);
+            const moveFirst = settings.autoCopyTabPosition === 'first';
+            selectedCopySheets.forEach((tplSheet, idx) => {
+              const copyRes = copySingleSheetIntoOpenWorkbook_(
+                tplSheet,
+                newSs,
+                tplSheet.getName(),
+                tplSheet.getSheetId(),
+                rowNum,
+                { allowNewSheet: true, makeVisible: Boolean(settings.autoCopyMakeVisible) },
+                moveFirst ? idx + 1 : 0
+              );
+              if (copyRes && copyRes.success) copiedTabs++;
+              if (copyRes && copyRes.errors && copyRes.errors.length) {
+                errors.push.apply(errors, copyRes.errors);
+              }
+            });
+          }
+        } catch (copyErr) {
+          errors.push(`Row ${rowNum} (${studentName}): Created, but copying tabs failed — ${copyErr.message}`);
+        }
+      }
+    }
+
     return {
       success: 1,
       fileId: newFileId,
       fileName: newFileName,
       shared: shared,
+      copiedTabs: copiedTabs,
       errors: errors,
     };
   } catch (e) {
@@ -233,7 +273,16 @@ function generateWorkbookChunk(settings) {
   const folder = opts.resolvedFolderId
     ? DriveApp.getFolderById(opts.resolvedFolderId)
     : resolveTargetFolder_(opts.folderName, opts.createInWorkbookFolder !== false);
-  const preloadedCtx = { ss, sheet, lastCol: sheet.getLastColumn(), templateFile, folder };
+  let autoCopyTplSs = null;
+  if (opts.autoCopyTabsOnGenerate && Array.isArray(opts.autoCopySheetIds) && opts.autoCopySheetIds.length > 0) {
+    const copyTplId = extractId_(opts.autoCopyTemplateId || opts.templateId);
+    if (copyTplId) {
+      try {
+        autoCopyTplSs = SpreadsheetApp.openById(copyTplId);
+      } catch (_) {}
+    }
+  }
+  const preloadedCtx = { ss, sheet, lastCol: sheet.getLastColumn(), templateFile, folder, autoCopyTplSs };
 
   const results = students.map(s => {
     const res = generateSingleWorkbook(Object.assign({}, opts, { currentRow: s.row }), preloadedCtx);
@@ -303,6 +352,7 @@ function scanShareTargets(settings) {
     throw new Error('Valid Email Column and Workbook ID Column letters are required.');
   }
 
+  const shareMode = normalizeShareMode_(settings.shareMode);
   const numRows = endRow - startRow + 1;
   const rowsData = sheet.getRange(startRow, 1, numRows, lastCol).getDisplayValues();
   const workbookIds = readColumnIds_(sheet, startRow, numRows, idColIdx, rowsData);
@@ -328,7 +378,8 @@ function scanShareTargets(settings) {
       continue;
     }
 
-    if (!isValidEmail_(email) || !fileId || dateShared) {
+    const skipBecauseAlreadyShared = shareMode === 'grant' && Boolean(dateShared);
+    if (!isValidEmail_(email) || !fileId || skipBecauseAlreadyShared) {
       skippedCount++;
       continue;
     }
@@ -343,6 +394,7 @@ function scanShareTargets(settings) {
 
   return {
     total: students.length,
+    shareMode: shareMode,
     skippedCount: skippedCount,
     skippedFilter: skippedFilter,
     students: students,
@@ -350,21 +402,32 @@ function scanShareTargets(settings) {
 }
 
 /**
- * Previews sharing permissions without granting access.
+ * Previews sharing / permission changes without modifying Drive access.
  */
 function previewShare(settings) {
   const scan = scanShareTargets(settings);
-  if (scan.total === 0) return 'No unshared workbooks found in range.';
+  const mode = scan.shareMode || normalizeShareMode_(settings.shareMode);
   const role = normalizeShareRole_(settings.shareRole);
+  if (scan.total === 0) {
+    if (mode === 'revoke') return 'No matching workbooks with student access found to revoke.';
+    if (mode === 'change_role') return 'No matching workbooks found to update permissions.';
+    return 'No unshared workbooks found in range.';
+  }
+  const actionLabel =
+    mode === 'revoke'
+      ? 'revoke access from'
+      : mode === 'change_role'
+        ? `update role to ${role} for`
+        : `share as ${role} with`;
   const lines = scan.students.map(
-    s => `Row ${s.row}: ${escapeHtml_(s.email)} (${role})`
+    s => `Row ${s.row}: ${escapeHtml_(s.email)} (${mode === 'revoke' ? 'remove access' : role})`
   );
-  return `<strong>${scan.total} workbook(s) ready to share as ${role}:</strong><br>` + lines.join('<br>');
+  return `<strong>${scan.total} workbook(s) ready to ${actionLabel}:</strong><br>` + lines.join('<br>');
 }
 
 /**
- * Shares a single student's workbook with the configured role (editor/commenter/viewer)
- * and logs the timestamp to Date Shared column.
+ * Grants, updates, or revokes a single student's workbook access and logs the timestamp
+ * to Date Shared column.
  */
 function shareSingleWorkbook(settings, preloadedCtx) {
   const rowNum = parseInt(settings.currentRow, 10);
@@ -390,8 +453,9 @@ function shareSingleWorkbook(settings, preloadedCtx) {
   const email = emailColIdx ? String(rowValues[emailColIdx - 1] || '').trim() : '';
   const fileId = idColIdx ? readSingleCellId_(sheet, rowNum, idColIdx, rowValues[idColIdx - 1]) : '';
   const dateShared = dateColIdx ? String(rowValues[dateColIdx - 1] || '').trim() : '';
+  const shareMode = normalizeShareMode_(settings.shareMode);
 
-  if (!isValidEmail_(email) || !fileId || dateShared) {
+  if (!isValidEmail_(email) || !fileId || (shareMode === 'grant' && dateShared)) {
     return { success: 0, skipped: 1, errors: [] };
   }
 
@@ -399,20 +463,26 @@ function shareSingleWorkbook(settings, preloadedCtx) {
 
   try {
     const file = DriveApp.getFileById(fileId);
-    if (role === 'viewer') {
-      file.addViewer(email);
-    } else if (role === 'commenter') {
-      file.addCommenter(email);
+    if (shareMode === 'revoke') {
+      revokeFileAccess_(file, email);
+      if (dateColIdx) {
+        sheet.getRange(rowNum, dateColIdx).setValue(`Revoked: ${formatTimestamp_()}`);
+      }
+    } else if (shareMode === 'change_role') {
+      revokeFileAccess_(file, email);
+      applyFileShareRole_(file, email, role);
+      if (dateColIdx) {
+        sheet.getRange(rowNum, dateColIdx).setValue(`Updated (${role}): ${formatTimestamp_()}`);
+      }
     } else {
-      file.addEditor(email);
-    }
-
-    if (dateColIdx) {
-      sheet.getRange(rowNum, dateColIdx).setValue(formatTimestamp_());
+      applyFileShareRole_(file, email, role);
+      if (dateColIdx) {
+        sheet.getRange(rowNum, dateColIdx).setValue(formatTimestamp_());
+      }
     }
     return { success: 1, errors: [] };
   } catch (e) {
-    Logger.log(`Failed to share Row ${rowNum} (${email}): ${e.message}`);
+    Logger.log(`Failed to update access Row ${rowNum} (${email}): ${e.message}`);
     return { success: 0, errors: [`Row ${rowNum} (${email}): ${e.message}`] };
   }
 }
@@ -552,6 +622,34 @@ function normalizeShareRole_(role) {
   const r = String(role || 'editor').trim().toLowerCase();
   if (r === 'viewer' || r === 'commenter' || r === 'editor') return r;
   return 'editor';
+}
+
+function normalizeShareMode_(mode) {
+  const m = String(mode || 'grant').trim().toLowerCase();
+  if (m === 'change_role' || m === 'revoke') return m;
+  return 'grant';
+}
+
+function applyFileShareRole_(file, email, role) {
+  if (role === 'viewer') {
+    file.addViewer(email);
+  } else if (role === 'commenter') {
+    file.addCommenter(email);
+  } else {
+    file.addEditor(email);
+  }
+}
+
+function revokeFileAccess_(file, email) {
+  try {
+    if (typeof file.removeEditor === 'function') file.removeEditor(email);
+  } catch (_) {}
+  try {
+    if (typeof file.removeCommenter === 'function') file.removeCommenter(email);
+  } catch (_) {}
+  try {
+    if (typeof file.removeViewer === 'function') file.removeViewer(email);
+  } catch (_) {}
 }
 
 /**

@@ -142,3 +142,63 @@ function getSidebarBootstrapData() {
     saved: saved,
   };
 }
+
+/* ==================== RECENT RUN HISTORY / AUDIT LOG ==================== */
+
+const RUN_HISTORY_KEY_ = 'WORKBOOK_RUN_HISTORY';
+const RUN_HISTORY_MAX_ENTRIES_ = 25;
+
+/**
+ * Returns the recent batch run history for this workbook (newest first).
+ */
+function getRunHistory() {
+  const props = PropertiesService.getDocumentProperties();
+  const raw = props.getProperty(RUN_HISTORY_KEY_);
+  if (!raw) return { entries: [] };
+  try {
+    const parsed = JSON.parse(raw);
+    return { entries: Array.isArray(parsed) ? parsed : [] };
+  } catch (_) {
+    return { entries: [] };
+  }
+}
+
+/**
+ * Appends a concise batch run summary to this workbook's Recent Run History ring buffer.
+ * Keeps entries compact so DocumentProperties storage stays well under 5 KB.
+ */
+function logRunHistoryEntry(payload) {
+  const opts = payload || {};
+  const props = PropertiesService.getDocumentProperties();
+  const current = getRunHistory().entries;
+
+  const rawErrors = Array.isArray(opts.errors) ? opts.errors : [];
+  const compactErrors = rawErrors.slice(0, 5).map(e => String(e || '').slice(0, 140));
+  const entry = {
+    id: `run_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+    timestamp: opts.timestamp || (typeof formatShortTimestamp_ === 'function' ? formatShortTimestamp_() : new Date().toISOString()),
+    tool: String(opts.tool || 'Tool').slice(0, 40),
+    action: String(opts.action || 'Run').slice(0, 60),
+    sheetName: String(opts.sheetName || '').slice(0, 60),
+    presetName: String(opts.presetName || '').slice(0, 60),
+    total: Number(opts.total) || 0,
+    succeeded: Number(opts.succeeded) || 0,
+    failed: Number(opts.failed) || 0,
+    cancelled: Boolean(opts.cancelled),
+    detail: String(opts.detail || '').slice(0, 140),
+    errorCount: rawErrors.length,
+    errors: compactErrors,
+  };
+
+  const next = [entry].concat(current).slice(0, RUN_HISTORY_MAX_ENTRIES_);
+  props.setProperty(RUN_HISTORY_KEY_, JSON.stringify(next));
+  return { entries: next };
+}
+
+/**
+ * Clears this workbook's Recent Run History log.
+ */
+function clearRunHistory() {
+  PropertiesService.getDocumentProperties().deleteProperty(RUN_HISTORY_KEY_);
+  return { entries: [] };
+}

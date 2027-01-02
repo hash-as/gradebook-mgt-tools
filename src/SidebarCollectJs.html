@@ -569,6 +569,15 @@
             const multiNote = res.multipleCount > 0 ? ` (${res.multipleCount} with multiple—details in cell notes)` : '';
             statusDiv.innerHTML =
               `<span style="color:#137333;"><strong>Synced!</strong> ${res.bookedCount} booked${escapeHtml(multiNote)}, ${res.unbookedCount} unbooked.</span>`;
+            recordBatchRunHistory(
+              '#tab-collect',
+              `Synced Calendar Bookings (${res.bookedCount} booked, ${res.unbookedCount} unbooked)`,
+              res.totalStudents || 0,
+              res.bookedCount || 0,
+              0,
+              false,
+              []
+            );
           } catch (err) {
             statusDiv.innerHTML = '<span style="color:#d93025;">Error: ' + escapeHtml(err.message) + '</span>';
           }

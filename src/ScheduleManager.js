@@ -416,6 +416,22 @@ function runScheduledRemindersLocked_(opts, dryRun, targetJobId, startedAtMs, ma
     if (!anyStillActive) {
       triggerActive = syncScheduledTrigger_(cfg);
     }
+    if (typeof logRunHistoryEntry === 'function') {
+      try {
+        const totalSent = results.reduce((acc, r) => acc + (r.sentCount || 0) + (r.draftCount || 0), 0);
+        const allErrs = results.reduce((acc, r) => acc.concat(r.errors || []), []);
+        logRunHistoryEntry({
+          timestamp: runStamp,
+          tool: 'Schedule',
+          action: 'Daily Auto-Reminders',
+          total: results.length,
+          succeeded: totalSent,
+          failed: allErrs.length,
+          detail: cfg.lastSummary,
+          errors: allErrs,
+        });
+      } catch (_) {}
+    }
   }
 
   // Send consolidated Daily Summary Email to instructor

@@ -23,6 +23,9 @@ const ACTION_REGISTRY = {
   saveCourseDefaults: (payload) => saveCourseDefaults(payload),
   getSheetHeaders: (payload) => getSheetHeaders(payload),
   getSidebarBootstrapData: () => getSidebarBootstrapData(),
+  getRunHistory: () => getRunHistory(),
+  logRunHistoryEntry: (payload) => logRunHistoryEntry(payload),
+  clearRunHistory: () => clearRunHistory(),
 
   // Named Presets (PresetManager.js)
   getAllToolPresets: () => getAllToolPresets(),

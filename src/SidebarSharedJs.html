@@ -221,6 +221,7 @@
         document.getElementById('tab-settings').classList.add('active');
         document.getElementById('settingsToggleBtn').classList.add('active');
         cfgRefreshDriveSummary();
+        cfgRefreshRunHistory();
       }
 
       function closeSettingsPanel() {
@@ -414,6 +415,8 @@
           statusDiv.appendChild(retryBtn);
         }
 
+        recordBatchRunHistory(panelSelector, doneVerb, items.length, successCount, failedItems.length, cancelled, errors);
+
         if (typeof onComplete === 'function') {
           try {
             await onComplete({ successCount, processedCount, cancelled, errors, failedItems });
@@ -550,6 +553,8 @@
           statusDiv.appendChild(retryBtn);
         }
 
+        recordBatchRunHistory(panelSelector, doneVerb, items.length, successCount, failedItems.length, cancelled, errors);
+
         if (typeof onComplete === 'function') {
           try {
             await onComplete({ successCount, processedCount, cancelled, errors, failedItems });
@@ -557,6 +562,89 @@
         }
 
         return { successCount, processedCount, cancelled, errors, failedItems };
+      }
+
+      function recordBatchRunHistory(panelSelector, actionLabel, total, succeeded, failed, cancelled, errors) {
+        const toolMap = {
+          '#tab-generator': { tool: 'Setup', sheetEl: 'gen-sheetName', presetTool: 'generator' },
+          '#tab-copysheet': { tool: 'Copy Tabs', sheetEl: 'cs-studentSheetSelect', presetTool: 'copysheet' },
+          '#tab-review': { tool: 'Review', sheetEl: 'rv-masterSheet', presetTool: 'review' },
+          '#tab-feedback': { tool: 'Push', sheetEl: 'fb-studentSheetSelect', presetTool: 'feedback' },
+          '#tab-email': { tool: 'Email', sheetEl: 'em-sheetName', presetTool: 'email' },
+          '#tab-collect': { tool: 'Pull', sheetEl: 'col-studentSheetSelect', presetTool: 'collect' }
+        };
+        const meta = toolMap[panelSelector] || { tool: 'Workbook Tools', sheetEl: '', presetTool: '' };
+        const sheetEl = meta.sheetEl ? document.getElementById(meta.sheetEl) : null;
+        const sheetName = sheetEl ? sheetEl.value : '';
+        const presetName = meta.presetTool ? getActivePresetNameForCurrentMode(meta.presetTool) : '';
+        callBackend('logRunHistoryEntry', {
+          tool: meta.tool,
+          action: actionLabel || 'Batch Run',
+          sheetName: sheetName,
+          presetName: presetName,
+          total: total,
+          succeeded: succeeded,
+          failed: failed,
+          cancelled: Boolean(cancelled),
+          errors: Array.isArray(errors) ? errors : []
+        }).catch(() => {});
+      }
+
+      async function cfgRefreshRunHistory() {
+        const listEl = document.getElementById('cfg-historyList');
+        const metaEl = document.getElementById('cfg-historyMeta');
+        if (!listEl) return;
+        try {
+          const res = await callBackend('getRunHistory');
+          const entries = (res && res.entries) || [];
+          if (metaEl) metaEl.textContent = `${entries.length} run${entries.length === 1 ? '' : 's'}`;
+          if (entries.length === 0) {
+            listEl.innerHTML = '<div class="sub-label">No recorded runs yet. Batch runs and daily reminders appear here automatically.</div>';
+            return;
+          }
+          listEl.innerHTML = entries
+            .map(e => {
+              const pillCls = e.failed > 0 || e.errorCount > 0 ? 'err' : 'ok';
+              const metaBits = [];
+              if (e.sheetName) metaBits.push(e.sheetName);
+              if (e.presetName) metaBits.push(`Preset: ${e.presetName}`);
+              const countStr = e.total > 0 ? `${e.succeeded}/${e.total}` : `${e.succeeded}`;
+              const statusNote = e.cancelled ? ' (stopped)' : '';
+              const detailLine = e.detail ? `<div class="hist-meta">${escapeHtml(e.detail)}</div>` : '';
+              const errHtml =
+                e.errors && e.errors.length > 0
+                  ? `<div class="hist-errs">${e.errors.map(escapeHtml).join('<br>')}${
+                      e.errorCount > e.errors.length ? `<br>+${e.errorCount - e.errors.length} more` : ''
+                    }</div>`
+                  : '';
+              return `<div class="hist-item">
+                <div class="hist-top">
+                  <span class="hist-pill ${pillCls}">${escapeHtml(e.tool)} · ${escapeHtml(countStr)}${statusNote}</span>
+                  <span class="hist-time">${escapeHtml(e.timestamp || '')}</span>
+                </div>
+                <div><strong>${escapeHtml(e.action)}</strong></div>
+                ${metaBits.length ? `<div class="hist-meta">${escapeHtml(metaBits.join(' · '))}</div>` : ''}
+                ${detailLine}
+                ${errHtml}
+              </div>`;
+            })
+            .join('');
+        } catch (err) {
+          listEl.innerHTML = `<span style="color:#d93025;">Error loading history: ${escapeHtml(err.message)}</span>`;
+        }
+      }
+
+      async function cfgClearRunHistory() {
+        if (!(await showConfirmDialog('Clear all recorded run history for this workbook?', { title: 'Clear History', confirmLabel: 'Clear', danger: true }))) {
+          return;
+        }
+        try {
+          await callBackend('clearRunHistory');
+          cfgRefreshRunHistory();
+          showToast('Run history cleared.', 'ok', 2500);
+        } catch (err) {
+          showToast('Failed to clear history: ' + err.message, 'err');
+        }
       }
 
       // ==================== SHARED COURSE DEFAULTS & PRESET TRANSFER ====================

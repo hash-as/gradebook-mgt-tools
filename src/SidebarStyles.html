@@ -1018,4 +1018,48 @@
         justify-content: flex-end;
         gap: 6px;
       }
+
+      /* ==================== RUN HISTORY LIST (IN SETTINGS) ==================== */
+      .hist-list {
+        max-height: 220px;
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .hist-item {
+        border: 1px solid #e8ecf1;
+        border-radius: 6px;
+        padding: 6px 8px;
+        background: #fafbfd;
+        font-size: 11px;
+        line-height: 1.4;
+      }
+      .hist-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        margin-bottom: 2px;
+      }
+      .hist-pill {
+        font-size: 9.5px;
+        font-weight: 700;
+        padding: 1px 6px;
+        border-radius: 99px;
+        background: #e8f0fe;
+        color: #174ea6;
+        text-transform: uppercase;
+      }
+      .hist-pill.err { background: #fce8e6; color: #c5221f; }
+      .hist-pill.ok { background: #e6f4ea; color: #137333; }
+      .hist-time { font-size: 10px; color: #64748b; }
+      .hist-meta { font-size: 10.5px; color: #475569; }
+      .hist-errs {
+        margin-top: 4px;
+        padding-top: 4px;
+        border-top: 1px dashed #fad2cf;
+        color: #c5221f;
+        font-size: 10px;
+      }
     </style>
