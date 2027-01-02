@@ -110,8 +110,8 @@
         gap: 6px;
       }
       .jump-select {
-        min-width: 190px;
-        max-width: 260px;
+        min-width: 170px;
+        max-width: 220px;
         padding: 4px 8px;
         border: 1px solid #cbd5e1;
         border-radius: 6px;
@@ -119,6 +119,73 @@
         background: #ffffff;
         color: #0f172a;
       }
+      .search-input {
+        width: 135px;
+        padding: 4px 8px;
+        border: 1px solid #cbd5e1;
+        border-radius: 6px;
+        font-size: 11.5px;
+        background: #ffffff;
+        color: #0f172a;
+      }
+      .search-input:focus { outline: none; border-color: #1a73e8; box-shadow: 0 0 0 2px rgba(26, 115, 232, 0.14); }
+      .prev-fb-box {
+        border: 1px solid #e2e8f0;
+        border-radius: 7px;
+        background: #f8fafc;
+        padding: 6px 9px;
+        font-size: 11.5px;
+        color: #475569;
+      }
+      .prev-fb-box summary {
+        cursor: pointer;
+        font-weight: 600;
+        color: #334155;
+        user-select: none;
+        list-style: none;
+      }
+      .prev-fb-box summary::-webkit-details-marker { display: none; }
+      .prev-fb-body {
+        margin-top: 5px;
+        padding-top: 5px;
+        border-top: 1px dashed #cbd5e1;
+        white-space: pre-wrap;
+        line-height: 1.45;
+        color: #1e293b;
+        max-height: 82px;
+        overflow-y: auto;
+      }
+      .qc-ctrl {
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        margin-left: 4px;
+        opacity: 0.55;
+        font-size: 10px;
+      }
+      .qc-chip:hover .qc-ctrl { opacity: 1; }
+      .qc-act {
+        border: none;
+        background: transparent;
+        padding: 0 2px;
+        cursor: pointer;
+        color: #475569;
+        font-size: 10px;
+        line-height: 1;
+      }
+      .qc-act:hover { color: #1a73e8; }
+      .btn-danger-sm {
+        border-color: #f5c2c0;
+        color: #c5221f;
+        background: #fce8e6;
+      }
+      .btn-danger-sm:hover:not(:disabled) { background: #fad2cf; }
+      .btn-warn-sm {
+        border-color: #f5d08a;
+        color: #b06000;
+        background: #fef7e0;
+      }
+      .btn-warn-sm:hover:not(:disabled) { background: #fde293; }
 
       .btn {
         display: inline-flex;
@@ -578,7 +645,8 @@
         </div>
         <div class="jump-group">
           <button type="button" class="btn btn-sm" id="deck-fillMissingBtn" style="display: none; color: #b06000; border-color: #f5d08a; background: #fffbeb;" onclick="openBulkMissingModal()">Fill Missing&#x2026;</button>
-          <select id="deck-jumpSelect" class="jump-select" onchange="jumpToStudent(this.value)"></select>
+          <input type="search" id="deck-searchInput" class="search-input" placeholder="Search student…" aria-label="Search students by name" oninput="onDeckSearchInput(this.value)">
+          <select id="deck-jumpSelect" class="jump-select" aria-label="Jump to student" onchange="jumpToStudent(this.value)"></select>
           <a id="deck-openWbLink" class="btn btn-sm" href="#" target="_blank" rel="noopener" style="display: none;">Open Workbook &#x2197;</a>
         </div>
       </div>
@@ -612,6 +680,10 @@
           </div>
         </div>
         <div class="pane-body" id="deck-rightPaneBody">
+          <details class="prev-fb-box" id="deck-prevFbBox" style="display: none;">
+            <summary id="deck-prevFbSummary">Previous Feedback</summary>
+            <div class="prev-fb-body" id="deck-prevFbBody"></div>
+          </details>
           <textarea id="deck-fbInput" class="fb-textarea" placeholder="Write feedback for this student…"></textarea>
 
           <div class="qc-wrap" id="deck-qcWrap">
@@ -660,8 +732,10 @@
     </div>
 
     <div class="deck-foot">
-      <div class="status-line" id="deck-statusLine">Ready.</div>
-      <div style="display: flex; gap: 6px;">
+      <div class="status-line" id="deck-statusLine" role="status" aria-live="polite">Ready.</div>
+      <div style="display: flex; gap: 6px; align-items: center;">
+        <button type="button" class="btn btn-sm btn-danger-sm" id="deck-stopPushBtn" style="display: none;" onclick="stopDeckPush()">Stop</button>
+        <button type="button" class="btn btn-sm btn-warn-sm" id="deck-retryPushBtn" style="display: none;" onclick="retryFailedDeckPush()">Retry Failed</button>
         <button type="button" class="btn btn-success btn-sm" id="deck-pushAllBtn" onclick="pushAllFeedbackFromDeck()">Push All Feedback &#x2192;</button>
         <button type="button" class="btn btn-sm" onclick="closeDeckSafely()">Close</button>
       </div>
@@ -689,11 +763,16 @@
     <script>
       let deckCtx = null;
       let activityName = 'Default';
+      let prevFeedbackHeader = '';
       let allStudents = [];
       let quickComments = [];
       let currentFilter = 'needs_feedback';
+      let currentSearchQuery = '';
       let currentRow = null;
       let isBusy = false;
+      let pushCancelled = false;
+      let lastFailedPushStudents = [];
+      let editingQcIdx = -1;
 
       function callBackend(action, payload) {
         return new Promise((resolve, reject) => {
@@ -727,13 +806,33 @@
       }
 
       function getFilteredStudents() {
+        const q = String(currentSearchQuery || '').trim().toLowerCase();
         return allStudents.filter(s => {
+          if (q && !String(s.name || '').toLowerCase().includes(q)) return false;
           if (currentFilter === 'needs_feedback') return s.hasAnswer && !s.feedback.trim();
           if (currentFilter === 'no_answer') return !s.hasAnswer;
           if (currentFilter === 'has_answer') return s.hasAnswer;
           if (currentFilter === 'reviewed') return Boolean(s.feedback.trim());
           return true;
         });
+      }
+
+      async function onDeckSearchInput(val) {
+        await autoSaveIfDirty();
+        currentSearchQuery = val || '';
+        const list = getFilteredStudents();
+        if (list.length > 0 && !list.some(s => s.row === currentRow)) {
+          currentRow = list[0].row;
+        }
+        renderDeck();
+      }
+
+      function hasUnsavedDraft() {
+        if (!deckCtx || !currentRow) return false;
+        const student = allStudents.find(s => s.row === currentRow);
+        const ta = document.getElementById('deck-fbInput');
+        if (!student || !ta) return false;
+        return ta.value !== (student.feedback || '');
       }
 
       function updateProgressAndPills() {
@@ -873,6 +972,45 @@
           span.className = 'qc-chip-text';
           span.textContent = txt;
 
+          const ctrls = document.createElement('span');
+          ctrls.className = 'qc-ctrl';
+
+          if (idx > 0) {
+            const up = document.createElement('button');
+            up.type = 'button';
+            up.className = 'qc-act';
+            up.textContent = '↑';
+            up.title = 'Move up (changes Alt+1–9 order)';
+            up.onclick = e => {
+              e.stopPropagation();
+              moveQuickComment(idx, -1);
+            };
+            ctrls.appendChild(up);
+          }
+          if (idx < quickComments.length - 1) {
+            const dn = document.createElement('button');
+            dn.type = 'button';
+            dn.className = 'qc-act';
+            dn.textContent = '↓';
+            dn.title = 'Move down';
+            dn.onclick = e => {
+              e.stopPropagation();
+              moveQuickComment(idx, 1);
+            };
+            ctrls.appendChild(dn);
+          }
+
+          const edit = document.createElement('button');
+          edit.type = 'button';
+          edit.className = 'qc-act';
+          edit.textContent = '✎';
+          edit.title = 'Edit quick comment';
+          edit.onclick = e => {
+            e.stopPropagation();
+            editQuickComment(idx);
+          };
+          ctrls.appendChild(edit);
+
           const del = document.createElement('span');
           del.className = 'qc-del';
           del.textContent = '×';
@@ -881,11 +1019,36 @@
             e.stopPropagation();
             removeQuickComment(idx);
           };
+          ctrls.appendChild(del);
 
           chip.appendChild(span);
-          chip.appendChild(del);
+          chip.appendChild(ctrls);
           box.appendChild(chip);
         });
+      }
+
+      async function moveQuickComment(idx, delta) {
+        const target = idx + delta;
+        if (target < 0 || target >= quickComments.length) return;
+        const [moved] = quickComments.splice(idx, 1);
+        quickComments.splice(target, 0, moved);
+        renderQuickComments();
+        try {
+          await callBackend('saveQuickComments', { activityKey: activityName, comments: quickComments });
+        } catch (err) {
+          setStatus('Could not reorder quick comments: ' + err.message, 'err');
+        }
+      }
+
+      function editQuickComment(idx) {
+        if (idx < 0 || idx >= quickComments.length) return;
+        editingQcIdx = idx;
+        const row = document.getElementById('deck-qcAddRow');
+        const inp = document.getElementById('deck-qcNewInput');
+        row.style.display = 'flex';
+        inp.value = quickComments[idx];
+        inp.focus();
+        inp.select();
       }
 
       function insertQuickComment(txt) {
@@ -914,7 +1077,10 @@
         const row = document.getElementById('deck-qcAddRow');
         const show = typeof forceShow === 'boolean' ? forceShow : row.style.display !== 'flex';
         row.style.display = show ? 'flex' : 'none';
-        if (show) {
+        if (!show) {
+          editingQcIdx = -1;
+        } else {
+          editingQcIdx = -1;
           const inp = document.getElementById('deck-qcNewInput');
           inp.value = '';
           inp.focus();
@@ -925,7 +1091,12 @@
         const inp = document.getElementById('deck-qcNewInput');
         const val = inp.value;
         if (!val.trim()) return;
-        quickComments.push(val);
+        if (editingQcIdx >= 0 && editingQcIdx < quickComments.length) {
+          quickComments[editingQcIdx] = val;
+        } else {
+          quickComments.push(val);
+        }
+        editingQcIdx = -1;
         renderQuickComments();
         toggleAddQuickComment(false);
         try {
@@ -1130,9 +1301,25 @@
           });
         }
 
+        const prevFbBox = document.getElementById('deck-prevFbBox');
+        if (prevFbBox) {
+          if (student.prevFeedback) {
+            document.getElementById('deck-prevFbSummary').textContent =
+              `▸ Previous Feedback (${prevFeedbackHeader || 'Prior Week'})`;
+            document.getElementById('deck-prevFbBody').textContent = student.prevFeedback;
+            prevFbBox.style.display = 'block';
+          } else {
+            prevFbBox.style.display = 'none';
+            prevFbBox.open = false;
+          }
+        }
+
         const fbInput = document.getElementById('deck-fbInput');
         fbInput.value = student.feedback || '';
-        fbInput.focus();
+        const activeEl = document.activeElement;
+        if (!activeEl || activeEl.id !== 'deck-searchInput') {
+          fbInput.focus();
+        }
       }
 
       async function saveCurrent(advanceNext) {
@@ -1192,6 +1379,20 @@
         }
       }
 
+      function stopDeckPush() {
+        pushCancelled = true;
+        const stopBtn = document.getElementById('deck-stopPushBtn');
+        if (stopBtn) {
+          stopBtn.disabled = true;
+          stopBtn.textContent = 'Stopping…';
+        }
+      }
+
+      async function retryFailedDeckPush() {
+        if (!lastFailedPushStudents.length || isBusy) return;
+        await runDeckBatchPush(lastFailedPushStudents.slice(), true);
+      }
+
       async function pushAllFeedbackFromDeck() {
         if (!deckCtx || isBusy) return;
         await autoSaveIfDirty();
@@ -1210,18 +1411,33 @@
         if (!confirm(`Push feedback for ${ready.length} reviewed student(s) to ${targetDesc}?`)) {
           return;
         }
+        await runDeckBatchPush(ready, false);
+      }
 
+      async function runDeckBatchPush(targetList, isRetry) {
         setBusy(true);
+        pushCancelled = false;
+        const stopBtn = document.getElementById('deck-stopPushBtn');
+        const retryBtn = document.getElementById('deck-retryPushBtn');
+        if (stopBtn) {
+          stopBtn.style.display = 'inline-flex';
+          stopBtn.disabled = false;
+          stopBtn.textContent = 'Stop';
+        }
+        if (retryBtn) retryBtn.style.display = 'none';
+
         let pushed = 0;
         let skipped = 0;
-        let failed = 0;
-        const CHUNK_SIZE = 4;
+        const failedStudents = [];
+        const failureMessages = [];
+        const CHUNK_SIZE = isRetry ? 2 : 4;
 
-        for (let i = 0; i < ready.length; i += CHUNK_SIZE) {
-          const chunk = ready.slice(i, i + CHUNK_SIZE);
+        for (let i = 0; i < targetList.length; i += CHUNK_SIZE) {
+          if (pushCancelled) break;
+          const chunk = targetList.slice(i, i + CHUNK_SIZE);
           const endIdx = i + chunk.length;
           const rangeLabel = i + 1 === endIdx ? `${i + 1}` : `${i + 1}–${endIdx}`;
-          setStatus(`Pushing ${rangeLabel} / ${ready.length}: ${chunk.map(s => s.name).join(', ')}…`);
+          setStatus(`${isRetry ? 'Retrying' : 'Pushing'} ${rangeLabel} / ${targetList.length}: ${chunk.map(s => s.name).join(', ')}…`);
           try {
             const chunkRes = await callBackend('pushReviewStudentChunk', {
               masterSheetName: deckCtx.masterSheetName,
@@ -1245,21 +1461,48 @@
               } else if (res && (res.status === 'skipped_blank' || res.status === 'skipped_existing')) {
                 skipped++;
               } else {
-                failed++;
+                failedStudents.push(s);
+                failureMessages.push(`${s.name}: ${(res && (res.detail || (res.errors && res.errors[0]))) || 'Push failed'}`);
               }
             });
-          } catch (_) {
-            failed += chunk.length;
+          } catch (err) {
+            chunk.forEach(s => {
+              failedStudents.push(s);
+              failureMessages.push(`${s.name}: ${err.message}`);
+            });
+          }
+        }
+
+        lastFailedPushStudents = failedStudents;
+        if (stopBtn) stopBtn.style.display = 'none';
+        if (retryBtn) {
+          if (failedStudents.length > 0) {
+            retryBtn.style.display = 'inline-flex';
+            retryBtn.textContent = `Retry Failed (${failedStudents.length})`;
+            retryBtn.title = failureMessages.join('\n');
+          } else {
+            retryBtn.style.display = 'none';
           }
         }
 
         setBusy(false);
         renderDeck();
+        const errHint = failureMessages.length > 0 ? ` — ${failureMessages[0]}${failureMessages.length > 1 ? ` (+${failureMessages.length - 1} more)` : ''}` : '';
+        const prefix = pushCancelled ? 'Push stopped' : 'Push complete';
+        const statusEl = document.getElementById('deck-statusLine');
+        if (statusEl) statusEl.title = failureMessages.join('\n');
         setStatus(
-          `Push complete: ${pushed} pushed${skipped ? `, ${skipped} skipped` : ''}${failed ? `, ${failed} failed` : ''}.`,
-          failed > 0 ? 'err' : 'ok'
+          `${prefix}: ${pushed} pushed${skipped ? `, ${skipped} skipped` : ''}${failedStudents.length ? `, ${failedStudents.length} failed` : ''}.${errHint}`,
+          failedStudents.length > 0 ? 'err' : 'ok'
         );
       }
+
+      window.addEventListener('beforeunload', e => {
+        if (pendingSaveCount > 0 || hasUnsavedDraft()) {
+          e.preventDefault();
+          e.returnValue = '';
+        }
+      });
 
       async function closeDeckSafely() {
         await autoSaveIfDirty();
@@ -1305,6 +1548,7 @@
           const data = await callBackend('getReviewDeckData');
           deckCtx = data.context;
           activityName = data.activityName || deckCtx.studentSheetName || deckCtx.masterSheetName || 'Default';
+          prevFeedbackHeader = data.prevFeedbackHeader || '';
           allStudents = data.students || [];
           quickComments = data.quickComments || [];
 

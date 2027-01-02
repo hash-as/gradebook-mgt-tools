@@ -216,7 +216,7 @@
 
       async function genRunBatchGenerate() {
         const settings = genCollectSettings();
-        if (!settings.templateId) return alert('Please enter a Template Workbook URL or ID.');
+        if (!settings.templateId) return showToast('Please enter a Template Workbook URL or ID.');
 
         await withPanelLock('#tab-generator', async () => {
           callBackend('saveSettings', settings).catch(() => {});
@@ -237,7 +237,7 @@
             const shareNote = settings.autoShareOnGenerate
               ? ` and immediately share as "${settings.shareRole}"`
               : '';
-            if (!confirm(`Generate ${scan.total} new student workbook(s) in folder "${prep.folderName}"${shareNote}?`)) {
+            if (!(await showConfirmDialog(`Generate ${scan.total} new student workbook(s) in folder "${prep.folderName}"${shareNote}?`))) {
               statusDiv.textContent = 'Generation cancelled.';
               return;
             }
@@ -276,7 +276,7 @@
               return;
             }
 
-            if (!confirm(`Share ${scan.total} workbook(s) with students as "${settings.shareRole}"?`)) {
+            if (!(await showConfirmDialog(`Share ${scan.total} workbook(s) with students as "${settings.shareRole}"?`))) {
               statusDiv.textContent = 'Sharing cancelled.';
               return;
             }
@@ -461,7 +461,7 @@
         const templateId =
           document.getElementById('fb-templateId').value.trim() || sharedCourseDefaults.templateId || '';
         if (!templateId) {
-          return alert('Set a Template Workbook URL in ⚙ Course Defaults or under "Change Template Workbook URL…".');
+          return showToast('Set a Template Workbook URL in ⚙ Course Defaults or under "Change Template Workbook URL…".');
         }
         document.getElementById('fb-templateId').value = templateId;
         fbSaveSettings();
@@ -535,15 +535,15 @@
 
       function fbValidateBeforeAction(options) {
         if (!options.studentSheetName || !options.studentIdCol) {
-          alert('Please select a Sheet and Workbook (ID/URL) Column.');
+          showToast('Please select a Sheet and Workbook (ID/URL) Column.');
           return false;
         }
         if (!options.pushItems || options.pushItems.length === 0 || !options.pushItems[0].sourceCol) {
-          alert('Please select at least one Feedback Column to push.');
+          showToast('Please select at least one Feedback Column to push.');
           return false;
         }
         if (options.filterCol && EM_FILTER_NEEDS_VALUE.includes(options.filterOp) && !options.filterValue) {
-          alert('Enter a value for "Push Only If" (under Sheet & Columns), or choose "is blank".');
+          showToast('Enter a value for "Push Only If" (under Sheet & Columns), or choose "is blank".');
           return false;
         }
         return true;
@@ -586,7 +586,7 @@
         const options = fbCollectOptions();
         if (!fbValidateBeforeAction(options)) return;
         if (!options.targetGid && !options.targetSheetName) {
-          return alert('Please specify a Target Sheet Name or Sheet GID.');
+          return showToast('Please specify a Target Sheet Name or Sheet GID.');
         }
 
         await withPanelLock('#tab-feedback', async () => {
@@ -601,7 +601,7 @@
               return;
             }
 
-            if (!confirm(`Push feedback to ${res.total} student workbook(s)?\n\n${res.targetSummary || ''}`)) {
+            if (!(await showConfirmDialog(`Push feedback to ${res.total} student workbook(s)?\n\n${res.targetSummary || ''}`))) {
               statusDiv.textContent = 'Push cancelled.';
               return;
             }
@@ -835,7 +835,7 @@
 
       function csOpenTemplateWorkbook() {
         const raw = document.getElementById('cs-templateId').value.trim() || sharedCourseDefaults.templateId || '';
-        if (!raw) return alert('Set a Template Workbook URL in ⚙ Course Defaults or under "Template Workbook URL…".');
+        if (!raw) return showToast('Set a Template Workbook URL in ⚙ Course Defaults or under "Template Workbook URL…".');
         const id = extractSheetIdClient(raw);
         let url = `https://docs.google.com/spreadsheets/d/${id}/edit`;
         if (csSelectedSheetIds.length > 0) url += `#gid=${csSelectedSheetIds[0]}`;
@@ -844,7 +844,7 @@
 
       async function csFetchTemplateSheets() {
         const id = document.getElementById('cs-templateId').value.trim() || sharedCourseDefaults.templateId || '';
-        if (!id) return alert('Set a Template Workbook URL in ⚙ Course Defaults or under "Template Workbook URL…".');
+        if (!id) return showToast('Set a Template Workbook URL in ⚙ Course Defaults or under "Template Workbook URL…".');
         document.getElementById('cs-templateId').value = id;
 
         csSaveSettings();
@@ -889,7 +889,7 @@
       async function csPreviewStudents() {
         const options = csCollectSettings();
         if (!options.studentSheetName || !options.studentIdCol) {
-          return alert('Please select a Sheet and Workbook (ID/URL) Column.');
+          return showToast('Please select a Sheet and Workbook (ID/URL) Column.');
         }
 
         const previewDiv = document.getElementById('cs-previewArea');
@@ -922,7 +922,7 @@
         });
 
         if (!options.templateId || options.sheetIds.length === 0 || !options.studentSheetName || !options.studentIdCol) {
-          return alert('Please select a Template Workbook, at least one template sheet, and a Student Workbook ID column.');
+          return showToast('Please select a Template Workbook, at least one template sheet, and a Student Workbook ID column.');
         }
 
         const sheetLabel =
@@ -942,7 +942,7 @@
               return;
             }
 
-            if (!confirm(`Copy ${sheetLabel} to ${preview.total} student workbook(s)?`)) {
+            if (!(await showConfirmDialog(`Copy ${sheetLabel} to ${preview.total} student workbook(s)?`))) {
               statusDiv.textContent = 'Copy cancelled.';
               return;
             }

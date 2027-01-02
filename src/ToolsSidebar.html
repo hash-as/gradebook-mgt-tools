@@ -33,32 +33,32 @@
     </div>
 
     <!-- ==================== TOP NAVIGATION BAR ==================== -->
-    <div class="topbar">
-      <button class="tab-btn active" data-tab="setup" title="Setup: Generate &amp; Share or Copy Tabs" onclick="switchSetupTab()">
+    <div class="topbar" role="tablist" aria-label="Workbook Tools navigation">
+      <button class="tab-btn active" role="tab" aria-selected="true" data-tab="setup" title="Setup: Generate &amp; Share or Copy Tabs" onclick="switchSetupTab()">
         <svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="12 2 2 7 12 12 22 7 12 2"></polygon><polyline points="2 17 12 22 22 17"></polyline><polyline points="2 12 12 17 22 12"></polyline></svg>
         <span>Setup</span>
       </button>
-      <button class="tab-btn" data-tab="review" title="Weekly Review: Pull Answers, Review Deck &amp; Push Feedback" onclick="switchTab('review')">
+      <button class="tab-btn" role="tab" aria-selected="false" data-tab="review" title="Weekly Review: Pull Answers, Review Deck &amp; Push Feedback" onclick="switchTab('review')">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11l3 3L22 4"></path><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg>
         <span>Review</span>
       </button>
-      <button class="tab-btn" data-tab="feedback" title="Push Feedback columns to student workbooks" onclick="switchTab('feedback')">
+      <button class="tab-btn" role="tab" aria-selected="false" data-tab="feedback" title="Push Feedback columns to student workbooks" onclick="switchTab('feedback')">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
         <span>Push</span>
       </button>
-      <button class="tab-btn" data-tab="collect" title="Pull student cells, Health Check &amp; Calendar Bookings" onclick="switchTab('collect')">
+      <button class="tab-btn" role="tab" aria-selected="false" data-tab="collect" title="Pull student cells, Health Check &amp; Calendar Bookings" onclick="switchTab('collect')">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
         <span>Pull</span>
       </button>
-      <button class="tab-btn" data-tab="email" title="Email summaries, Follow-up Replies &amp; Auto-Reminders" onclick="switchTab('email')">
+      <button class="tab-btn" role="tab" aria-selected="false" data-tab="email" title="Email summaries, Follow-up Replies &amp; Auto-Reminders" onclick="switchTab('email')">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22 6 12 13 2 6"></polyline></svg>
         <span>Email</span>
       </button>
       <div class="top-actions">
-        <button class="icon-btn" id="settingsToggleBtn" title="Course Defaults, Presets &amp; Sheet Sync" onclick="toggleSettingsPanel()">
+        <button class="icon-btn" id="settingsToggleBtn" aria-label="Open Course Defaults, Presets and Sheet Sync Settings" title="Course Defaults, Presets &amp; Sheet Sync" onclick="toggleSettingsPanel()">
           &#x2699;<span id="settingsDot" class="icon-dot"></span>
         </button>
-        <button class="icon-btn" title="Refresh sheets &amp; columns" onclick="initAllTabs()">&#x21bb;</button>
+        <button class="icon-btn" aria-label="Refresh sheets and columns" title="Refresh sheets &amp; columns" onclick="initAllTabs()">&#x21bb;</button>
       </div>
     </div>
 
@@ -73,6 +73,17 @@
     <?!= includeSidebarPartial_('SidebarMarkupEmailCollect') ?>
 
     <div id="floatingTooltip" role="tooltip"></div>
+    <div id="sidebarToast" class="sidebar-toast" role="status" aria-live="polite" onclick="hideSidebarToast()"></div>
+    <div id="sidebarConfirmOverlay" class="confirm-overlay" role="dialog" aria-modal="true" aria-labelledby="sidebarConfirmTitle" style="display: none;">
+      <div class="confirm-card">
+        <div class="confirm-title" id="sidebarConfirmTitle">Confirm Action</div>
+        <div class="confirm-msg" id="sidebarConfirmMsg"></div>
+        <div class="confirm-actions">
+          <button type="button" class="btn" id="sidebarConfirmCancelBtn">Cancel</button>
+          <button type="button" class="btn btn-primary" id="sidebarConfirmOkBtn">Continue</button>
+        </div>
+      </div>
+    </div>
 
     <?!= includeSidebarPartial_('SidebarSharedJs') ?>
     <?!= includeSidebarPartial_('SidebarCoreTabsJs') ?>

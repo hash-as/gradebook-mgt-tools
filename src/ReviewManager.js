@@ -637,6 +637,22 @@ function getReviewDeckData() {
   const isDirectMode = ctx.reviewMode === 'review_push';
   const displayCols = ctx.pullCols || [];
 
+  // Auto-detect the most recent earlier feedback column to the left for continuity in Review Deck
+  let prevFeedbackColIdx = 0;
+  let prevFeedbackHeader = '';
+  if (ctx.feedbackCol && ctx.feedbackCol.colIndex > 1 && sheet.getLastColumn() >= 1) {
+    const hdrRow = ctx.headerRow || 1;
+    const hdrs = sheet.getRange(hdrRow, 1, 1, maxCol).getDisplayValues()[0].map(v => String(v || '').trim());
+    for (let c = ctx.feedbackCol.colIndex - 2; c >= 0; c--) {
+      const h = hdrs[c] || '';
+      if (h && /feedback/i.test(h)) {
+        prevFeedbackColIdx = c + 1;
+        prevFeedbackHeader = h;
+        break;
+      }
+    }
+  }
+
   const students = targets.map(t => {
     const rowArr = allDisplay[t.row - startRow] || [];
     const answers = displayCols.map(pc => {
@@ -653,6 +669,9 @@ function getReviewDeckData() {
     const feedback = ctx.feedbackCol && ctx.feedbackCol.colIndex
       ? String(rowArr[ctx.feedbackCol.colIndex - 1] || '').trim()
       : '';
+    const prevFeedback = prevFeedbackColIdx
+      ? String(rowArr[prevFeedbackColIdx - 1] || '').trim()
+      : '';
     const datePushed = ctx.datePushedCol && ctx.datePushedCol.colIndex
       ? String(rowArr[ctx.datePushedCol.colIndex - 1] || '').trim()
       : '';
@@ -666,6 +685,7 @@ function getReviewDeckData() {
       answers: answers,
       hasAnswer: hasAnswer,
       feedback: feedback,
+      prevFeedback: prevFeedback,
       datePushed: datePushed,
     };
   });
@@ -675,6 +695,7 @@ function getReviewDeckData() {
   return {
     context: ctx,
     activityName: activityName,
+    prevFeedbackHeader: prevFeedbackHeader,
     students: students,
     quickComments: getQuickComments_(activityName),
   };

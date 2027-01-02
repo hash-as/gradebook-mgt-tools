@@ -738,24 +738,24 @@
 
       function emValidateBeforeAction(options) {
         if (!options.emailCol) {
-          alert('Please select an Email column (under Sheet & Columns).');
+          showToast('Please select an Email column (under Sheet & Columns).');
           return false;
         }
         if (options.emailMode === 'reply' && !options.replySubject) {
-          alert('Enter the Original Subject (or keyword) of the email you want to reply to.');
+          showToast('Enter the Original Subject (or keyword) of the email you want to reply to.');
           return false;
         }
         if (options.filterCol && EM_FILTER_NEEDS_VALUE.includes(options.filterOp) && !options.filterValue) {
-          alert('Enter a value for "Send Only If" (under Sheet & Columns), or choose "is blank".');
+          showToast('Enter a value for "Send Only If" (under Sheet & Columns), or choose "is blank".');
           return false;
         }
         if (options.ctaMode === 'fixed' && !/^(?:https?:\/\/|mailto:)/i.test(options.ctaFixedUrl || '')) {
-          alert('Enter a valid Button URL starting with https:// (under Sheet & Columns).');
+          showToast('Enter a valid Button URL starting with https:// (under Sheet & Columns).');
           return false;
         }
         const hasTableCols = (options.tableSections || []).some(s => s.selectedCols && s.selectedCols.length > 0);
         if (!hasTableCols && !String(options.introText || '').trim()) {
-          alert('Please write a message or add a table section with selected columns.');
+          showToast('Please write a message or add a table section with selected columns.');
           return false;
         }
         return true;
@@ -859,7 +859,7 @@
         const options = emCollectOptions();
         if (!emValidateBeforeAction(options)) return;
         if (!options.testEmail) {
-          return alert('Enter a Test Preview Recipient email under "Delivery & Formatting Options".');
+          return showToast('Enter a Test Preview Recipient email under "Delivery & Formatting Options".');
         }
 
         emSaveSettings();
@@ -889,9 +889,9 @@
         const options = emCollectOptions();
         if (!emValidateBeforeAction(options)) return;
         const isReply = options.emailMode === 'reply';
-        if (!isReply && !options.subject) return alert('Please enter an email Subject.');
+        if (!isReply && !options.subject) return showToast('Please enter an email Subject.');
         if (isReply && options.noThreadBehavior === 'send_new' && !options.subject) {
-          return alert('Please enter a Fallback Subject for students with no prior email.');
+          return showToast('Please enter a Fallback Subject for students with no prior email.');
         }
 
         await withPanelLock('#tab-email', async () => {
@@ -936,7 +936,7 @@
                   ? `Create ${scan.total} Gmail Draft(s) for students?\n\nSubject: ${options.subject}${calSyncNote}`
                   : `Send emails to ${scan.total} student(s) via Gmail?\n\nSubject: ${options.subject}${calSyncNote}`);
 
-            if (!confirm(promptMsg)) {
+            if (!(await showConfirmDialog(promptMsg))) {
               statusDiv.textContent = options.saveAsDraft ? 'Draft creation cancelled.' : 'Sending cancelled.';
               return;
             }
@@ -1210,7 +1210,7 @@
       async function schSaveSchedule(enable) {
         const jobs = schCollectJobsFromDom();
         if (enable && jobs.filter(j => j.active && j.emailPresetName).length === 0) {
-          return alert('Add at least one active Scheduled Reminder with an Email Preset selected.');
+          return showToast('Add at least one active Scheduled Reminder with an Email Preset selected.');
         }
         const statusDiv = document.getElementById('sch-status');
         statusDiv.innerHTML = '<span style="color:#1a73e8;">Updating schedule…</span>';
@@ -1235,7 +1235,7 @@
       async function schRunDryTest() {
         const jobs = schCollectJobsFromDom();
         if (jobs.filter(j => j.emailPresetName).length === 0) {
-          return alert('Add at least one Scheduled Reminder with an Email Preset first.');
+          return showToast('Add at least one Scheduled Reminder with an Email Preset first.');
         }
         const statusDiv = document.getElementById('sch-status');
         const btn = document.getElementById('sch-dryRunBtn');

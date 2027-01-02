@@ -43,7 +43,7 @@
           </div>
 
           <button class="btn btn-primary btn-full" id="cfg-applyBtn" onclick="cfgSaveAndApplyToAll()">Save &amp; Apply Defaults</button>
-          <div id="cfg-status" class="status-box" style="margin-top: 8px; margin-bottom: 0;"></div>
+          <div id="cfg-status" class="status-box" role="status" aria-live="polite" style="margin-top: 8px; margin-bottom: 0;"></div>
         </div>
 
         <div class="card">
@@ -64,7 +64,7 @@
           </label>
 
           <button type="button" class="btn btn-primary btn-full" id="cfg-openHubBtn" onclick="cfgOpenPresetHub()">Manage Presets Hub&#x2026;</button>
-          <div id="cfg-presetStatus" class="status-box" style="margin-top: 8px; margin-bottom: 0;"></div>
+          <div id="cfg-presetStatus" class="status-box" role="status" aria-live="polite" style="margin-top: 8px; margin-bottom: 0;"></div>
 
           <details class="template-inline-drawer" style="margin-top: 8px;">
             <summary>Manual JSON Export / Import&#x2026;</summary>
@@ -87,7 +87,7 @@
           <div class="card-title">Sheet Sync</div>
           <span class="sub-label" style="margin-bottom: 8px;">Compare tabs side-by-side and push or pull sheets between this workbook and another course workbook (Full Tab or Headers &amp; Layout Only).</span>
           <button type="button" class="btn btn-primary btn-full" id="cfg-openSheetSyncBtn" onclick="cfgOpenSheetSyncHub()">Open Sheet Sync Hub&#x2026;</button>
-          <div id="cfg-sheetSyncStatus" class="status-box" style="margin-top: 8px; margin-bottom: 0;"></div>
+          <div id="cfg-sheetSyncStatus" class="status-box" role="status" aria-live="polite" style="margin-top: 8px; margin-bottom: 0;"></div>
         </div>
       </div>
     </div>
@@ -276,7 +276,7 @@
       </div>
 
       <div class="panel-footer">
-        <div id="gen-status" class="status-box"></div>
+        <div id="gen-status" class="status-box" role="status" aria-live="polite"></div>
         <div id="gen-footer-create" class="btn-row">
           <button class="btn" onclick="genRunPreview('previewGenerate')">Preview</button>
           <button class="btn btn-primary" style="flex: 2;" onclick="genRunBatchGenerate()">Generate Workbooks</button>
@@ -444,7 +444,7 @@
       </div>
 
       <div class="panel-footer">
-        <div id="cs-status" class="status-box"></div>
+        <div id="cs-status" class="status-box" role="status" aria-live="polite"></div>
         <div class="btn-row">
           <button class="btn" onclick="csPreviewStudents()">Preview</button>
           <button class="btn btn-primary" id="cs-copyBtn" style="flex: 2;" onclick="csRunCopyProcess()" disabled>Copy Sheet</button>

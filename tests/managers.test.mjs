@@ -3063,3 +3063,43 @@ test('Phase 3 portability & storage guards: workbook timezone, custom Drive pres
   assert.equal(resolved.getName(), 'Shared Presets');
   assert.deepEqual(createdFolders, ['Teaching', 'Shared Presets']);
 });
+
+test('Phase 4 Review Deck UX: getReviewDeckData auto-detects Previous Week Feedback column', () => {
+  const sheet = createMockSheet('Reflections', [
+    ['Name', 'Workbook', 'Week 6 Feedback', 'Week 7 Plan', 'Week 7 Feedback'],
+    ['Alice', '1ALICE_ID_0000000001', 'Great work on Week 6!', 'Finish lab 4', ''],
+    ['Bob', '1BOB_ID_000000000002', '', 'Catch up on reading', ''],
+  ]);
+  const docProps = {};
+  const ctx = loadContext(['Utils.js', 'ReviewManager.js'], {
+    SpreadsheetApp: {
+      getActiveSpreadsheet: () => ({ getSheetByName: () => sheet, getActiveSheet: () => sheet }),
+      getUi: () => ({ showModalDialog: () => {} }),
+    },
+    HtmlService: {
+      createHtmlOutputFromFile: () => ({ setWidth() { return this; }, setHeight() { return this; } }),
+    },
+    PropertiesService: {
+      getDocumentProperties: () => ({
+        getProperty: k => docProps[k] || null,
+        setProperty: (k, v) => { docProps[k] = v; },
+      }),
+    },
+  });
+  ctx.openReviewDeckDialog({
+    masterSheetName: 'Reflections',
+    headerRow: 1,
+    startRow: 2,
+    nameCol: 'A',
+    workbookCol: 'B',
+    weekLabel: 'Week 7',
+    studentSheetName: 'Reflections',
+    pullItems: [{ studentCol: 'B', label: 'Plan', masterCol: 'D' }],
+    feedbackMasterCol: 'E',
+    studentFeedbackCol: 'D',
+  });
+  const data = plain(ctx.getReviewDeckData());
+  assert.equal(data.prevFeedbackHeader, 'Week 6 Feedback');
+  assert.equal(data.students[0].prevFeedback, 'Great work on Week 6!');
+  assert.equal(data.students[1].prevFeedback, '');
+});

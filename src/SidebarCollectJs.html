@@ -299,7 +299,7 @@
         const templateId =
           document.getElementById('col-templateId').value.trim() || sharedCourseDefaults.templateId || '';
         if (!templateId) {
-          return alert('Set a Template Workbook URL in ⚙ Course Defaults or under "Change Template Workbook URL…".');
+          return showToast('Set a Template Workbook URL in ⚙ Course Defaults or under "Change Template Workbook URL…".');
         }
         document.getElementById('col-templateId').value = templateId;
         colSaveSettings();
@@ -399,23 +399,23 @@
 
       function calValidateOptions(opts, { requireDest = false } = {}) {
         if (!opts.sheetName || !opts.emailCol) {
-          alert('Please select a Sheet and Email Col (under Sheet & Columns).');
+          showToast('Please select a Sheet and Email Col (under Sheet & Columns).');
           return false;
         }
         if (opts.filterCol && EM_FILTER_NEEDS_VALUE.includes(opts.filterOp) && !opts.filterValue) {
-          alert('Enter a value for "Check Only If" (under Sheet & Columns), or choose "is blank".');
+          showToast('Enter a value for "Check Only If" (under Sheet & Columns), or choose "is blank".');
           return false;
         }
         if (!opts.titleFilter) {
-          alert('Please enter an Event Title prefix or keyword (e.g. "EoS Check In").');
+          showToast('Please enter an Event Title prefix or keyword (e.g. "EoS Check In").');
           return false;
         }
         if (!opts.startDate || !opts.endDate) {
-          alert('Please select both Start and End dates.');
+          showToast('Please select both Start and End dates.');
           return false;
         }
         if (requireDest && !opts.destCol) {
-          alert('Please choose a Booking Col to write appointment dates into.');
+          showToast('Please choose a Booking Col to write appointment dates into.');
           return false;
         }
         return true;
@@ -624,10 +624,10 @@
       async function colPreviewTargets() {
         const options = colCollectOptions();
         if (!options.studentSheetName || !options.studentIdCol) {
-          return alert('Please select a Sheet and Workbook (ID/URL) Column.');
+          return showToast('Please select a Sheet and Workbook (ID/URL) Column.');
         }
         if (options.filterCol && EM_FILTER_NEEDS_VALUE.includes(options.filterOp) && !options.filterValue) {
-          return alert('Enter a value for "Check Only If" (under Sheet & Columns), or choose "is blank".');
+          return showToast('Enter a value for "Check Only If" (under Sheet & Columns), or choose "is blank".');
         }
 
         const pDiv = document.getElementById('col-previewArea');
@@ -655,19 +655,19 @@
 
       async function colRunCollect() {
         const options = colCollectOptions();
-        if (!options.studentIdCol) return alert('Workbook (ID/URL) Column is required.');
+        if (!options.studentIdCol) return showToast('Workbook (ID/URL) Column is required.');
         const validItems = (options.collectItems || []).filter(it => it.destCol);
         if (options.extractMode === 'last_modified') {
-          if (!options.lastModifiedCol) return alert('Please select a Last Modified Col to write timestamps into.');
+          if (!options.lastModifiedCol) return showToast('Please select a Last Modified Col to write timestamps into.');
         } else if (options.extractMode === 'health_check') {
-          if (!options.destCol) return alert('Please select a Status Col to write health check results into.');
+          if (!options.destCol) return showToast('Please select a Status Col to write health check results into.');
         } else {
-          if (validItems.length === 0) return alert('Please select at least one Destination Col to collect into.');
+          if (validItems.length === 0) return showToast('Please select at least one Destination Col to collect into.');
           if (!options.sourceSheetName && !options.sourceGid) {
-            return alert('Please specify a Source Sheet Name or Sheet GID.');
+            return showToast('Please specify a Source Sheet Name or Sheet GID.');
           }
           if (options.extractMode === 'cell' && validItems.some(it => !it.sourceCell)) {
-            return alert('Please enter a Source Cell (e.g. B5) for every item.');
+            return showToast('Please enter a Source Cell (e.g. B5) for every item.');
           }
         }
 
@@ -692,7 +692,7 @@
                     ? (validItems.length === 1 ? `cell ${validItems[0].sourceCell}` : `${validItems.length} cells`)
                     : (validItems.length === 1 ? 'matching row' : `${validItems.length} matching rows`);
 
-            if (!confirm(`Run ${modeText} on ${scan.total} student workbook(s)?`)) {
+            if (!(await showConfirmDialog(`Run ${modeText} on ${scan.total} student workbook(s)?`))) {
               statusDiv.textContent = 'Collect cancelled.';
               return;
             }

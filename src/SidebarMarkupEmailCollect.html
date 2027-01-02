@@ -361,7 +361,7 @@ Here is a summary of what I currently have recorded for your work in the course.
               <button type="button" class="btn" id="sch-pauseBtn" onclick="schSaveSchedule(false)" style="display: none;">Pause</button>
             </div>
             <button type="button" class="btn btn-full" id="sch-dryRunBtn" onclick="schRunDryTest()">Test Run (Dry Run + Summary Email)</button>
-            <div id="sch-status" class="status-box" style="margin-top: 8px; margin-bottom: 0;"></div>
+            <div id="sch-status" class="status-box" role="status" aria-live="polite" style="margin-top: 8px; margin-bottom: 0;"></div>
           </div>
         </details>
 
@@ -369,7 +369,7 @@ Here is a summary of what I currently have recorded for your work in the course.
       </div>
 
       <div class="panel-footer">
-        <div id="em-status" class="status-box"></div>
+        <div id="em-status" class="status-box" role="status" aria-live="polite"></div>
         <div class="footer-meta-bar">
           <label class="checkbox-label">
             <input type="checkbox" id="em-saveAsDraft"> Save as Gmail Drafts
@@ -636,7 +636,7 @@ Here is a summary of what I currently have recorded for your work in the course.
       </div>
 
       <div class="panel-footer">
-        <div id="col-status" class="status-box"></div>
+        <div id="col-status" class="status-box" role="status" aria-live="polite"></div>
         <div id="col-footer-workbooks" class="btn-row">
           <button class="btn" onclick="colPreviewTargets()">Preview</button>
           <button class="btn btn-primary" id="col-runBtn" style="flex: 2;" onclick="colRunCollect()">Collect from Students</button>
