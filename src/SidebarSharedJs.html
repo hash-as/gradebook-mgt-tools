@@ -930,6 +930,18 @@
         }
       }
 
+      async function openToolGuideModal() {
+        const btn = document.getElementById('toolGuideBtn');
+        if (btn) btn.disabled = true;
+        try {
+          await callBackend('showToolGuideModal');
+        } catch (err) {
+          showToast('Error opening Quick Guide: ' + (err && err.message ? err.message : String(err)), 'error');
+        } finally {
+          if (btn) btn.disabled = false;
+        }
+      }
+
       async function openStudentProfileModal() {
         const btn = document.getElementById('studentProfileBtn');
         if (btn) btn.disabled = true;

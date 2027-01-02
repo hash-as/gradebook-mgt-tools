@@ -186,6 +186,7 @@ test('all modal HTML files have unique DOM IDs and valid getElementById / runAct
     'SheetSyncHubModal.html',
     'EmailPreviewModal.html',
     'StudentProfileModal.html',
+    'ToolGuideModal.html',
   ];
 
   for (const file of modalFiles) {

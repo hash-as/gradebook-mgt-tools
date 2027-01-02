@@ -39,3 +39,14 @@ function getSheetInfo() {
     throw new Error("Failed to get sheet info: " + e.message);
   }
 }
+
+/**
+ * Opens the 1-page Workbook Tools Quick Cheat Sheet modal.
+ */
+function showToolGuideModal() {
+  const html = HtmlService.createHtmlOutputFromFile('ToolGuideModal')
+    .setWidth(860)
+    .setHeight(620);
+  SpreadsheetApp.getUi().showModalDialog(html, 'Workbook Tools — Quick Guide');
+  return { opened: true };
+}

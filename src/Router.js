@@ -26,6 +26,7 @@ const ACTION_REGISTRY = {
   getRunHistory: () => getRunHistory(),
   logRunHistoryEntry: (payload) => logRunHistoryEntry(payload),
   clearRunHistory: () => clearRunHistory(),
+  showToolGuideModal: () => showToolGuideModal(),
 
   // Named Presets (PresetManager.js)
   getAllToolPresets: () => getAllToolPresets(),
