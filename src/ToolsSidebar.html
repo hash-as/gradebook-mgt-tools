@@ -1108,6 +1108,11 @@
     <!-- ==================== TAB: WEEKLY REVIEW ROUND-TRIP ==================== -->
     <div id="tab-review" class="panel">
       <div class="panel-body">
+        <div class="seg-control">
+          <button type="button" class="seg-btn active" id="rv-modePullBtn" onclick="rvSetMode('pull_review')">Pull &amp; Review</button>
+          <button type="button" class="seg-btn" id="rv-modePushBtn" onclick="rvSetMode('review_push')">Review &amp; Push</button>
+        </div>
+
         <div class="preset-wrap">
           <div class="preset-bar">
             <select class="preset-select" id="rv-presetSelect" title="Switch saved weekly review preset">
@@ -1208,11 +1213,6 @@
         </details>
 
         <div class="card">
-          <div style="display: flex; gap: 5px; margin-bottom: 10px;">
-            <button type="button" class="setup-subbtn active" id="rv-modePullBtn" onclick="rvSetMode('pull_review')">Pull &amp; Review</button>
-            <button type="button" class="setup-subbtn" id="rv-modePushBtn" onclick="rvSetMode('review_push')">Review &amp; Push</button>
-          </div>
-
           <div class="card-header">
             <div class="card-title" id="rv-cardTitle">Weekly Review</div>
             <button type="button" class="mini-btn subtle" onclick="rvLoadTemplateMeta(true)" title="Reload tabs, columns &amp; rows from your Student Template Workbook">&#x21bb; Template</button>
@@ -1881,6 +1881,11 @@
     <!-- ==================== TAB 4: EMAIL PROGRESS SUMMARY ==================== -->
     <div id="tab-email" class="panel">
       <div class="panel-body">
+        <div class="seg-control">
+          <button type="button" class="seg-btn active" id="em-seg-new" onclick="emSwitchMode('new')">New Email</button>
+          <button type="button" class="seg-btn" id="em-seg-reply" onclick="emSwitchMode('reply')">Follow-up Reply</button>
+        </div>
+
         <div class="preset-wrap">
           <div class="preset-bar">
             <select class="preset-select" id="em-presetSelect" title="Switch saved preset">
@@ -1898,11 +1903,6 @@
               <button type="button" class="preset-btn" id="em-presetCancelNewBtn">Cancel</button>
             </div>
           </div>
-        </div>
-
-        <div class="seg-control">
-          <button type="button" class="seg-btn active" id="em-seg-new" onclick="emSwitchMode('new')">New Email</button>
-          <button type="button" class="seg-btn" id="em-seg-reply" onclick="emSwitchMode('reply')">Follow-up Reply</button>
         </div>
 
         <details class="collapse-card">
@@ -2270,6 +2270,11 @@ Here is a summary of what I currently have recorded for your work in the course.
     <!-- ==================== TAB 5: COLLECT FROM STUDENT WORKBOOKS ==================== -->
     <div id="tab-collect" class="panel">
       <div class="panel-body">
+        <div class="seg-control">
+          <button type="button" class="seg-btn active" id="col-seg-workbooks" onclick="colSwitchSubMode('workbooks')">Workbooks</button>
+          <button type="button" class="seg-btn" id="col-seg-calendar" onclick="colSwitchSubMode('calendar')">Calendar Bookings</button>
+        </div>
+
         <div class="preset-wrap">
           <div class="preset-bar">
             <select class="preset-select" id="col-presetSelect" title="Switch saved preset">
@@ -2287,11 +2292,6 @@ Here is a summary of what I currently have recorded for your work in the course.
               <button type="button" class="preset-btn" id="col-presetCancelNewBtn">Cancel</button>
             </div>
           </div>
-        </div>
-
-        <div class="seg-control">
-          <button type="button" class="seg-btn active" id="col-seg-workbooks" onclick="colSwitchSubMode('workbooks')">Workbooks</button>
-          <button type="button" class="seg-btn" id="col-seg-calendar" onclick="colSwitchSubMode('calendar')">Calendar Bookings</button>
         </div>
 
         <details class="collapse-card">
@@ -3188,11 +3188,29 @@ Here is a summary of what I currently have recorded for your work in the course.
       function getPresetAdapter(tool) {
         const adapters = {
           generator: { prefix: 'gen', hasTemplate: true, collect: genCollectSettings, apply: genApplyConfig },
-          review: { prefix: 'rv', hasTemplate: false, collect: rvCollectConfig, apply: rvApplyConfig },
+          review: {
+            prefix: 'rv',
+            hasTemplate: false,
+            collect: rvCollectConfig,
+            apply: rvApplyConfig,
+            matchesMode: cfg => ((cfg && cfg.reviewMode) === 'review_push' ? 'review_push' : 'pull_review') === rvCurrentMode
+          },
           feedback: { prefix: 'fb', hasTemplate: true, collect: fbCollectOptions, apply: fbApplyConfig },
           copysheet: { prefix: 'cs', hasTemplate: true, collect: csCollectSettings, apply: csApplyConfig },
-          email: { prefix: 'em', hasTemplate: false, collect: emCollectOptions, apply: emApplyConfig },
-          collect: { prefix: 'col', hasTemplate: true, collect: colCollectOptions, apply: colApplyConfig }
+          email: {
+            prefix: 'em',
+            hasTemplate: false,
+            collect: emCollectOptions,
+            apply: emApplyConfig,
+            matchesMode: cfg => ((cfg && cfg.emailMode) === 'reply' ? 'reply' : 'new') === emCurrentMode
+          },
+          collect: {
+            prefix: 'col',
+            hasTemplate: true,
+            collect: colCollectOptions,
+            apply: colApplyConfig,
+            matchesMode: cfg => ((cfg && cfg.collectMode) === 'calendar' ? 'calendar' : 'workbooks') === colCurrentMode
+          }
         };
         return adapters[tool];
       }
@@ -3229,7 +3247,10 @@ Here is a summary of what I currently have recorded for your work in the course.
         if (!adapter) return;
         const p = adapter.prefix;
         const state = presetState[tool] || { activePreset: '', presets: {} };
-        const names = Object.keys(state.presets || {});
+        const allNames = Object.keys(state.presets || {});
+        const names = typeof adapter.matchesMode === 'function'
+          ? allNames.filter(n => adapter.matchesMode(state.presets[n] && state.presets[n].config))
+          : allNames;
         const selectEl = document.getElementById(p + '-presetSelect');
         const renameBtn = document.getElementById(p + '-presetRenameBtn');
         const delBtn = document.getElementById(p + '-presetDelBtn');
@@ -3237,7 +3258,7 @@ Here is a summary of what I currently have recorded for your work in the course.
         selectEl.innerHTML = '';
         const defaultOpt = document.createElement('option');
         defaultOpt.value = '';
-        defaultOpt.text = names.length ? '— Select preset —' : 'No saved presets yet';
+        defaultOpt.text = names.length ? '— Select preset —' : 'No saved presets for this mode';
         selectEl.appendChild(defaultOpt);
 
         names.forEach(name => {
@@ -3247,7 +3268,7 @@ Here is a summary of what I currently have recorded for your work in the course.
           selectEl.appendChild(opt);
         });
 
-        selectEl.value = state.activePreset && state.presets[state.activePreset] ? state.activePreset : '';
+        selectEl.value = state.activePreset && names.includes(state.activePreset) ? state.activePreset : '';
         renameBtn.disabled = !selectEl.value;
         delBtn.disabled = !selectEl.value;
         presetUpdateDirtyState(tool);
@@ -4597,7 +4618,7 @@ Here is a summary of what I currently have recorded for your work in the course.
         }
 
         emSyncReplyVisibility();
-        presetUpdateDirtyState('email');
+        presetRenderBar('email');
         emSaveSettings();
       }
 
@@ -5824,7 +5845,7 @@ Here is a summary of what I currently have recorded for your work in the course.
         document.getElementById('col-footer-calendar').style.display = isCal ? 'block' : 'none';
         colSyncEmailColRowVisibility();
         updateAllSummaryBadges();
-        presetUpdateDirtyState('collect');
+        presetRenderBar('collect');
       }
 
       function calDefaultDateStr(offsetDays) {
@@ -6643,6 +6664,7 @@ Here is a summary of what I currently have recorded for your work in the course.
           ? 'Feedback: Master → Student'
           : '4. Push Feedback: Master → Student';
 
+        presetRenderBar('review');
         if (!skipSave) {
           rvSaveSettings();
           rvCheckColumns(false);
