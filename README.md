@@ -20,6 +20,7 @@ Google Apps Script tools for managing course workbooks in Google Sheets (designe
   - **Workbooks**: Pull **one or multiple cells/rows in a single workbook open** (reflections, self-assessments, revision requests), pull Drive **Last Modified** timestamps, or run a **Workbook Health Check** (verifying link validity, student Drive access, and flagging workbooks inactive for *N* days).
   - **Calendar Bookings**: Scan your primary Google Calendar for Bookable Schedule appointments matching a title prefix/keyword (e.g. `EoS Check In`) in a date range, write each student's latest slot (with `(+N)` + cell note listing all slots for multiple bookings, unambiguous name fallback for personal emails, and clearing canceled/unbooked rows), and jump straight to the **Email** tab pre-filtered to unbooked students in 1 click.
 - **Student 360° Profile Modal** — Click the person icon in the sidebar top bar to pull everything recorded about a single student across selected tabs of your master course workbook (auto-detecting the active row's student), with tab checkboxes, blank-field and text filters, multi-row log support, RichText link preservation, one-click **Go to row ↗**, **Open Workbook ↗**, **Copy Summary**, and **Export PDF**.
+- **Quick Start Launcher, `?` Tool Cheat Sheet & Self-Documenting Tabs** — Click the **Home** icon in the top bar for a task-first launcher (*"What do you want to do?"* + 1-click launch for all saved presets across tools), click **`?`** for a 1-page visual cheat sheet comparing every tool and common semester recipes, and use in-tab *"When to use this"* step guides, **Compact Ready-to-Run** preset mode, and live plain-English preflight summaries above every action button.
 - **Extensible Unified Sidebar** — All tools live in one tabbed **Workbook Tools** sidebar backed by a single `runAction()` dispatcher, so adding new features only requires pushing the library.
 
 ---
@@ -38,7 +39,7 @@ This repository uses a **Standalone Apps Script Library + Set-and-Forget Thin Wr
 ## Adding to a Course Workbook Spreadsheet
 
 ### Option A: One-Click Template Copy (Easiest for New Semesters)
-Start a new course workbook pre-wired with **Workbook Tools** (pinned to Library v78):
+Start a new course workbook pre-wired with **Workbook Tools** (pinned to Library v79):
 
 - **Make a copy:** https://docs.google.com/spreadsheets/d/1xqCC0nzxvQ7SKAVyfAV7H_vDeJsnpzDYNPuQup0LQYA/copy
 
@@ -47,7 +48,7 @@ Start a new course workbook pre-wired with **Workbook Tools** (pinned to Library
 To generate your own pre-wired template spreadsheet from this repo:
 
 ```bash
-npm run create-sheet -- --title "Workbook Template" --version 78
+npm run create-sheet -- --title "Workbook Template" --version 79
 ```
 
 ### Option B: One-Command Attach (or Batch Upgrade Multiple Workbooks)
