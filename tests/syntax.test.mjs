@@ -23,16 +23,36 @@ test('all src/*.js and wrapper/*.js files have valid JavaScript syntax', () => {
   }
 });
 
+function assembleToolsSidebarHtml() {
+  const shell = fs.readFileSync(path.join(SRC_DIR, 'ToolsSidebar.html'), 'utf8');
+  return shell.replace(/<\?!=\s*includeSidebarPartial_\(\s*['"]([^'"]+)['"]\s*\)\s*\?>/g, (_m, name) => {
+    const partialPath = path.join(SRC_DIR, `${name}.html`);
+    assert.ok(fs.existsSync(partialPath), `Missing sidebar partial referenced by ToolsSidebar.html: ${name}.html`);
+    return fs.readFileSync(partialPath, 'utf8');
+  });
+}
+
 test('all embedded <script> blocks in src/*.html have valid JavaScript syntax', () => {
   const htmlFiles = fs.readdirSync(SRC_DIR).filter(f => f.endsWith('.html'));
   assert.ok(htmlFiles.length > 0);
+  const noScriptPartials = new Set([
+    'ToolsSidebar.html',
+    'SidebarStyles.html',
+    'SidebarMarkupSettingsSetup.html',
+    'SidebarMarkupReviewPush.html',
+    'SidebarMarkupEmailCollect.html',
+  ]);
 
+  let totalScriptsChecked = 0;
   for (const file of htmlFiles) {
     const html = fs.readFileSync(path.join(SRC_DIR, file), 'utf8');
     const matches = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
-    assert.ok(matches.length > 0, `${file} should contain a <script> block`);
+    if (!noScriptPartials.has(file)) {
+      assert.ok(matches.length > 0, `${file} should contain a <script> block`);
+    }
 
     matches.forEach((m, idx) => {
+      totalScriptsChecked++;
       // Replace Apps Script HTML template expressions (<?!= ... ?>, <?= ... ?>) with valid literals
       const sanitized = m[1].replace(/<\?(?:!=|=)\s*[^?]+\?>/g, 'null');
       assert.doesNotThrow(
@@ -41,6 +61,12 @@ test('all embedded <script> blocks in src/*.html have valid JavaScript syntax', 
       );
     });
   }
+  assert.ok(totalScriptsChecked >= 10, 'Expected embedded <script> blocks across sidebar partials and modals');
+
+  // Verify all Sidebar*Js partials combine into one valid shared lexical scope (no duplicate top-level let/const)
+  const assembled = assembleToolsSidebarHtml();
+  const combinedJs = [...assembled.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]).join('\n;\n');
+  assert.doesNotThrow(() => new vm.Script(combinedJs, { filename: 'ToolsSidebar.assembled.js' }));
 });
 
 test('every action in Router ACTION_REGISTRY maps to a real function in src/', () => {
@@ -61,11 +87,11 @@ test('every action in Router ACTION_REGISTRY maps to a real function in src/', (
 });
 
 test('ToolsSidebar.html DOM IDs are unique and every getElementById and callBackend reference is valid', () => {
-  const html = fs.readFileSync(path.join(SRC_DIR, 'ToolsSidebar.html'), 'utf8');
-  const scriptStart = html.indexOf('<script>');
-  assert.ok(scriptStart > 0);
-  const markup = html.slice(0, scriptStart);
-  const script = html.slice(scriptStart);
+  const html = assembleToolsSidebarHtml();
+  const scriptMatches = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+  assert.ok(scriptMatches.length > 0, 'Assembled ToolsSidebar should include script partials');
+  const markup = html.replace(/<script>[\s\S]*?<\/script>/g, '');
+  const script = scriptMatches.map(m => m[1]).join('\n');
 
   // Check unique HTML IDs
   const declaredIds = new Set();
@@ -131,6 +157,21 @@ test('ToolsSidebar.html DOM IDs are unique and every getElementById and callBack
     if (!registry[m[1]]) unknownActions.push(m[1]);
   }
   assert.deepEqual(unknownActions, [], `Unknown backend actions called by ToolsSidebar: ${unknownActions.join(', ')}`);
+
+  // Verify CourseConfigManager getSidebarBootstrapData() reads the exact storage keys each manager writes
+  const bootCode = fs.readFileSync(path.join(SRC_DIR, 'CourseConfigManager.js'), 'utf8');
+  const expectedKeys = [
+    'COURSE_DEFAULTS',
+    'GENERATOR_SETTINGS',
+    'REVIEW_SETTINGS',
+    'feedbackSettings',
+    'copySheetSettings',
+    'emailProgressSettings',
+    'collectSettings',
+  ];
+  for (const key of expectedKeys) {
+    assert.ok(bootCode.includes(`'${key}'`), `CourseConfigManager.js bootstrap must reference storage key '${key}'`);
+  }
 });
 
 test('all modal HTML files have unique DOM IDs and valid getElementById / runAction references', () => {

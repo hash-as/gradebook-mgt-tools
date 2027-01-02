@@ -44,6 +44,7 @@ const ACTION_REGISTRY = {
   loadPresetsFromDrive: (payload) => loadPresetsFromDrive(payload),
   exportAllToolPresets: () => exportAllToolPresets(),
   importAllToolPresets: (payload) => importAllToolPresets(payload),
+  getPropertiesStorageUsage: () => getPropertiesStorageUsage(),
 
   // Workbook Generator & Sharing (GeneratorManager.js)
   getSettings: () => getSettings(),
@@ -134,10 +135,23 @@ const ACTION_REGISTRY = {
 };
 
 /**
+ * Renders an HTML/CSS/JS partial verbatim for `ToolsSidebar.html` template includes.
+ * Uses `createHtmlOutputFromFile().getContent()` so partial files never undergo
+ * nested Apps Script scriptlet parsing.
+ *
+ * @param {string} filename - Partial base name inside `src/` (without `.html`).
+ * @returns {string}
+ */
+function includeSidebarPartial_(filename) {
+  return HtmlService.createHtmlOutputFromFile(filename).getContent();
+}
+
+/**
  * Opens the unified Workbook Tools sidebar inside the active spreadsheet.
  */
 function showSidebar() {
-  const html = HtmlService.createHtmlOutputFromFile('ToolsSidebar')
+  const html = HtmlService.createTemplateFromFile('ToolsSidebar')
+    .evaluate()
     .setTitle('Workbook Tools')
     .setWidth(320);
   SpreadsheetApp.getUi().showSidebar(html);

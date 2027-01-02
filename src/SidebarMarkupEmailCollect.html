@@ -1,0 +1,655 @@
+    <!-- ==================== TAB 4: EMAIL PROGRESS SUMMARY ==================== -->
+    <div id="tab-email" class="panel">
+      <div class="panel-body">
+        <div class="seg-control">
+          <button type="button" class="seg-btn active" id="em-seg-new" onclick="emSwitchMode('new')">New Email</button>
+          <button type="button" class="seg-btn" id="em-seg-reply" onclick="emSwitchMode('reply')">Follow-up Reply</button>
+        </div>
+
+        <div class="preset-wrap">
+          <div class="preset-bar">
+            <select class="preset-select" id="em-presetSelect" title="Switch saved preset">
+              <option value="">No saved presets yet</option>
+            </select>
+            <button type="button" class="preset-btn" id="em-presetSaveBtn" title="Update selected preset" disabled>Save</button>
+            <button type="button" class="preset-btn" id="em-presetNewBtn" title="Save as new preset">+</button>
+            <button type="button" class="preset-btn" id="em-presetRenameBtn" title="Rename selected preset" disabled>&#x270E;</button>
+            <button type="button" class="preset-btn danger" id="em-presetDelBtn" title="Delete selected preset" disabled>&#x2715;</button>
+          </div>
+          <div class="preset-new-row" id="em-presetNewRow" style="display: none;">
+            <div class="preset-new-inputs">
+              <input type="text" id="em-presetNewName" placeholder="Preset name (e.g. HW + Checkpoints)" maxlength="80">
+              <button type="button" class="preset-btn primary" id="em-presetConfirmNewBtn">Add</button>
+              <button type="button" class="preset-btn" id="em-presetCancelNewBtn">Cancel</button>
+            </div>
+          </div>
+        </div>
+
+        <details class="collapse-card">
+          <summary>
+            <span class="sum-left"><span class="sum-chevron">&#x25B8;</span> Sheet &amp; Columns</span>
+            <span id="em-rosterMeta" class="sum-meta">Loading...</span>
+          </summary>
+          <div class="collapse-body">
+            <div class="row-flex form-group">
+              <div style="flex: 2;">
+                <label for="em-sheetName">Sheet</label>
+                <select id="em-sheetName"><option value="">Loading...</option></select>
+              </div>
+              <div style="flex: 1;">
+                <label for="em-headerRow">Header Row</label>
+                <input type="number" id="em-headerRow" value="1" min="1">
+              </div>
+            </div>
+            <div class="form-inline">
+              <label for="em-nameCol">Name Col</label>
+              <select id="em-nameCol"><option value="">Loading...</option></select>
+            </div>
+            <div class="form-inline">
+              <label for="em-emailCol">Email Col</label>
+              <select id="em-emailCol"><option value="">Loading...</option></select>
+            </div>
+            <div class="form-inline">
+              <label for="em-ctaMode">Action Button <span class="help-tip" tabindex="0" data-tip="Add a button at the end of the email linking either to each student's tracker/workbook column (ID or URL) or to one fixed URL (e.g. a meeting booking link).">?</span></label>
+              <select id="em-ctaMode">
+                <option value="none">(None)</option>
+                <option value="column">From Column (ID/URL)</option>
+                <option value="fixed">Fixed Link (URL)</option>
+              </select>
+            </div>
+            <div class="form-inline" id="em-workbookColWrap" style="display: none;">
+              <label for="em-workbookCol">Link Column</label>
+              <select id="em-workbookCol"><option value="">(None)</option></select>
+            </div>
+            <div class="form-inline" id="em-ctaFixedUrlWrap" style="display: none;">
+              <label for="em-ctaFixedUrl">Button URL</label>
+              <input type="text" id="em-ctaFixedUrl" placeholder="https://calendar.app.google/...">
+            </div>
+            <div class="form-inline" id="em-workbookButtonWrap" style="display: none;">
+              <label for="em-workbookButtonLabel">Button Label</label>
+              <input type="text" id="em-workbookButtonLabel" value="Open Your Course Workbook" placeholder="e.g. Book a Meeting">
+            </div>
+            <div class="form-group" id="em-secondaryLinkWrap" style="display: none; margin-top: 6px;">
+              <span class="sub-label">Secondary Link (Opt — shown beside button)</span>
+              <div class="row-flex">
+                <div><input type="text" id="em-secondaryLinkLabel" placeholder="Label (e.g. Book Office Hours)"></div>
+                <div><input type="text" id="em-secondaryLinkUrl" placeholder="https://..."></div>
+              </div>
+            </div>
+            <div class="form-inline">
+              <label for="em-dateCol">Date Sent Col</label>
+              <select id="em-dateCol"><option value="">(None)</option></select>
+            </div>
+            <div class="form-group" style="margin-top: 8px;">
+              <label for="em-filterCol">Send Only If <span class="help-tip" tabindex="0" data-tip="Optional filter: only email rows where the chosen column matches your condition (re-checked right before sending).">?</span></label>
+              <select id="em-filterCol"><option value="">(All students)</option></select>
+              <div id="em-filterRuleRow" class="row-flex" style="margin-top: 5px; display: none;">
+                <div style="flex: 1;">
+                  <select id="em-filterOp">
+                    <option value="is">is</option>
+                    <option value="is_not">is not</option>
+                    <option value="contains">contains</option>
+                    <option value="is_blank">is blank</option>
+                    <option value="is_not_blank">is not blank</option>
+                    <option value="is_checked">is checked</option>
+                  </select>
+                </div>
+                <div style="flex: 1;" id="em-filterValueWrap">
+                  <input type="text" id="em-filterValue" placeholder="e.g. Yes">
+                </div>
+              </div>
+              <button type="button" class="mini-btn subtle" id="em-addFilter2Btn" style="margin-top: 5px; display: none;" onclick="filterAddSecond('em')">+ AND condition</button>
+              <div id="em-filter2Wrap" style="display: none; margin-top: 6px; padding-top: 6px; border-top: 1px dashed #e1e5eb;">
+                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px;">
+                  <span class="sub-label" style="margin: 0; font-weight: 700; color: #1a73e8;">AND</span>
+                  <button type="button" class="map-del" title="Remove 2nd condition" onclick="filterClearSecond('em')">&#x2715;</button>
+                </div>
+                <select id="em-filter2Col"><option value="">(Choose column)</option></select>
+                <div id="em-filter2RuleRow" class="row-flex" style="margin-top: 5px; display: none;">
+                  <div style="flex: 1;">
+                    <select id="em-filter2Op">
+                      <option value="is">is</option>
+                      <option value="is_not">is not</option>
+                      <option value="contains">contains</option>
+                      <option value="is_blank">is blank</option>
+                      <option value="is_not_blank">is not blank</option>
+                      <option value="is_checked">is checked</option>
+                    </select>
+                  </div>
+                  <div style="flex: 1;" id="em-filter2ValueWrap">
+                    <input type="text" id="em-filter2Value" placeholder="Value">
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="form-group" style="margin-top: 8px;">
+              <label>Row Range</label>
+              <div class="row-flex">
+                <div><input type="number" id="em-startRow" placeholder="Start" value="2" min="1"></div>
+                <div><input type="number" id="em-endRow" placeholder="End (Opt)" min="1"></div>
+              </div>
+              <label class="checkbox-label">
+                <input type="checkbox" id="em-selectedRowsOnly">
+                <span>Selected rows only <span class="help-tip" tabindex="0" data-tip="Email only the row(s) currently highlighted in your sheet (supports Ctrl/Cmd+Click multi-select).">?</span></span>
+              </label>
+            </div>
+          </div>
+        </details>
+
+        <div id="em-replyCard" class="card" style="display: none;">
+          <div class="card-title">Original Email to Reply To</div>
+          <div class="form-group">
+            <label for="em-replySubject">Original Subject (or keyword) <span class="help-tip" tabindex="0" data-tip="Searches your Gmail Sent folder for the most recent email sent to each student matching this subject (supports <FirstName> and {{Column}}). Replies right inside that thread.">?</span></label>
+            <input type="text" id="em-replySubject" placeholder="e.g. Book your EoS Check-In">
+          </div>
+          <div class="row-flex form-group">
+            <div>
+              <label for="em-replyLookbackDays">Search Window</label>
+              <select id="em-replyLookbackDays">
+                <option value="14">Last 14 days</option>
+                <option value="30" selected>Last 30 days</option>
+                <option value="60">Last 60 days</option>
+                <option value="120">Last 120 days</option>
+                <option value="0">Any time</option>
+              </select>
+            </div>
+            <div>
+              <label for="em-noThreadBehavior">If No Prior Email</label>
+              <select id="em-noThreadBehavior">
+                <option value="skip">Skip &amp; report</option>
+                <option value="send_new">Send as new email</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title" id="em-messageCardTitle">Message</div>
+          <div class="form-group" id="em-subjectWrap">
+            <label for="em-subject" id="em-subjectLabel">Subject</label>
+            <input type="text" id="em-subject" value="Course Progress Summary" placeholder="Subject (supports <FirstName>, {{Column}})">
+          </div>
+          <div class="form-group">
+            <div class="insert-bar">
+              <label for="em-introText">Body <span class="help-tip" tabindex="0" data-tip="Supports Markdown: **bold**, *italic*, [link](https://...), # Heading, - bullet list, 1. numbered list, > quote, and `code`.">?</span></label>
+              <select id="em-insertColSelect" title="Insert a sheet column or placeholder at cursor">
+                <option value="">+ Insert column...</option>
+              </select>
+            </div>
+            <textarea id="em-introText" rows="4">Hi &lt;FirstName&gt;,
+
+Here is a summary of what I currently have recorded for your work in the course. Please review the table below and let me know if you have any questions.</textarea>
+          </div>
+          <div class="form-group">
+            <label for="em-closingText">Closing</label>
+            <textarea id="em-closingText" rows="2">Best regards,</textarea>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Tables (Optional)</div>
+            <button type="button" class="mini-btn" onclick="emAddTableSection()">+ Add Table</button>
+          </div>
+          <div id="em-sectionsContainer"></div>
+        </div>
+
+        <details class="collapse-card">
+          <summary>
+            <span class="sum-left"><span class="sum-chevron">&#x25B8;</span> Delivery &amp; Formatting Options</span>
+            <span class="sum-meta">Style, Badges, CC</span>
+          </summary>
+          <div class="collapse-body">
+            <div class="form-group">
+              <label for="em-testEmail">Test Preview Recipient</label>
+              <input type="email" id="em-testEmail" placeholder="your.email@school.edu">
+            </div>
+
+            <div class="form-group">
+              <label for="em-preSyncCalPreset">Pre-sync Calendar Preset (Opt) <span class="help-tip" tabindex="0" data-tip="When set, clicking Recipients or Send automatically syncs this saved Calendar Bookings preset first so students who just booked are never emailed by mistake.">?</span></label>
+              <select id="em-preSyncCalPreset">
+                <option value="">(None — don't auto-sync)</option>
+              </select>
+            </div>
+
+            <div class="row-flex form-group">
+              <div>
+                <label for="em-emailStyle">Email Style</label>
+                <select id="em-emailStyle">
+                  <option value="card">Card with Header</option>
+                  <option value="minimal">Minimal Personal</option>
+                </select>
+              </div>
+              <div>
+                <label for="em-accentColor">Accent Color</label>
+                <select id="em-accentColor">
+                  <option value="navy">Navy</option>
+                  <option value="blue">Royal Blue</option>
+                  <option value="slate">Slate</option>
+                  <option value="forest">Forest</option>
+                  <option value="burgundy">Burgundy</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="em-courseLabel">Course Label (Opt)</label>
+              <input type="text" id="em-courseLabel" placeholder="e.g. COMP 123 · Spring 2026">
+            </div>
+
+            <div class="form-group">
+              <label for="em-footerText">Footer Note (Opt)</label>
+              <input type="text" id="em-footerText" value="Questions or want to talk through any of this? Just reply directly to this email." placeholder="Leave blank to hide footer">
+            </div>
+
+            <div class="form-group">
+              <label for="em-tableLayout">Multi-Table Layout</label>
+              <select id="em-tableLayout">
+                <option value="separate">Separate titled tables</option>
+                <option value="sectioned">One combined table with section dividers</option>
+              </select>
+            </div>
+
+            <div class="row-flex form-group">
+              <div>
+                <label for="em-separator">Header Separator <span class="help-tip" tabindex="0" data-tip="Splits headers like 'HW1 - % Complete' and 'HW1 - Notes' into one row for 'HW1' with two columns.">?</span></label>
+                <input type="text" id="em-separator" value=" - " placeholder="e.g.  - ">
+              </div>
+              <div>
+                <label for="em-defaultValueHeader">Default Value Col</label>
+                <input type="text" id="em-defaultValueHeader" value="% Complete" placeholder="e.g. % Complete">
+              </div>
+            </div>
+
+            <label class="checkbox-label" id="em-skipAlreadySentLabel">
+              <input type="checkbox" id="em-skipAlreadySent" checked>
+              <span><span id="em-skipAlreadySentText">Skip students already emailed</span> <span class="help-tip" tabindex="0" data-tip="In New Email mode, skips rows with any Date Sent value. In Follow-up Reply mode, skips rows that already have a Reminder logged today (so you can send Reminder 2 on a later day without unchecking).">?</span><span id="em-skipDateHint" style="color:#b06000; display:none;"> (pick a Date Sent Col first)</span></span>
+            </label>
+            <label class="checkbox-label">
+              <input type="checkbox" id="em-usePreferredName" checked>
+              <span>Use preferred name from <code>(...)</code> or <code>/</code></span>
+            </label>
+            <label class="checkbox-label">
+              <input type="checkbox" id="em-calloutStyle" checked>
+              <span>Style standalone <code>{{Column}}</code> lines as callout box</span>
+            </label>
+            <label class="checkbox-label">
+              <input type="checkbox" id="em-skipIfPlaceholdersBlank" checked>
+              <span>Skip student if all inserted <code>{{Column}}</code> cells are blank</span>
+            </label>
+            <label class="checkbox-label" style="margin-bottom: 10px;">
+              <input type="checkbox" id="em-skipBlankItems">
+              <span>Skip table items where all columns are blank</span>
+            </label>
+
+            <div class="form-group">
+              <label for="em-badgeMode">Table Badges <span class="help-tip" tabindex="0" data-tip="Styles short status terms or percentages as colored pills. Choose Custom Rules to define your own terms, ranges (50-89%), or thresholds (>=90%, >=3).">?</span></label>
+              <select id="em-badgeMode">
+                <option value="builtin">Built-in (Default)</option>
+                <option value="custom">Custom Rules</option>
+                <option value="off">Off (plain text)</option>
+              </select>
+            </div>
+            <div id="em-customBadgesWrap" class="form-group" style="display: none; background: #fafbfd; border: 1px solid #e1e5eb; border-radius: 6px; padding: 7px 8px;">
+              <span class="sub-label" style="margin-bottom: 6px;">Comma-separated words, ranges (<code>50-89%</code>), or thresholds (<code>&gt;=90%</code>, <code>&gt;=3</code>).</span>
+              <div class="form-inline">
+                <label for="em-badgeGreen" style="color:#137333;">Green</label>
+                <input type="text" id="em-badgeGreen" placeholder="e.g. E, M, >=90%, Complete">
+              </div>
+              <div class="form-inline">
+                <label for="em-badgeAmber" style="color:#b06000;">Amber</label>
+                <input type="text" id="em-badgeAmber" placeholder="e.g. R, 50-89%, Revise">
+              </div>
+              <div class="form-inline">
+                <label for="em-badgeRed" style="color:#c5221f;">Red</label>
+                <input type="text" id="em-badgeRed" placeholder="e.g. N, <50%, Missing">
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="em-senderName">Sender Display Name (Opt)</label>
+              <input type="text" id="em-senderName" placeholder="e.g. Prof. Smith">
+            </div>
+            <div class="form-group">
+              <label for="em-replyTo">Reply-To (Opt)</label>
+              <input type="email" id="em-replyTo" placeholder="Optional reply-to email">
+            </div>
+            <div class="form-group">
+              <label for="em-cc">CC (for real sends/drafts)</label>
+              <input type="text" id="em-cc" placeholder="Optional comma-separated emails">
+            </div>
+          </div>
+        </details>
+
+        <details class="collapse-card" id="em-scheduleCard">
+          <summary>
+            <span class="sum-left"><span class="sum-chevron">&#x25B8;</span> Daily Auto-Reminders</span>
+            <span id="sch-meta" class="sum-meta">Off</span>
+          </summary>
+          <div class="collapse-body">
+            <span class="sub-label" style="margin-bottom: 8px;">Run saved Email preset(s) once per day automatically (with optional Calendar Bookings pre-sync) and email yourself a daily summary.</span>
+            <div class="row-flex form-group">
+              <div style="flex: 1;">
+                <label for="sch-runHour">Run Time</label>
+                <select id="sch-runHour">
+                  <option value="6">6:00 AM</option>
+                  <option value="7">7:00 AM</option>
+                  <option value="8">8:00 AM</option>
+                  <option value="9" selected>9:00 AM</option>
+                  <option value="10">10:00 AM</option>
+                  <option value="11">11:00 AM</option>
+                  <option value="12">12:00 PM</option>
+                  <option value="13">1:00 PM</option>
+                  <option value="14">2:00 PM</option>
+                  <option value="15">3:00 PM</option>
+                  <option value="16">4:00 PM</option>
+                  <option value="17">5:00 PM</option>
+                  <option value="18">6:00 PM</option>
+                </select>
+              </div>
+              <div style="flex: 1.7;">
+                <label for="sch-summaryEmail">Daily Summary To</label>
+                <input type="email" id="sch-summaryEmail" placeholder="your.email@school.edu">
+              </div>
+            </div>
+
+            <div id="sch-jobsList" style="margin-bottom: 6px;"></div>
+            <button type="button" class="btn-dashed" style="margin-bottom: 8px;" onclick="schAddJob()">+ Add Scheduled Reminder</button>
+
+            <div class="btn-row" style="margin-bottom: 6px;">
+              <button type="button" class="btn btn-primary" id="sch-saveEnableBtn" onclick="schSaveSchedule(true)">Enable Daily Schedule</button>
+              <button type="button" class="btn" id="sch-pauseBtn" onclick="schSaveSchedule(false)" style="display: none;">Pause</button>
+            </div>
+            <button type="button" class="btn btn-full" id="sch-dryRunBtn" onclick="schRunDryTest()">Test Run (Dry Run + Summary Email)</button>
+            <div id="sch-status" class="status-box" style="margin-top: 8px; margin-bottom: 0;"></div>
+          </div>
+        </details>
+
+        <div id="em-previewArea" class="preview-box" style="display: none;"></div>
+      </div>
+
+      <div class="panel-footer">
+        <div id="em-status" class="status-box"></div>
+        <div class="footer-meta-bar">
+          <label class="checkbox-label">
+            <input type="checkbox" id="em-saveAsDraft"> Save as Gmail Drafts
+          </label>
+          <span id="em-quotaInfo"></span>
+        </div>
+        <div class="btn-row">
+          <button class="btn" onclick="emPreviewRecipients()">Recipients</button>
+          <button class="btn" id="em-modalBtn" onclick="emOpenPreviewModal()">Preview</button>
+          <button class="btn" id="em-testBtn" onclick="emSendTestEmail()">Test</button>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-primary btn-full" id="em-sendBtn" onclick="emSendAllEmails()">Send Emails to Students</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== TAB 5: COLLECT FROM STUDENT WORKBOOKS ==================== -->
+    <div id="tab-collect" class="panel">
+      <div class="panel-body">
+        <div class="seg-control">
+          <button type="button" class="seg-btn active" id="col-seg-workbooks" onclick="colSwitchSubMode('workbooks')">Workbooks</button>
+          <button type="button" class="seg-btn" id="col-seg-calendar" onclick="colSwitchSubMode('calendar')">Calendar Bookings</button>
+        </div>
+
+        <div class="preset-wrap">
+          <div class="preset-bar">
+            <select class="preset-select" id="col-presetSelect" title="Switch saved preset">
+              <option value="">No saved presets yet</option>
+            </select>
+            <button type="button" class="preset-btn" id="col-presetSaveBtn" title="Update selected preset" disabled>Save</button>
+            <button type="button" class="preset-btn" id="col-presetNewBtn" title="Save as new preset">+</button>
+            <button type="button" class="preset-btn" id="col-presetRenameBtn" title="Rename selected preset" disabled>&#x270E;</button>
+            <button type="button" class="preset-btn danger" id="col-presetDelBtn" title="Delete selected preset" disabled>&#x2715;</button>
+          </div>
+          <div class="preset-new-row" id="col-presetNewRow" style="display: none;">
+            <div class="preset-new-inputs">
+              <input type="text" id="col-presetNewName" placeholder="Preset name (e.g. Weekly Reflections)" maxlength="80">
+              <button type="button" class="preset-btn primary" id="col-presetConfirmNewBtn">Add</button>
+              <button type="button" class="preset-btn" id="col-presetCancelNewBtn">Cancel</button>
+            </div>
+          </div>
+        </div>
+
+        <details class="collapse-card">
+          <summary>
+            <span class="sum-left"><span class="sum-chevron">&#x25B8;</span> Sheet &amp; Columns</span>
+            <span id="col-rosterMeta" class="sum-meta">Loading...</span>
+          </summary>
+          <div class="collapse-body">
+            <div class="row-flex form-group">
+              <div style="flex: 2;">
+                <label for="col-studentSheetSelect">Sheet</label>
+                <select id="col-studentSheetSelect"><option value="">Loading...</option></select>
+              </div>
+              <div style="flex: 1;">
+                <label for="col-headerRow">Header Row</label>
+                <input type="number" id="col-headerRow" value="1" min="1">
+              </div>
+            </div>
+            <div class="form-inline">
+              <label for="col-nameCol">Name Col</label>
+              <select id="col-nameCol"><option value="">Loading...</option></select>
+            </div>
+            <div class="form-inline" id="col-idColRow">
+              <label for="col-idCol">Workbook (ID/URL)</label>
+              <select id="col-idCol"><option value="">Loading...</option></select>
+            </div>
+            <div class="form-inline" id="col-emailColRow" style="display: none;">
+              <label for="col-emailCol">Email Col</label>
+              <select id="col-emailCol"><option value="">Loading...</option></select>
+            </div>
+            <div class="form-group" style="margin-top: 8px;">
+              <label for="col-filterCol">Check Only If <span class="help-tip" tabindex="0" data-tip="Optional filter: only check/collect rows where the chosen column matches your condition (e.g. Column H is Yes). Non-matching rows are left untouched.">?</span></label>
+              <select id="col-filterCol"><option value="">(All students)</option></select>
+              <div id="col-filterRuleRow" class="row-flex" style="margin-top: 5px; display: none;">
+                <div style="flex: 1;">
+                  <select id="col-filterOp">
+                    <option value="is">is</option>
+                    <option value="is_not">is not</option>
+                    <option value="contains">contains</option>
+                    <option value="is_blank">is blank</option>
+                    <option value="is_not_blank">is not blank</option>
+                    <option value="is_checked">is checked</option>
+                  </select>
+                </div>
+                <div style="flex: 1;" id="col-filterValueWrap">
+                  <input type="text" id="col-filterValue" placeholder="e.g. Yes">
+                </div>
+              </div>
+              <button type="button" class="mini-btn subtle" id="col-addFilter2Btn" style="margin-top: 5px; display: none;" onclick="filterAddSecond('col')">+ AND condition</button>
+              <div id="col-filter2Wrap" style="display: none; margin-top: 6px; padding-top: 6px; border-top: 1px dashed #e1e5eb;">
+                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px;">
+                  <span class="sub-label" style="margin: 0; font-weight: 700; color: #1a73e8;">AND</span>
+                  <button type="button" class="map-del" title="Remove 2nd condition" onclick="filterClearSecond('col')">&#x2715;</button>
+                </div>
+                <select id="col-filter2Col"><option value="">(Choose column)</option></select>
+                <div id="col-filter2RuleRow" class="row-flex" style="margin-top: 5px; display: none;">
+                  <div style="flex: 1;">
+                    <select id="col-filter2Op">
+                      <option value="is">is</option>
+                      <option value="is_not">is not</option>
+                      <option value="contains">contains</option>
+                      <option value="is_blank">is blank</option>
+                      <option value="is_not_blank">is not blank</option>
+                      <option value="is_checked">is checked</option>
+                    </select>
+                  </div>
+                  <div style="flex: 1;" id="col-filter2ValueWrap">
+                    <input type="text" id="col-filter2Value" placeholder="Value">
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="form-group" style="margin-top: 8px;">
+              <label>Row Range</label>
+              <div class="row-flex">
+                <div><input type="number" id="col-startRow" placeholder="Start" value="2" min="1"></div>
+                <div><input type="number" id="col-endRow" placeholder="End (Opt)" min="1"></div>
+              </div>
+              <label class="checkbox-label">
+                <input type="checkbox" id="col-selectedRowsOnly">
+                <span>Selected rows only <span class="help-tip" tabindex="0" data-tip="Check/collect only the row(s) currently highlighted in your sheet (supports Ctrl/Cmd+Click multi-select).">?</span></span>
+              </label>
+            </div>
+          </div>
+        </details>
+
+        <!-- Sub-view A: Collect from Student Workbooks -->
+        <div id="col-view-workbooks">
+        <div class="card">
+          <div class="card-title">What to Collect</div>
+          <div class="form-group">
+            <select id="col-extractMode">
+              <option value="cell">Fixed cell(s) (e.g. reflection box B5)</option>
+              <option value="match_row">Match row(s) by assignment name</option>
+              <option value="last_modified">Drive Last Modified date only (fast)</option>
+              <option value="health_check">Workbook Health Check (link, access &amp; activity)</option>
+            </select>
+          </div>
+          <div id="col-multiItemsWrap" class="form-group">
+            <span class="sub-label" id="col-itemsHint">Pick student cell(s) and destination column(s) in your sheet (all pulled in 1 workbook open).</span>
+            <div id="col-itemsContainer"></div>
+            <button type="button" class="btn-dashed" onclick="colAddItemRow()">+ Add Item to Collect</button>
+          </div>
+          <div id="col-healthFields" class="form-group" style="display: none;">
+            <div class="form-inline">
+              <label for="col-destCol">Status Col</label>
+              <select id="col-destCol"><option value="">(None)</option></select>
+            </div>
+            <div class="form-inline">
+              <label for="col-staleDays">Inactive After (days) <span class="help-tip" tabindex="0" data-tip="Flags workbooks that have not been edited in this many days. Also checks broken/trashed links and whether the student's Email Col has Drive access.">?</span></label>
+              <input type="number" id="col-staleDays" value="14" min="1">
+            </div>
+          </div>
+          <div class="form-inline">
+            <label for="col-lastModCol">Last Modified Col</label>
+            <select id="col-lastModCol"><option value="">(None)</option></select>
+          </div>
+          <div class="form-inline">
+            <label for="col-dateCol">Date Collected</label>
+            <select id="col-dateCol"><option value="">(None)</option></select>
+          </div>
+        </div>
+
+        <div id="col-sourceSheetSection" class="card">
+          <div class="card-header">
+            <div class="card-title">Source in Student Workbook</div>
+            <button type="button" class="mini-btn" onclick="colLoadTemplateSheets()">Load from Template</button>
+          </div>
+          <div class="row-flex form-group">
+            <div style="flex: 2;">
+              <span class="sub-label">Source Sheet Name</span>
+              <input type="text" id="col-sourceSheetName" placeholder="e.g. Self-Assessment">
+            </div>
+            <div style="flex: 1;">
+              <span class="sub-label">GID (Opt)</span>
+              <input type="number" id="col-sourceGid" placeholder="e.g. 12345">
+            </div>
+          </div>
+          <div id="col-templatePickerWrap" class="form-group" style="display: none;">
+            <select id="col-templateSheetSelect" disabled>
+              <option value="">-- Choose a source sheet --</option>
+            </select>
+          </div>
+
+          <div id="col-matchRowFields" class="form-group" style="display: none;">
+            <div class="form-inline">
+              <label for="col-sourceMatchCol">Match Col <span class="help-tip" tabindex="0" data-tip="Column in the student's sheet containing the assignment/week names to search for. Each item above matches its Destination header (or optional label) in this column.">?</span></label>
+              <input type="text" id="col-sourceMatchCol" value="A" placeholder="e.g. A">
+            </div>
+          </div>
+
+          <details class="template-inline-drawer">
+            <summary>Change Template Workbook URL&#x2026;</summary>
+            <input type="text" id="col-templateId" placeholder="Paste Template Workbook URL or ID">
+          </details>
+        </div>
+
+        <details class="collapse-card">
+          <summary>
+            <span class="sum-left"><span class="sum-chevron">&#x25B8;</span> Collect Options</span>
+            <span class="sum-meta">Overwrite &amp; Speed</span>
+          </summary>
+          <div class="collapse-body">
+            <label class="checkbox-label" style="margin-top: 0;">
+              <input type="checkbox" id="col-onlyOverwriteNonEmpty" checked> Only overwrite if student cell is non-empty
+            </label>
+            <label class="checkbox-label">
+              <input type="checkbox" id="col-skipExistingDest"> Skip rows that already have a Destination value
+            </label>
+            <label class="checkbox-label">
+              <input type="checkbox" id="col-onlyIfModified"> Skip opening workbook if unchanged since Date Collected
+            </label>
+          </div>
+        </details>
+
+        <div id="col-previewArea" class="preview-box" style="display: none;"></div>
+        </div>
+
+        <!-- Sub-view B: Sync Calendar Bookings -->
+        <div id="col-view-calendar" style="display: none;">
+          <div class="card">
+            <div class="card-title">Bookable Calendar Match</div>
+            <div class="form-group">
+              <label for="cal-titleFilter">Event Title <span class="help-tip" tabindex="0" data-tip="Matches events on your primary Google Calendar (e.g. 'EoS Check In'). Non-declined guest emails are matched against your sheet's Email Col.">?</span></label>
+              <div class="row-flex">
+                <div style="flex: 1.7;">
+                  <input type="text" id="cal-titleFilter" placeholder="e.g. EoS Check In">
+                </div>
+                <div style="flex: 1;">
+                  <select id="cal-titleMatchMode">
+                    <option value="starts_with">Starts with</option>
+                    <option value="contains">Contains</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+            <div class="form-group">
+              <label>Date Range</label>
+              <div class="row-flex">
+                <div>
+                  <span class="sub-label">From</span>
+                  <input type="date" id="cal-startDate">
+                </div>
+                <div>
+                  <span class="sub-label">To</span>
+                  <input type="date" id="cal-endDate">
+                </div>
+              </div>
+            </div>
+            <div class="form-inline" style="margin-top: 8px;">
+              <label for="cal-destCol">Booking Col <span class="help-tip" tabindex="0" data-tip="Writes the latest appointment date/time here (and adds a cell note if a student booked multiple times). Canceled or unbooked rows are left blank so you can filter them in Email.">?</span></label>
+              <select id="cal-destCol"><option value="">(Choose column)</option></select>
+            </div>
+            <label class="checkbox-label">
+              <input type="checkbox" id="cal-nameFallback" checked>
+              <span>Match by name if student used a personal email</span>
+            </label>
+          </div>
+
+          <div id="cal-previewArea" class="preview-box" style="display: none;"></div>
+        </div>
+      </div>
+
+      <div class="panel-footer">
+        <div id="col-status" class="status-box"></div>
+        <div id="col-footer-workbooks" class="btn-row">
+          <button class="btn" onclick="colPreviewTargets()">Preview</button>
+          <button class="btn btn-primary" id="col-runBtn" style="flex: 2;" onclick="colRunCollect()">Collect from Students</button>
+        </div>
+        <div id="col-footer-calendar" style="display: none;">
+          <div class="btn-row">
+            <button class="btn" onclick="calPreviewBookings()">Preview</button>
+            <button class="btn btn-primary" id="cal-syncBtn" style="flex: 2;" onclick="calRunSync()">Sync Bookings</button>
+          </div>
+          <div id="cal-emailHandoffWrap" class="btn-row" style="display: none;">
+            <button type="button" class="btn btn-full" id="cal-emailUnbookedBtn" onclick="calJumpToEmailUnbooked()">Email Unbooked Students &rarr;</button>
+          </div>
+        </div>
+      </div>
+    </div>
+

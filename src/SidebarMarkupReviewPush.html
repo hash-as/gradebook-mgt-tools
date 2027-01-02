@@ -1,0 +1,413 @@
+    <!-- ==================== TAB: WEEKLY REVIEW ROUND-TRIP ==================== -->
+    <div id="tab-review" class="panel">
+      <div class="panel-body">
+        <div class="seg-control">
+          <button type="button" class="seg-btn active" id="rv-modePullBtn" onclick="rvSetMode('pull_review')">Pull &amp; Review</button>
+          <button type="button" class="seg-btn" id="rv-modePushBtn" onclick="rvSetMode('review_push')">Review &amp; Push</button>
+        </div>
+
+        <div class="preset-wrap">
+          <div class="preset-bar">
+            <select class="preset-select" id="rv-presetSelect" title="Switch saved weekly review preset">
+              <option value="">No saved presets yet</option>
+            </select>
+            <button type="button" class="preset-btn" id="rv-presetSaveBtn" title="Update selected preset" disabled>Save</button>
+            <button type="button" class="preset-btn" id="rv-presetNewBtn" title="Save as new preset">+</button>
+            <button type="button" class="preset-btn" id="rv-presetRenameBtn" title="Rename selected preset" disabled>&#x270E;</button>
+            <button type="button" class="preset-btn danger" id="rv-presetDelBtn" title="Delete selected preset" disabled>&#x2715;</button>
+          </div>
+          <div class="preset-new-row" id="rv-presetNewRow" style="display: none;">
+            <div class="preset-new-inputs">
+              <input type="text" id="rv-presetNewName" placeholder="e.g. Weekly Plan &amp; Reflection" maxlength="80">
+              <button type="button" class="preset-btn primary" id="rv-presetConfirmNewBtn">Add</button>
+              <button type="button" class="preset-btn" id="rv-presetCancelNewBtn">Cancel</button>
+            </div>
+          </div>
+        </div>
+
+        <details class="collapse-card" id="rv-rosterDetails">
+          <summary>
+            <span class="sum-left"><span class="sum-chevron">&#x25B8;</span> Sheet &amp; Columns</span>
+            <span class="sum-meta" id="rv-rosterMeta">Configure</span>
+          </summary>
+          <div class="collapse-body">
+            <div class="row-flex form-group">
+              <div style="flex: 2;">
+                <label for="rv-masterSheet">Master Sheet</label>
+                <select id="rv-masterSheet"><option value="">Loading...</option></select>
+              </div>
+              <div style="flex: 1;">
+                <label for="rv-headerRow">Header Row</label>
+                <input type="number" id="rv-headerRow" value="1" min="1">
+              </div>
+            </div>
+            <div class="form-inline">
+              <label for="rv-nameCol">Student Name Col</label>
+              <select id="rv-nameCol"><option value="">Loading...</option></select>
+            </div>
+            <div class="form-inline">
+              <label for="rv-workbookCol">Workbook (ID/URL)</label>
+              <select id="rv-workbookCol"><option value="">Loading...</option></select>
+            </div>
+            <div class="form-group" style="margin-top: 8px;">
+              <label for="rv-filterCol">Only Include If (Opt)</label>
+              <select id="rv-filterCol"><option value="">(All students)</option></select>
+              <div id="rv-filterRuleRow" class="row-flex" style="margin-top: 5px; display: none;">
+                <div style="flex: 1;">
+                  <select id="rv-filterOp">
+                    <option value="is">is</option>
+                    <option value="is_not">is not</option>
+                    <option value="contains">contains</option>
+                    <option value="is_blank">is blank</option>
+                    <option value="is_not_blank">is not blank</option>
+                    <option value="is_checked">is checked</option>
+                  </select>
+                </div>
+                <div style="flex: 1;" id="rv-filterValueWrap">
+                  <input type="text" id="rv-filterValue" placeholder="Value...">
+                </div>
+              </div>
+              <button type="button" class="mini-btn subtle" id="rv-addFilter2Btn" style="margin-top: 5px; display: none;" onclick="filterAddSecond('rv')">+ AND condition</button>
+              <div id="rv-filter2Wrap" style="display: none; margin-top: 6px; padding-top: 6px; border-top: 1px dashed #e1e5eb;">
+                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px;">
+                  <span class="sub-label" style="margin: 0; font-weight: 700; color: #1a73e8;">AND</span>
+                  <button type="button" class="map-del" title="Remove 2nd condition" onclick="filterClearSecond('rv')">&#x2715;</button>
+                </div>
+                <select id="rv-filter2Col"><option value="">(Choose column)</option></select>
+                <div id="rv-filter2RuleRow" class="row-flex" style="margin-top: 5px; display: none;">
+                  <div style="flex: 1;">
+                    <select id="rv-filter2Op">
+                      <option value="is">is</option>
+                      <option value="is_not">is not</option>
+                      <option value="contains">contains</option>
+                      <option value="is_blank">is blank</option>
+                      <option value="is_not_blank">is not blank</option>
+                      <option value="is_checked">is checked</option>
+                    </select>
+                  </div>
+                  <div style="flex: 1;" id="rv-filter2ValueWrap">
+                    <input type="text" id="rv-filter2Value" placeholder="Value">
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="form-group" style="margin-top: 8px;">
+              <label>Row Range</label>
+              <div class="row-flex">
+                <div><input type="number" id="rv-startRow" placeholder="Start" value="2" min="1"></div>
+                <div><input type="number" id="rv-endRow" placeholder="End (Opt)" min="1"></div>
+              </div>
+              <label class="checkbox-label">
+                <input type="checkbox" id="rv-selectedOnly">
+                <span>Selected rows only</span>
+              </label>
+            </div>
+          </div>
+        </details>
+
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title" id="rv-cardTitle">Weekly Review</div>
+            <button type="button" class="mini-btn subtle" onclick="rvLoadTemplateMeta(true)" title="Reload tabs, columns &amp; rows from your Student Template Workbook">&#x21bb; Template</button>
+          </div>
+
+          <div class="form-group">
+            <label for="rv-studentTabSelect" id="rv-tabLabel">1. Student Tab</label>
+            <select id="rv-studentTabSelect"><option value="">Loading from Template...</option></select>
+            <input type="text" id="rv-studentSheetName" placeholder="Or type custom tab name..." style="margin-top: 4px; display: none;">
+          </div>
+
+          <div class="form-group">
+            <label for="rv-weekRowSelect" id="rv-rowLabel">2. Week / Row to Review</label>
+            <select id="rv-weekRowSelect"><option value="">-- Pick row from template --</option></select>
+            <input type="text" id="rv-weekLabel" placeholder="e.g. Week 7: 10/19-10/25" style="margin-top: 4px; display: none;">
+            <input type="text" id="rv-studentFeedbackCell" placeholder="Fixed cell in student tab (e.g. A2)" style="margin-top: 4px; display: none;">
+          </div>
+
+          <div id="rv-pullSection" style="margin-top: 8px; border-top: 1px solid #eef1f5; padding-top: 8px;">
+            <div class="card-header" style="margin-bottom: 5px;">
+              <label style="margin: 0;">3. Pull Student &rarr; Master</label>
+              <button type="button" class="mini-btn" onclick="rvAddPullRow()">+ Add</button>
+            </div>
+            <div id="rv-pullRows"></div>
+          </div>
+
+          <div id="rv-refColsSection" style="display: none; margin-top: 8px; border-top: 1px solid #eef1f5; padding-top: 8px;">
+            <div class="card-header" style="margin-bottom: 5px;">
+              <label style="margin: 0;">Show Links / Info in Deck (Opt)</label>
+              <button type="button" class="mini-btn" onclick="rvAddRefColRow()">+ Add</button>
+            </div>
+            <div id="rv-refColRows"></div>
+          </div>
+
+          <div style="margin-top: 8px; border-top: 1px solid #eef1f5; padding-top: 8px;">
+            <label style="margin-bottom: 5px;" id="rv-fbSectionLabel">4. Push Feedback: Master &rarr; Student</label>
+            <div class="form-group" style="margin-bottom: 5px;">
+              <select id="rv-feedbackMasterCol" title="Master Feedback column (pick existing or Auto-create)"><option value="">&#x2605; Auto-create by prefix</option></select>
+              <input type="text" id="rv-feedbackPattern" value="{{Prefix}} Feedback" placeholder="{{Prefix}} Feedback" style="margin-top: 4px;">
+            </div>
+            <div class="form-group" style="margin-bottom: 0;">
+              <select id="rv-studentFeedbackCol" title="Destination column in student workbook"><option value="D">D</option></select>
+            </div>
+          </div>
+
+          <div id="rv-colPreview" class="rv-col-summary">Pick a Week / Row above to get started.</div>
+        </div>
+
+        <details class="collapse-card">
+          <summary>
+            <span class="sum-left"><span class="sum-chevron">&#x25B8;</span> Advanced Options</span>
+            <span class="sum-meta">Match col, prefix, dates</span>
+          </summary>
+          <div class="collapse-body">
+            <div class="row-flex form-group">
+              <div style="flex: 2;">
+                <label for="rv-matchColSelect">Match Col</label>
+                <select id="rv-matchColSelect"><option value="A">A</option></select>
+              </div>
+              <div style="flex: 1;">
+                <label for="rv-tplHeaderRow">Tab Header Row</label>
+                <input type="number" id="rv-tplHeaderRow" value="1" min="1">
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="rv-masterPrefix">Auto-Create Column Prefix</label>
+              <div class="row-flex">
+                <div style="flex: 2;"><input type="text" id="rv-masterPrefix" placeholder="e.g. W7 or Week 7"></div>
+                <div style="flex: 1;"><button type="button" class="btn btn-secondary btn-full" style="padding: 5px 6px; font-size: 11px;" onclick="rvCheckColumns(true)">Create Cols</button></div>
+              </div>
+            </div>
+            <div class="row-flex form-group">
+              <div style="flex: 1;">
+                <label for="rv-writeMode">Write Mode</label>
+                <select id="rv-writeMode">
+                  <option value="overwrite">Overwrite</option>
+                  <option value="append">Append [MM/dd]</option>
+                  <option value="skip_non_empty">Skip if filled</option>
+                </select>
+              </div>
+              <div style="flex: 1;">
+                <label for="rv-studentDateCol">Student Date Col</label>
+                <select id="rv-studentDateCol"><option value="">(None)</option></select>
+              </div>
+            </div>
+            <div class="form-group" style="margin-bottom: 0;">
+              <label for="rv-datePushedMasterCol">Master Date Pushed Col</label>
+              <select id="rv-datePushedMasterCol"><option value="">(None)</option></select>
+              <input type="text" id="rv-datePushedPattern" placeholder="e.g. {{Prefix}} Pushed" style="margin-top: 4px; display: none;">
+            </div>
+          </div>
+        </details>
+      </div>
+
+      <div class="panel-footer">
+        <div id="rv-status" class="status-box" style="margin-bottom: 7px;"></div>
+        <div class="rv-step-grid" id="rv-stepGrid">
+          <button type="button" class="btn btn-secondary" id="rv-pullBtn" onclick="rvRunPull()">1. Pull Answers</button>
+          <button type="button" class="btn btn-primary" id="rv-deckBtn" onclick="rvOpenDeck()">2. Review Deck</button>
+        </div>
+        <button type="button" class="btn btn-success btn-full" id="rv-pushBtn" onclick="rvRunPush()">3. Push Feedback to Workbooks &#x2192;</button>
+      </div>
+    </div>
+
+    <!-- ==================== TAB 2: PUSH FEEDBACK ==================== -->
+    <div id="tab-feedback" class="panel">
+      <div class="panel-body">
+        <div class="preset-wrap">
+          <div class="preset-bar">
+            <select class="preset-select" id="fb-presetSelect" title="Switch saved preset">
+              <option value="">No saved presets yet</option>
+            </select>
+            <button type="button" class="preset-btn" id="fb-presetSaveBtn" title="Update selected preset" disabled>Save</button>
+            <button type="button" class="preset-btn" id="fb-presetNewBtn" title="Save as new preset">+</button>
+            <button type="button" class="preset-btn" id="fb-presetRenameBtn" title="Rename selected preset" disabled>&#x270E;</button>
+            <button type="button" class="preset-btn danger" id="fb-presetDelBtn" title="Delete selected preset" disabled>&#x2715;</button>
+          </div>
+          <div class="preset-new-row" id="fb-presetNewRow" style="display: none;">
+            <div class="preset-new-inputs">
+              <input type="text" id="fb-presetNewName" placeholder="Preset name (e.g. Weekly Planning)" maxlength="80">
+              <button type="button" class="preset-btn primary" id="fb-presetConfirmNewBtn">Add</button>
+              <button type="button" class="preset-btn" id="fb-presetCancelNewBtn">Cancel</button>
+            </div>
+          </div>
+        </div>
+
+        <details class="collapse-card">
+          <summary>
+            <span class="sum-left"><span class="sum-chevron">&#x25B8;</span> Sheet &amp; Columns</span>
+            <span id="fb-rosterMeta" class="sum-meta">Loading...</span>
+          </summary>
+          <div class="collapse-body">
+            <div class="row-flex form-group">
+              <div style="flex: 2;">
+                <label for="fb-studentSheetSelect">Sheet</label>
+                <select id="fb-studentSheetSelect"><option value="">Loading...</option></select>
+              </div>
+              <div style="flex: 1;">
+                <label for="fb-headerRow">Header Row</label>
+                <input type="number" id="fb-headerRow" value="1" min="1">
+              </div>
+            </div>
+            <div class="form-inline">
+              <label for="fb-nameColumn">Name Col</label>
+              <select id="fb-nameColumn"><option value="">Loading...</option></select>
+            </div>
+            <div class="form-inline">
+              <label for="fb-idColumn">Workbook (ID/URL)</label>
+              <select id="fb-idColumn"><option value="">Loading...</option></select>
+            </div>
+            <div class="form-group" style="margin-top: 8px;">
+              <label for="fb-filterCol">Push Only If <span class="help-tip" tabindex="0" data-tip="Optional filter: only push rows where the chosen column matches your condition (re-checked right before pushing).">?</span></label>
+              <select id="fb-filterCol"><option value="">(All students)</option></select>
+              <div id="fb-filterRuleRow" class="row-flex" style="margin-top: 5px; display: none;">
+                <div style="flex: 1;">
+                  <select id="fb-filterOp">
+                    <option value="is">is</option>
+                    <option value="is_not">is not</option>
+                    <option value="contains">contains</option>
+                    <option value="is_blank">is blank</option>
+                    <option value="is_not_blank">is not blank</option>
+                    <option value="is_checked">is checked</option>
+                  </select>
+                </div>
+                <div style="flex: 1;" id="fb-filterValueWrap">
+                  <input type="text" id="fb-filterValue" placeholder="e.g. Ready">
+                </div>
+              </div>
+              <button type="button" class="mini-btn subtle" id="fb-addFilter2Btn" style="margin-top: 5px; display: none;" onclick="filterAddSecond('fb')">+ AND condition</button>
+              <div id="fb-filter2Wrap" style="display: none; margin-top: 6px; padding-top: 6px; border-top: 1px dashed #e1e5eb;">
+                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px;">
+                  <span class="sub-label" style="margin: 0; font-weight: 700; color: #1a73e8;">AND</span>
+                  <button type="button" class="map-del" title="Remove 2nd condition" onclick="filterClearSecond('fb')">&#x2715;</button>
+                </div>
+                <select id="fb-filter2Col"><option value="">(Choose column)</option></select>
+                <div id="fb-filter2RuleRow" class="row-flex" style="margin-top: 5px; display: none;">
+                  <div style="flex: 1;">
+                    <select id="fb-filter2Op">
+                      <option value="is">is</option>
+                      <option value="is_not">is not</option>
+                      <option value="contains">contains</option>
+                      <option value="is_blank">is blank</option>
+                      <option value="is_not_blank">is not blank</option>
+                      <option value="is_checked">is checked</option>
+                    </select>
+                  </div>
+                  <div style="flex: 1;" id="fb-filter2ValueWrap">
+                    <input type="text" id="fb-filter2Value" placeholder="Value">
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="form-group" style="margin-top: 8px;">
+              <label>Row Range</label>
+              <div class="row-flex">
+                <div><input type="number" id="fb-startRow" placeholder="Start" value="2" min="1"></div>
+                <div><input type="number" id="fb-endRow" placeholder="End (Opt)" min="1"></div>
+              </div>
+              <label class="checkbox-label">
+                <input type="checkbox" id="fb-selectedRowsOnly">
+                <span>Selected rows only <span class="help-tip" tabindex="0" data-tip="Push only for the row(s) currently highlighted in your sheet (supports Ctrl/Cmd+Click multi-select).">?</span></span>
+              </label>
+            </div>
+          </div>
+        </details>
+
+        <div class="card">
+          <div class="card-title">Feedback to Push</div>
+          <span class="sub-label">Pick column(s) and destination column (e.g. <code>B</code>) or fixed cell (e.g. <code>B2</code>).</span>
+          <div id="fb-itemsContainer"></div>
+          <button type="button" class="btn-dashed" style="margin-bottom: 8px;" onclick="fbAddPushItemRow()">+ Add Column to Push</button>
+
+          <div class="form-inline">
+            <label for="fb-writeMode">Write Mode <span class="help-tip" tabindex="0" data-tip="Overwrite replaces the cell. Append with date keeps prior feedback and adds [MM/dd] underneath. Skip leaves non-empty cells untouched.">?</span></label>
+            <select id="fb-writeMode">
+              <option value="overwrite">Overwrite cell</option>
+              <option value="append_dated">Append with date ([MM/dd])</option>
+              <option value="skip_non_empty">Skip if cell not empty</option>
+            </select>
+          </div>
+          <div class="form-inline">
+            <label for="fb-dateCol">Date Pushed Col</label>
+            <select id="fb-dateCol"><option value="">(None)</option></select>
+          </div>
+          <label class="checkbox-label">
+            <input type="checkbox" id="fb-skipAlreadyPushed" checked> Skip rows already marked with a date
+          </label>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Destination Sheet</div>
+            <button type="button" class="mini-btn" onclick="fbLoadTemplateSheets()">Load from Template</button>
+          </div>
+          <div class="row-flex form-group">
+            <div style="flex: 2;">
+              <span class="sub-label">Target Sheet Name</span>
+              <input type="text" id="fb-targetSheetName" placeholder="e.g. Feedback">
+            </div>
+            <div style="flex: 1;">
+              <span class="sub-label">GID (Opt)</span>
+              <input type="number" id="fb-targetGid" placeholder="e.g. 181683">
+            </div>
+          </div>
+          <div id="fb-templatePickerWrap" class="form-group" style="display: none;">
+            <select id="fb-templateSheetSelect" disabled>
+              <option value="">-- Choose a target sheet --</option>
+            </select>
+          </div>
+          <details class="template-inline-drawer">
+            <summary>Change Template Workbook URL&#x2026;</summary>
+            <input type="text" id="fb-templateId" placeholder="Paste Template Workbook URL or ID">
+          </details>
+        </div>
+
+        <details class="collapse-card">
+          <summary>
+            <span class="sum-left"><span class="sum-chevron">&#x25B8;</span> Placement &amp; Formatting</span>
+            <span id="fb-placeMeta" class="sum-meta">Match A · Overwrite</span>
+          </summary>
+          <div class="collapse-body">
+            <div class="row-flex form-group">
+              <div style="flex: 1;">
+                <span class="sub-label">Match Col <span class="help-tip" tabindex="0" data-tip="Column in the student's sheet containing the assignment/week names to search for (used when destination is a column letter like B).">?</span></span>
+                <input type="text" id="fb-matchCol" value="A" placeholder="e.g. A">
+              </div>
+              <div style="flex: 1.8;">
+                <span class="sub-label">Match Label <span class="help-tip" tabindex="0" data-tip="Row name to find in Match Col. Leave blank to use your column header. Fill in when headers differ or when pushing multiple columns onto one row (e.g. Week 3).">?</span></span>
+                <input type="text" id="fb-matchLabel" placeholder="Blank = column header">
+              </div>
+            </div>
+            <div class="row-flex form-group">
+              <div style="flex: 1.8;">
+                <label for="fb-missingRowBehavior">If Row Not Found</label>
+                <select id="fb-missingRowBehavior">
+                  <option value="append_with_label">Append new row (with label)</option>
+                  <option value="skip_error">Skip &amp; report error</option>
+                </select>
+              </div>
+              <div style="flex: 1;">
+                <label for="fb-studentDateCol">Student Date <span class="help-tip" tabindex="0" data-tip="Optional column in the student's sheet (e.g. D) to stamp when feedback was last updated. Separate from Date Pushed Col in your sheet.">?</span></label>
+                <input type="text" id="fb-studentDateCol" placeholder="Opt (e.g. D)">
+              </div>
+            </div>
+            <label class="checkbox-label">
+              <input type="checkbox" id="fb-preserveLinks" checked> Preserve clickable links in feedback
+            </label>
+            <label class="checkbox-label">
+              <input type="checkbox" id="fb-wrapText" checked> Wrap text in destination cell
+            </label>
+          </div>
+        </details>
+
+        <div id="fb-previewArea" class="preview-box" style="display: none;"></div>
+      </div>
+
+      <div class="panel-footer">
+        <div id="fb-status" class="status-box"></div>
+        <div class="btn-row">
+          <button class="btn" onclick="fbPreviewPush()">Preview</button>
+          <button class="btn btn-primary" id="fb-pushBtn" style="flex: 2;" onclick="fbRunProcess()">Push Feedback</button>
+        </div>
+      </div>
+    </div>
+

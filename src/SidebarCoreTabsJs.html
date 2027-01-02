@@ -1,0 +1,969 @@
+    <script>
+      // ==================== TAB 1: GENERATOR ====================
+      let genCurrentMode = 'create';
+
+      function genSyncFilterVisibility() {
+        syncFilterPair('gen');
+      }
+
+      function genSwitchMode(mode) {
+        const isCreate = mode !== 'share';
+        genCurrentMode = isCreate ? 'create' : 'share';
+        document.getElementById('gen-seg-create').classList.toggle('active', isCreate);
+        document.getElementById('gen-seg-share').classList.toggle('active', !isCreate);
+        document.getElementById('gen-view-create').style.display = isCreate ? 'block' : 'none';
+        document.getElementById('gen-view-share').style.display = isCreate ? 'none' : 'block';
+        document.getElementById('gen-footer-create').style.display = isCreate ? 'flex' : 'none';
+        document.getElementById('gen-footer-share').style.display = isCreate ? 'none' : 'flex';
+        presetUpdateDirtyState('generator');
+      }
+
+      async function genLoadColumns(savedOverride, { resetForNewSheet = false } = {}) {
+        const sheetName = document.getElementById('gen-sheetName').value;
+        const headerRow = document.getElementById('gen-headerRow').value || 1;
+        if (!sheetName) return;
+
+        try {
+          const cols = await fetchSheetColumnsCached(sheetName, headerRow, { forceRefresh: resetForNewSheet });
+          const saved = savedOverride || {};
+          const curName = resetForNewSheet ? '' : (saved.nameCol || document.getElementById('gen-nameCol').value);
+          const curEmail = resetForNewSheet ? '' : (saved.emailCol || document.getElementById('gen-emailCol').value);
+          const curId = resetForNewSheet ? '' : (saved.idCol || document.getElementById('gen-idCol').value);
+          const curDate = resetForNewSheet
+            ? ''
+            : (saved.dateCol !== undefined ? saved.dateCol : document.getElementById('gen-dateCol').value);
+
+          populateColSelect(document.getElementById('gen-nameCol'), cols, {
+            includeNone: false,
+            selectedValue: curName || guessColumnLetter(cols, /name|student/i, 0)
+          });
+          populateColSelect(document.getElementById('gen-emailCol'), cols, {
+            includeNone: false,
+            selectedValue: curEmail || guessColumnLetter(cols, /e-?mail/i, 1)
+          });
+          populateColSelect(document.getElementById('gen-idCol'), cols, {
+            includeNone: false,
+            selectedValue: curId || guessColumnLetter(cols, /workbook|wkbk|tracker|sheet.*(?:id|url|link)|file.*(?:id|url|link)/i, 2)
+          });
+          populateColSelect(document.getElementById('gen-dateCol'), cols, {
+            includeNone: true,
+            selectedValue: !resetForNewSheet && saved.dateCol !== undefined
+              ? curDate
+              : (curDate || guessColumnLetter(cols, /date.*shared|shared/i))
+          });
+
+          populateFilterPair('gen', cols, saved, resetForNewSheet);
+          updateAllSummaryBadges();
+        } catch (err) {}
+      }
+
+      async function genApplyConfig(saved, { saveAfter = true } = {}) {
+        const cfg = saved || {};
+        const select = document.getElementById('gen-sheetName');
+        if (cfg.sheetName && Array.from(select.options).some(o => o.value === cfg.sheetName)) {
+          select.value = cfg.sheetName;
+        }
+
+        document.getElementById('gen-templateId').value = cfg.templateId || sharedCourseDefaults.templateId || '';
+        document.getElementById('gen-headerRow').value = cfg.headerRow || '1';
+        document.getElementById('gen-startRow').value = cfg.startRow || '2';
+        document.getElementById('gen-endRow').value = cfg.endRow !== undefined ? cfg.endRow : '50';
+        document.getElementById('gen-selectedRowsOnly').checked = Boolean(cfg.selectedRowsOnly);
+        applyFilterFields('gen', cfg);
+        document.getElementById('gen-folderName').value = cfg.folderName || 'Student Workbooks';
+        document.getElementById('gen-createInParent').checked =
+          cfg.createInWorkbookFolder !== undefined ? cfg.createInWorkbookFolder : true;
+        document.getElementById('gen-namingPattern').value = cfg.namingPattern || '<C>-<A> Workbook';
+        document.getElementById('gen-shareRole').value = cfg.shareRole || 'editor';
+        document.getElementById('gen-writeAsLink').checked = cfg.writeAsLink !== undefined ? cfg.writeAsLink : true;
+        document.getElementById('gen-autoShareOnGenerate').checked = Boolean(cfg.autoShareOnGenerate);
+        genSwitchMode(cfg.mode || 'create');
+
+        const container = document.getElementById('gen-mappingContainer');
+        container.innerHTML = '';
+        if (cfg.mappings && cfg.mappings.length > 0) {
+          cfg.mappings.forEach(m => genAddMappingRow(m.prefix, m.col, m.suffix, m.cell));
+        } else {
+          genAddDefaultMappings();
+        }
+
+        await genLoadColumns(cfg);
+        updateAllSummaryBadges();
+        if (saveAfter) genSaveSettings();
+      }
+
+      async function genInit(boot) {
+        const select = document.getElementById('gen-sheetName');
+        try {
+          let info, saved;
+          if (boot && boot.sheetInfo && boot.saved) {
+            info = boot.sheetInfo;
+            saved = boot.saved.generator || {};
+          } else {
+            [info, saved] = await Promise.all([callBackend('getSheetInfo'), callBackend('getSettings')]);
+          }
+          const fallbackSheet = (saved && saved.sheetName) || info.activeSheet;
+          populateSheetDropdown(select, info.sheets, fallbackSheet);
+          await genApplyConfig(saved || {}, { saveAfter: false });
+        } catch (err) {
+          document.getElementById('gen-status').innerHTML =
+            '<span style="color:#d93025;">Failed to load settings: ' + escapeHtml(err.message) + '</span>';
+        }
+      }
+
+      function genAddMappingRow(pref = '', col = '', suff = '', cell = '') {
+        const container = document.getElementById('gen-mappingContainer');
+        const div = document.createElement('div');
+        div.className = 'map-row';
+
+        const inputs = [
+          { placeholder: 'Prefix', value: pref },
+          { placeholder: 'Col', value: col },
+          { placeholder: 'Suffix', value: suff },
+          { placeholder: 'Cell', value: cell }
+        ];
+
+        inputs.forEach((cfg, idx) => {
+          if (idx === 3) {
+            const arrow = document.createElement('span');
+            arrow.textContent = '→';
+            div.appendChild(arrow);
+          }
+          const input = document.createElement('input');
+          input.type = 'text';
+          input.placeholder = cfg.placeholder;
+          input.value = cfg.value || '';
+          div.appendChild(input);
+        });
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'map-del';
+        delBtn.textContent = '✕';
+        delBtn.onclick = () => {
+          div.remove();
+          updateAllSummaryBadges();
+          genSaveSettings();
+        };
+        div.appendChild(delBtn);
+
+        container.appendChild(div);
+        updateAllSummaryBadges();
+      }
+
+      function genAddDefaultMappings() {
+        genAddMappingRow('', 'A', '', 'A1');
+        genAddMappingRow('', 'B', '', 'A2');
+        genAddMappingRow('', 'C', '', 'C2');
+      }
+
+      function genCollectSettings() {
+        const mappings = Array.from(document.querySelectorAll('#gen-mappingContainer .map-row')).map(row => {
+          const inputs = row.querySelectorAll('input');
+          return {
+            prefix: inputs[0].value,
+            col: inputs[1].value.trim(),
+            suffix: inputs[2].value,
+            cell: inputs[3].value.trim()
+          };
+        });
+
+        return {
+          mode: genCurrentMode,
+          templateId: document.getElementById('gen-templateId').value.trim(),
+          folderName: document.getElementById('gen-folderName').value.trim(),
+          createInWorkbookFolder: document.getElementById('gen-createInParent').checked,
+          sheetName: document.getElementById('gen-sheetName').value,
+          headerRow: document.getElementById('gen-headerRow').value,
+          startRow: document.getElementById('gen-startRow').value,
+          endRow: document.getElementById('gen-endRow').value,
+          selectedRowsOnly: document.getElementById('gen-selectedRowsOnly').checked,
+          ...collectFilterFields('gen'),
+          namingPattern: document.getElementById('gen-namingPattern').value.trim(),
+          nameCol: document.getElementById('gen-nameCol').value,
+          emailCol: document.getElementById('gen-emailCol').value,
+          idCol: document.getElementById('gen-idCol').value,
+          dateCol: document.getElementById('gen-dateCol').value,
+          shareRole: document.getElementById('gen-shareRole').value,
+          writeAsLink: document.getElementById('gen-writeAsLink').checked,
+          autoShareOnGenerate: document.getElementById('gen-autoShareOnGenerate').checked,
+          mappings: mappings
+        };
+      }
+
+      function genSaveSettings() {
+        updateAllSummaryBadges();
+        presetUpdateDirtyState('generator');
+        callBackend('saveSettings', genCollectSettings()).catch(() => {});
+      }
+
+      async function genRunPreview(actionName) {
+        await withPanelLock('#tab-generator', async () => {
+          const settings = genCollectSettings();
+          const statusDiv = document.getElementById('gen-status');
+
+          callBackend('saveSettings', settings).catch(() => {});
+          statusDiv.innerHTML = 'Scanning...';
+
+          try {
+            const res = await callBackend(actionName, settings);
+            statusDiv.innerHTML = typeof res === 'string' ? res : escapeHtml(JSON.stringify(res, null, 2));
+          } catch (err) {
+            statusDiv.innerHTML = '<span style="color:#d93025;">Error: ' + escapeHtml(err.message) + '</span>';
+          }
+        });
+      }
+
+      async function genRunBatchGenerate() {
+        const settings = genCollectSettings();
+        if (!settings.templateId) return alert('Please enter a Template Workbook URL or ID.');
+
+        await withPanelLock('#tab-generator', async () => {
+          callBackend('saveSettings', settings).catch(() => {});
+          const statusDiv = document.getElementById('gen-status');
+          statusDiv.innerHTML = '<span style="color:#1a73e8;">Preparing folder and scanning roster...</span>';
+
+          try {
+            const [prep, scan] = await Promise.all([
+              callBackend('prepareGenerateFolder', settings),
+              callBackend('scanGenerateTargets', settings)
+            ]);
+
+            if (!scan || scan.total === 0) {
+              statusDiv.innerHTML = `<strong>No new workbooks to generate.</strong> (Skipped ${scan ? scan.skippedCount : 0} existing)`;
+              return;
+            }
+
+            const shareNote = settings.autoShareOnGenerate
+              ? ` and immediately share as "${settings.shareRole}"`
+              : '';
+            if (!confirm(`Generate ${scan.total} new student workbook(s) in folder "${prep.folderName}"${shareNote}?`)) {
+              statusDiv.textContent = 'Generation cancelled.';
+              return;
+            }
+
+            await runChunkedBatchWithProgress({
+              items: scan.students,
+              chunkSize: 4,
+              statusDiv: statusDiv,
+              panelSelector: '#tab-generator',
+              actionLabel: 'Generating',
+              doneVerb: `Generated (in "${prep.folderName}")`,
+              formatItemLabel: s => `Row ${s.row}: ${s.name}`,
+              processChunk: chunk =>
+                callBackend(
+                  'generateWorkbookChunk',
+                  Object.assign({}, settings, { resolvedFolderId: prep.folderId, students: chunk })
+                )
+            });
+          } catch (err) {
+            statusDiv.innerHTML = '<span style="color:#d93025;">Error: ' + escapeHtml(err.message) + '</span>';
+          }
+        });
+      }
+
+      async function genRunBatchShare() {
+        await withPanelLock('#tab-generator', async () => {
+          const settings = genCollectSettings();
+          callBackend('saveSettings', settings).catch(() => {});
+          const statusDiv = document.getElementById('gen-status');
+          statusDiv.innerHTML = '<span style="color:#1a73e8;">Scanning unshared workbooks...</span>';
+
+          try {
+            const scan = await callBackend('scanShareTargets', settings);
+            if (!scan || scan.total === 0) {
+              statusDiv.innerHTML = '<strong>No unshared workbooks found in range.</strong>';
+              return;
+            }
+
+            if (!confirm(`Share ${scan.total} workbook(s) with students as "${settings.shareRole}"?`)) {
+              statusDiv.textContent = 'Sharing cancelled.';
+              return;
+            }
+
+            await runChunkedBatchWithProgress({
+              items: scan.students,
+              chunkSize: 4,
+              statusDiv: statusDiv,
+              panelSelector: '#tab-generator',
+              actionLabel: 'Sharing',
+              doneVerb: `Shared (${settings.shareRole})`,
+              formatItemLabel: s => `Row ${s.row}: ${s.email}`,
+              processChunk: chunk =>
+                callBackend('shareWorkbookChunk', Object.assign({}, settings, { students: chunk }))
+            });
+          } catch (err) {
+            statusDiv.innerHTML = '<span style="color:#d93025;">Error: ' + escapeHtml(err.message) + '</span>';
+          }
+        });
+      }
+
+      // ==================== TAB 2: PUSH FEEDBACK ====================
+      let fbLoadedColumns = [];
+
+      function fbSyncFilterVisibility() {
+        syncFilterPair('fb');
+      }
+
+      function fbFilterSummary() {
+        return formatFilterSummary('fb');
+      }
+
+      function fbRefreshItemDeleteButtons() {
+        const rows = document.querySelectorAll('#fb-itemsContainer .fb-item-row');
+        rows.forEach(row => {
+          const btn = row.querySelector('.map-del');
+          if (btn) btn.style.display = rows.length > 1 ? 'inline-block' : 'none';
+        });
+      }
+
+      function fbAddPushItemRow(sourceCol = '', dest = '') {
+        const container = document.getElementById('fb-itemsContainer');
+        const row = document.createElement('div');
+        row.className = 'fb-item-row';
+
+        const sel = document.createElement('select');
+        sel.className = 'js-fb-src';
+        populateColSelect(sel, fbLoadedColumns, {
+          includeNone: false,
+          selectedValue: sourceCol || guessColumnLetter(fbLoadedColumns, /feedback|comment|note/i, 1)
+        });
+
+        const arrow = document.createElement('span');
+        arrow.textContent = '→';
+
+        const destInput = document.createElement('input');
+        destInput.type = 'text';
+        destInput.className = 'js-fb-dest';
+        destInput.placeholder = 'B / B2';
+        destInput.title = 'Destination column (e.g. B) or fixed cell (e.g. B2)';
+        destInput.value = dest || 'B';
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'map-del';
+        delBtn.textContent = '✕';
+        delBtn.title = 'Remove column';
+        delBtn.onclick = () => {
+          row.remove();
+          fbRefreshItemDeleteButtons();
+          fbSaveSettings();
+        };
+
+        row.appendChild(sel);
+        row.appendChild(arrow);
+        row.appendChild(destInput);
+        row.appendChild(delBtn);
+        container.appendChild(row);
+        fbRefreshItemDeleteButtons();
+      }
+
+      function fbCollectPushItems() {
+        return Array.from(document.querySelectorAll('#fb-itemsContainer .fb-item-row')).map(row => ({
+          sourceCol: row.querySelector('.js-fb-src').value,
+          dest: row.querySelector('.js-fb-dest').value.trim().toUpperCase() || 'B'
+        }));
+      }
+
+      async function fbLoadColumns(savedOverride, { resetForNewSheet = false } = {}) {
+        const sheetName = document.getElementById('fb-studentSheetSelect').value;
+        const headerRow = document.getElementById('fb-headerRow').value || 1;
+        if (!sheetName) return;
+
+        try {
+          const cols = await fetchSheetColumnsCached(sheetName, headerRow, { forceRefresh: resetForNewSheet });
+          fbLoadedColumns = cols;
+          const saved = savedOverride || {};
+          const curName = resetForNewSheet
+            ? ''
+            : (saved.studentNameCol || document.getElementById('fb-nameColumn').value);
+          const curId = resetForNewSheet
+            ? ''
+            : ((saved.studentIdCol ?? saved.idColumn) || document.getElementById('fb-idColumn').value);
+          const curDate = resetForNewSheet
+            ? ''
+            : (saved.dateCol !== undefined ? saved.dateCol : document.getElementById('fb-dateCol').value);
+
+          populateColSelect(document.getElementById('fb-nameColumn'), cols, {
+            includeNone: true,
+            selectedValue: curName || guessColumnLetter(cols, /name|student/i, 0)
+          });
+          populateColSelect(document.getElementById('fb-idColumn'), cols, {
+            includeNone: false,
+            allowRoster: true,
+            selectedValue: curId || rosterFallbackIfConfigured(sheetName, guessColumnLetter(cols, /workbook|wkbk|tracker|sheet.*(?:id|url|link)|file.*(?:id|url|link)/i)) || guessColumnLetter(cols, /workbook/i, 1)
+          });
+          populateColSelect(document.getElementById('fb-dateCol'), cols, {
+            includeNone: true,
+            selectedValue: !resetForNewSheet && saved.dateCol !== undefined
+              ? curDate
+              : (curDate || guessColumnLetter(cols, /date.*push|date.*sent|pushed/i))
+          });
+
+          populateFilterPair('fb', cols, saved, resetForNewSheet);
+
+          // Populate multi-column push items (migrating legacy feedbackCol / targetColumn / targetCell)
+          const existingItems = resetForNewSheet ? [] : fbCollectPushItems();
+          let itemsToRender = [];
+          if (!resetForNewSheet && Array.isArray(saved.pushItems) && saved.pushItems.length > 0) {
+            itemsToRender = saved.pushItems;
+          } else if (!resetForNewSheet && saved.feedbackCol) {
+            itemsToRender = [{ sourceCol: saved.feedbackCol, dest: saved.targetCell || saved.targetColumn || 'B' }];
+          } else if (existingItems.length > 0) {
+            itemsToRender = existingItems;
+          } else {
+            itemsToRender = [{ sourceCol: guessColumnLetter(cols, /feedback|comment|note/i, 1), dest: 'B' }];
+          }
+
+          const container = document.getElementById('fb-itemsContainer');
+          container.innerHTML = '';
+          itemsToRender.forEach(it => fbAddPushItemRow(it.sourceCol, it.dest));
+          updateAllSummaryBadges();
+        } catch (err) {}
+      }
+
+      function fbCollectOptions() {
+        const pushItems = fbCollectPushItems();
+        const first = pushItems[0] || { sourceCol: '', dest: 'B' };
+        return {
+          studentSheetName: document.getElementById('fb-studentSheetSelect').value,
+          headerRow: document.getElementById('fb-headerRow').value,
+          studentNameCol: document.getElementById('fb-nameColumn').value,
+          studentIdCol: document.getElementById('fb-idColumn').value,
+          pushItems: pushItems,
+          feedbackCol: first.sourceCol,
+          dateCol: document.getElementById('fb-dateCol').value,
+          writeMode: document.getElementById('fb-writeMode').value,
+          templateId: document.getElementById('fb-templateId').value.trim(),
+          targetSheetName: document.getElementById('fb-targetSheetName').value.trim(),
+          targetGid: document.getElementById('fb-targetGid').value.trim(),
+          matchCol: document.getElementById('fb-matchCol').value.trim() || 'A',
+          matchLabel: document.getElementById('fb-matchLabel').value.trim(),
+          missingRowBehavior: document.getElementById('fb-missingRowBehavior').value,
+          studentDateCol: document.getElementById('fb-studentDateCol').value.trim().toUpperCase(),
+          preserveLinks: document.getElementById('fb-preserveLinks').checked,
+          wrapText: document.getElementById('fb-wrapText').checked,
+          ...collectFilterFields('fb'),
+          startRow: document.getElementById('fb-startRow').value.trim(),
+          endRow: document.getElementById('fb-endRow').value.trim(),
+          selectedRowsOnly: document.getElementById('fb-selectedRowsOnly').checked,
+          skipAlreadyPushed: document.getElementById('fb-skipAlreadyPushed').checked
+        };
+      }
+
+      function fbSaveSettings() {
+        updateAllSummaryBadges();
+        presetUpdateDirtyState('feedback');
+        callBackend('saveFeedbackSettings', fbCollectOptions()).catch(() => {});
+      }
+
+      async function fbLoadTemplateSheets() {
+        const templateId =
+          document.getElementById('fb-templateId').value.trim() || sharedCourseDefaults.templateId || '';
+        if (!templateId) {
+          return alert('Set a Template Workbook URL in ⚙ Course Defaults or under "Change Template Workbook URL…".');
+        }
+        document.getElementById('fb-templateId').value = templateId;
+        fbSaveSettings();
+
+        const wrap = document.getElementById('fb-templatePickerWrap');
+        const select = document.getElementById('fb-templateSheetSelect');
+        wrap.style.display = 'block';
+        select.innerHTML = '<option>Loading template sheets...</option>';
+        select.disabled = true;
+
+        try {
+          const sheets = await fetchTemplateSheetDetailsCached(templateId);
+          select.innerHTML = '<option value="">-- Choose a target sheet --</option>';
+          (sheets || []).forEach(s => {
+            const opt = document.createElement('option');
+            opt.value = JSON.stringify({ id: s.id, name: s.name });
+            opt.text = `${s.name} [GID: ${s.id}]`;
+            select.appendChild(opt);
+          });
+          select.disabled = false;
+        } catch (err) {
+          select.innerHTML = '<option>Error loading sheets</option>';
+          document.getElementById('fb-status').innerHTML =
+            '<span style="color:#d93025;">Error: ' + escapeHtml(err.message) + '</span>';
+        }
+      }
+
+      async function fbApplyConfig(saved, { saveAfter = true } = {}) {
+        const cfg = saved || {};
+        const select = document.getElementById('fb-studentSheetSelect');
+        if (cfg.studentSheetName && Array.from(select.options).some(o => o.value === cfg.studentSheetName)) {
+          select.value = cfg.studentSheetName;
+        }
+
+        document.getElementById('fb-headerRow').value = cfg.headerRow || '1';
+        document.getElementById('fb-templateId').value = cfg.templateId || sharedCourseDefaults.templateId || '';
+        document.getElementById('fb-targetSheetName').value = cfg.targetSheetName || '';
+        document.getElementById('fb-targetGid').value = cfg.targetGid || '';
+        document.getElementById('fb-matchCol').value = cfg.matchCol || 'A';
+        document.getElementById('fb-matchLabel').value = cfg.matchLabel || '';
+        document.getElementById('fb-missingRowBehavior').value = cfg.missingRowBehavior || 'append_with_label';
+        document.getElementById('fb-writeMode').value = cfg.writeMode || 'overwrite';
+        document.getElementById('fb-studentDateCol').value = cfg.studentDateCol || '';
+        document.getElementById('fb-preserveLinks').checked =
+          cfg.preserveLinks !== undefined ? cfg.preserveLinks : true;
+        document.getElementById('fb-wrapText').checked = cfg.wrapText !== undefined ? cfg.wrapText : true;
+        applyFilterFields('fb', cfg);
+        document.getElementById('fb-startRow').value = cfg.startRow || '2';
+        document.getElementById('fb-endRow').value = cfg.endRow !== undefined ? cfg.endRow : '';
+        document.getElementById('fb-selectedRowsOnly').checked = Boolean(cfg.selectedRowsOnly);
+        document.getElementById('fb-skipAlreadyPushed').checked =
+          cfg.skipAlreadyPushed !== undefined ? cfg.skipAlreadyPushed : true;
+
+        document.getElementById('fb-previewArea').style.display = 'none';
+        await fbLoadColumns(cfg);
+        if (saveAfter) fbSaveSettings();
+      }
+
+      async function fbInit(boot) {
+        const select = document.getElementById('fb-studentSheetSelect');
+        try {
+          const saved = (boot && boot.saved && boot.saved.feedback) || (await callBackend('getSavedFeedbackSettings'));
+          if (!saved) return;
+          const fallbackSheet = saved.studentSheetName || saved.activeSheet;
+          populateSheetDropdown(select, saved.sheets, fallbackSheet);
+          await fbApplyConfig(saved, { saveAfter: false });
+        } catch (err) {
+          select.innerHTML = '<option>Error loading sheets</option>';
+        }
+      }
+
+      function fbValidateBeforeAction(options) {
+        if (!options.studentSheetName || !options.studentIdCol) {
+          alert('Please select a Sheet and Workbook (ID/URL) Column.');
+          return false;
+        }
+        if (!options.pushItems || options.pushItems.length === 0 || !options.pushItems[0].sourceCol) {
+          alert('Please select at least one Feedback Column to push.');
+          return false;
+        }
+        if (options.filterCol && EM_FILTER_NEEDS_VALUE.includes(options.filterOp) && !options.filterValue) {
+          alert('Enter a value for "Push Only If" (under Sheet & Columns), or choose "is blank".');
+          return false;
+        }
+        return true;
+      }
+
+      async function fbPreviewPush() {
+        const options = fbCollectOptions();
+        if (!fbValidateBeforeAction(options)) return;
+
+        const pDiv = document.getElementById('fb-previewArea');
+        pDiv.style.display = 'block';
+        pDiv.textContent = 'Scanning...';
+        pDiv.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+
+        try {
+          const res = await callBackend('previewFeedbackPush', options);
+          const skipParts = [];
+          if (res && res.skippedPushed > 0) skipParts.push(`${res.skippedPushed} already pushed`);
+          if (res && res.skippedFilter > 0) skipParts.push(`${res.skippedFilter} not matching filter`);
+          const skipNote = skipParts.length ? ` (Skipped: ${skipParts.join(', ')})` : '';
+          const targetLine = res && res.targetSummary
+            ? `<div style="color:#1a73e8; margin-bottom:4px;"><strong>Target:</strong> ${escapeHtml(res.targetSummary)}</div>`
+            : '';
+
+          if (!res || res.total === 0) {
+            pDiv.innerHTML = `${targetLine}No feedback entries ready to push.${escapeHtml(skipNote)}`;
+            return;
+          }
+          pDiv.innerHTML =
+            `${targetLine}<strong>${res.total} Student(s) Ready:</strong>${escapeHtml(skipNote)}<br>` +
+            res.students
+              .map(s => `• Row ${s.row}: <strong>${escapeHtml(s.name)}</strong> — "${escapeHtml(s.text)}"`)
+              .join('<br>');
+        } catch (err) {
+          pDiv.innerHTML = '<span style="color:#d93025;">Error: ' + escapeHtml(err.message) + '</span>';
+        }
+      }
+
+      async function fbRunProcess() {
+        const options = fbCollectOptions();
+        if (!fbValidateBeforeAction(options)) return;
+        if (!options.targetGid && !options.targetSheetName) {
+          return alert('Please specify a Target Sheet Name or Sheet GID.');
+        }
+
+        await withPanelLock('#tab-feedback', async () => {
+          fbSaveSettings();
+          const statusDiv = document.getElementById('fb-status');
+          statusDiv.innerHTML = '<span style="color:#1a73e8;">Scanning sheet...</span>';
+
+          try {
+            const res = await callBackend('previewFeedbackPush', options);
+            if (!res || res.total === 0) {
+              statusDiv.innerHTML = '<strong>No valid students found to push.</strong>';
+              return;
+            }
+
+            if (!confirm(`Push feedback to ${res.total} student workbook(s)?\n\n${res.targetSummary || ''}`)) {
+              statusDiv.textContent = 'Push cancelled.';
+              return;
+            }
+
+            await runChunkedBatchWithProgress({
+              items: res.students,
+              chunkSize: 4,
+              statusDiv: statusDiv,
+              panelSelector: '#tab-feedback',
+              actionLabel: 'Pushing',
+              doneVerb: 'Pushed feedback for',
+              formatItemLabel: s => `Row ${s.row}: ${s.name}`,
+              processChunk: chunk =>
+                callBackend('runFeedbackPushChunk', Object.assign({}, options, { students: chunk }))
+            });
+          } catch (err) {
+            statusDiv.innerHTML = `<span style="color:#d93025;">Error: ${escapeHtml(err.message)}</span>`;
+          }
+        });
+      }
+
+      // ==================== TAB 3: COPY SHEET ====================
+      let csTemplateSheetsData = [];
+      let csSelectedSheetIds = [];
+      let csSavedSheetLabels = {};
+
+      function csSyncFilterVisibility() {
+        syncFilterPair('cs');
+      }
+
+      async function csLoadColumns(savedOverride, { resetForNewSheet = false } = {}) {
+        const sheetName = document.getElementById('cs-studentSheetSelect').value;
+        const headerRow = document.getElementById('cs-headerRow').value || 1;
+        if (!sheetName) return;
+
+        try {
+          const cols = await fetchSheetColumnsCached(sheetName, headerRow, { forceRefresh: resetForNewSheet });
+          const saved = savedOverride || {};
+          const curName = resetForNewSheet ? '' : (saved.studentNameCol || document.getElementById('cs-nameColumn').value);
+          const curId = resetForNewSheet ? '' : (saved.studentIdCol || document.getElementById('cs-idColumn').value);
+          const curDate = resetForNewSheet
+            ? ''
+            : (saved.dateCol !== undefined ? saved.dateCol : document.getElementById('cs-dateCol').value);
+
+          populateColSelect(document.getElementById('cs-nameColumn'), cols, {
+            includeNone: false,
+            selectedValue: curName || guessColumnLetter(cols, /name|student/i, 0)
+          });
+          populateColSelect(document.getElementById('cs-idColumn'), cols, {
+            includeNone: false,
+            allowRoster: true,
+            selectedValue: curId || rosterFallbackIfConfigured(sheetName, guessColumnLetter(cols, /workbook|wkbk|tracker|sheet.*(?:id|url|link)|file.*(?:id|url|link)/i)) || guessColumnLetter(cols, /workbook/i, 1)
+          });
+          populateColSelect(document.getElementById('cs-dateCol'), cols, {
+            includeNone: true,
+            selectedValue: !resetForNewSheet && saved.dateCol !== undefined
+              ? curDate
+              : (curDate || guessColumnLetter(cols, /date.*cop|copied/i))
+          });
+
+          populateFilterPair('cs', cols, saved, resetForNewSheet);
+          updateAllSummaryBadges();
+        } catch (err) {}
+      }
+
+      function csCollectSettings() {
+        const labels = {};
+        csSelectedSheetIds.forEach(id => {
+          const match = csTemplateSheetsData.find(s => String(s.id) === String(id));
+          labels[id] = match
+            ? `${match.name} [ID: ${match.id}] (${match.isHidden ? 'Hidden' : 'Visible'})`
+            : (csSavedSheetLabels[id] || `Sheet [ID: ${id}]`);
+        });
+        const firstId = csSelectedSheetIds[0] || '';
+
+        return {
+          templateId: document.getElementById('cs-templateId').value.trim(),
+          studentSheetName: document.getElementById('cs-studentSheetSelect').value,
+          headerRow: document.getElementById('cs-headerRow').value,
+          studentNameCol: document.getElementById('cs-nameColumn').value || 'A',
+          studentIdCol: document.getElementById('cs-idColumn').value,
+          startRow: document.getElementById('cs-startRow').value,
+          endRow: document.getElementById('cs-endRow').value,
+          selectedRowsOnly: document.getElementById('cs-selectedRowsOnly').checked,
+          ...collectFilterFields('cs'),
+          tabPosition: document.getElementById('cs-tabPosition').value,
+          dateCol: document.getElementById('cs-dateCol').value,
+          skipAlreadyCopied: document.getElementById('cs-skipAlreadyCopied').checked,
+          makeVisible: document.getElementById('cs-makeVisible').checked,
+          allowNewSheet: document.getElementById('cs-allowNewSheet').checked,
+          selectedSheetIds: csSelectedSheetIds.slice(),
+          selectedSheetLabels: labels,
+          selectedSheetId: firstId,
+          selectedSheetLabel: firstId ? labels[firstId] : ''
+        };
+      }
+
+      function csSaveSettings() {
+        updateAllSummaryBadges();
+        presetUpdateDirtyState('copysheet');
+        callBackend('saveCopySheetSettings', csCollectSettings()).catch(() => {});
+      }
+
+      function csRenderSheetChecklist() {
+        const container = document.getElementById('cs-sheetChecklist');
+        const bulk = document.getElementById('cs-sheetBulkActions');
+        const copyBtn = document.getElementById('cs-copyBtn');
+        container.innerHTML = '';
+
+        const items =
+          csTemplateSheetsData.length > 0
+            ? csTemplateSheetsData.map(s => ({
+                id: String(s.id),
+                label: `${s.name} (${s.isHidden ? 'Hidden' : 'Visible'})`,
+                protectionInfo: s.protectionInfo
+              }))
+            : csSelectedSheetIds.map(id => ({
+                id: String(id),
+                label: csSavedSheetLabels[id] || `Sheet [ID: ${id}]`,
+                protectionInfo: ''
+              }));
+
+        if (items.length === 0) {
+          container.innerHTML = '<span class="sub-label">Click "Load Sheets" to pick one or more template tabs.</span>';
+          bulk.style.display = 'none';
+          copyBtn.disabled = true;
+          document.getElementById('cs-protectionDetails').textContent = '';
+          return;
+        }
+
+        bulk.style.display = csTemplateSheetsData.length > 1 ? 'flex' : 'none';
+        const selectedSet = new Set(csSelectedSheetIds.map(String));
+
+        items.forEach(item => {
+          const lbl = document.createElement('label');
+          lbl.className = 'col-item';
+
+          const cb = document.createElement('input');
+          cb.type = 'checkbox';
+          cb.value = item.id;
+          cb.checked = selectedSet.has(item.id);
+          cb.addEventListener('change', () => {
+            if (cb.checked) {
+              if (!csSelectedSheetIds.includes(item.id)) csSelectedSheetIds.push(item.id);
+            } else {
+              csSelectedSheetIds = csSelectedSheetIds.filter(x => x !== item.id);
+            }
+            csUpdateProtectionSummary();
+            csSaveSettings();
+          });
+
+          const text = document.createElement('span');
+          text.textContent = item.label;
+
+          const gidTag = document.createElement('span');
+          gidTag.className = 'col-used-tag';
+          gidTag.textContent = `ID: ${item.id}`;
+          gidTag.title = `Tab ID (GID): ${item.id} — matched by ID first in student workbooks`;
+
+          lbl.appendChild(cb);
+          lbl.appendChild(text);
+          lbl.appendChild(gidTag);
+          container.appendChild(lbl);
+        });
+
+        csUpdateProtectionSummary();
+      }
+
+      function csToggleAllSheets(checked) {
+        if (checked) {
+          csSelectedSheetIds = csTemplateSheetsData.map(s => String(s.id));
+        } else {
+          csSelectedSheetIds = [];
+        }
+        csRenderSheetChecklist();
+        csSaveSettings();
+      }
+
+      function csRestoreSelectedSheets(cfg) {
+        csSavedSheetLabels = (cfg && cfg.selectedSheetLabels && typeof cfg.selectedSheetLabels === 'object')
+          ? Object.assign({}, cfg.selectedSheetLabels)
+          : {};
+        if (Array.isArray(cfg.selectedSheetIds) && cfg.selectedSheetIds.length > 0) {
+          csSelectedSheetIds = cfg.selectedSheetIds.map(String);
+        } else if (cfg.selectedSheetId) {
+          const idStr = String(cfg.selectedSheetId).trim();
+          csSelectedSheetIds = idStr ? [idStr] : [];
+          if (idStr && cfg.selectedSheetLabel) csSavedSheetLabels[idStr] = cfg.selectedSheetLabel;
+        } else {
+          csSelectedSheetIds = [];
+        }
+        csRenderSheetChecklist();
+      }
+
+      async function csApplyConfig(saved, { saveAfter = true } = {}) {
+        const cfg = saved || {};
+        const select = document.getElementById('cs-studentSheetSelect');
+        if (cfg.studentSheetName && Array.from(select.options).some(o => o.value === cfg.studentSheetName)) {
+          select.value = cfg.studentSheetName;
+        }
+
+        document.getElementById('cs-templateId').value = cfg.templateId || sharedCourseDefaults.templateId || '';
+        document.getElementById('cs-headerRow').value = cfg.headerRow || '1';
+        document.getElementById('cs-startRow').value = cfg.startRow || '2';
+        document.getElementById('cs-endRow').value = cfg.endRow !== undefined ? cfg.endRow : '';
+        document.getElementById('cs-selectedRowsOnly').checked = Boolean(cfg.selectedRowsOnly);
+        applyFilterFields('cs', cfg);
+        document.getElementById('cs-tabPosition').value = cfg.tabPosition || 'default';
+        document.getElementById('cs-skipAlreadyCopied').checked = Boolean(cfg.skipAlreadyCopied);
+        document.getElementById('cs-makeVisible').checked = Boolean(cfg.makeVisible);
+        document.getElementById('cs-allowNewSheet').checked = Boolean(cfg.allowNewSheet);
+
+        csRestoreSelectedSheets(cfg);
+        document.getElementById('cs-previewArea').style.display = 'none';
+        await csLoadColumns(cfg);
+        if (saveAfter) csSaveSettings();
+      }
+
+      async function csInit(boot) {
+        const select = document.getElementById('cs-studentSheetSelect');
+        try {
+          const saved = (boot && boot.saved && boot.saved.copysheet) || (await callBackend('getSavedCopySheetSettings'));
+          if (!saved) return;
+          const fallbackSheet = saved.studentSheetName || saved.activeSheet;
+          populateSheetDropdown(select, saved.sheets, fallbackSheet);
+          await csApplyConfig(saved, { saveAfter: false });
+        } catch (err) {
+          select.innerHTML = '<option>Error loading sheets</option>';
+        }
+      }
+
+      function csOpenTemplateWorkbook() {
+        const raw = document.getElementById('cs-templateId').value.trim() || sharedCourseDefaults.templateId || '';
+        if (!raw) return alert('Set a Template Workbook URL in ⚙ Course Defaults or under "Template Workbook URL…".');
+        const id = extractSheetIdClient(raw);
+        let url = `https://docs.google.com/spreadsheets/d/${id}/edit`;
+        if (csSelectedSheetIds.length > 0) url += `#gid=${csSelectedSheetIds[0]}`;
+        window.open(url, '_blank');
+      }
+
+      async function csFetchTemplateSheets() {
+        const id = document.getElementById('cs-templateId').value.trim() || sharedCourseDefaults.templateId || '';
+        if (!id) return alert('Set a Template Workbook URL in ⚙ Course Defaults or under "Template Workbook URL…".');
+        document.getElementById('cs-templateId').value = id;
+
+        csSaveSettings();
+        const statusDiv = document.getElementById('cs-status');
+        statusDiv.textContent = 'Fetching template sheets...';
+
+        try {
+          const sheets = await fetchTemplateSheetDetailsCached(id, { forceRefresh: false });
+          csTemplateSheetsData = sheets || [];
+          const validIds = new Set(csTemplateSheetsData.map(s => String(s.id)));
+          csSelectedSheetIds = csSelectedSheetIds.filter(gid => validIds.has(String(gid)));
+          if (csSelectedSheetIds.length === 0 && csTemplateSheetsData.length > 0) {
+            csSelectedSheetIds = [String(csTemplateSheetsData[0].id)];
+          }
+          csRenderSheetChecklist();
+          statusDiv.textContent = '';
+          csSaveSettings();
+        } catch (err) {
+          statusDiv.innerHTML = '<span style="color:#d93025;">Error: ' + escapeHtml(err.message) + '</span>';
+        }
+      }
+
+      function csUpdateProtectionSummary() {
+        const copyBtn = document.getElementById('cs-copyBtn');
+        const count = csSelectedSheetIds.length;
+        copyBtn.disabled = count === 0;
+        copyBtn.textContent = count > 1 ? `Copy ${count} Sheets` : 'Copy Sheet';
+
+        const protEl = document.getElementById('cs-protectionDetails');
+        if (count === 0) {
+          protEl.textContent = '';
+          return;
+        }
+        if (count === 1) {
+          const sheet = csTemplateSheetsData.find(s => String(s.id) === String(csSelectedSheetIds[0]));
+          protEl.textContent = sheet ? `Protection: ${sheet.protectionInfo}` : '';
+        } else {
+          protEl.textContent = `${count} template sheets selected (copied in 1 workbook open per student).`;
+        }
+      }
+
+      async function csPreviewStudents() {
+        const options = csCollectSettings();
+        if (!options.studentSheetName || !options.studentIdCol) {
+          return alert('Please select a Sheet and Workbook (ID/URL) Column.');
+        }
+
+        const previewDiv = document.getElementById('cs-previewArea');
+        previewDiv.style.display = 'block';
+        previewDiv.textContent = 'Loading student preview...';
+        previewDiv.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+
+        try {
+          const res = await callBackend('previewStudentsToAffect', options);
+          const skipParts = [];
+          if (res && res.skippedCopied > 0) skipParts.push(`${res.skippedCopied} already copied`);
+          if (res && res.skippedFilter > 0) skipParts.push(`${res.skippedFilter} not matching filter`);
+          const skipNote = skipParts.length ? ` (Skipped: ${skipParts.join(', ')})` : '';
+          if (!res || res.total === 0) {
+            previewDiv.textContent = 'No valid student IDs found in specified row range.' + skipNote;
+            return;
+          }
+          previewDiv.innerHTML =
+            `<strong>${res.total} Student(s) Selected:</strong>${escapeHtml(skipNote)}<br>` +
+            res.students.map(s => `• Row ${s.row}: ${escapeHtml(s.name)}`).join('<br>');
+        } catch (err) {
+          previewDiv.innerHTML = '<span style="color:#d93025;">Error: ' + escapeHtml(err.message) + '</span>';
+        }
+      }
+
+      async function csRunCopyProcess() {
+        const options = Object.assign(csCollectSettings(), {
+          sheetIds: csSelectedSheetIds.slice(),
+          sheetId: csSelectedSheetIds[0] || ''
+        });
+
+        if (!options.templateId || options.sheetIds.length === 0 || !options.studentSheetName || !options.studentIdCol) {
+          return alert('Please select a Template Workbook, at least one template sheet, and a Student Workbook ID column.');
+        }
+
+        const sheetLabel =
+          options.sheetIds.length === 1
+            ? (options.selectedSheetLabels[options.sheetIds[0]] || options.sheetIds[0])
+            : `${options.sheetIds.length} template sheets`;
+
+        await withPanelLock('#tab-copysheet', async () => {
+          csSaveSettings();
+          const statusDiv = document.getElementById('cs-status');
+          statusDiv.innerHTML = '<span style="color:#1a73e8;">Scanning target students...</span>';
+
+          try {
+            const preview = await callBackend('previewStudentsToAffect', options);
+            if (!preview || preview.total === 0) {
+              statusDiv.innerHTML = '<strong>No valid student workbooks found in range.</strong>';
+              return;
+            }
+
+            if (!confirm(`Copy ${sheetLabel} to ${preview.total} student workbook(s)?`)) {
+              statusDiv.textContent = 'Copy cancelled.';
+              return;
+            }
+
+            await runChunkedBatchWithProgress({
+              items: preview.students,
+              chunkSize: 4,
+              statusDiv: statusDiv,
+              panelSelector: '#tab-copysheet',
+              actionLabel: options.sheetIds.length > 1 ? `Copying ${options.sheetIds.length} sheets` : 'Copying sheet',
+              doneVerb: options.sheetIds.length > 1 ? `Copied ${options.sheetIds.length} sheets to` : 'Copied sheet to',
+              formatItemLabel: s => `Row ${s.row}: ${s.name}`,
+              processChunk: chunk =>
+                callBackend(
+                  'copyTemplateSheetToStudentChunk',
+                  Object.assign({}, options, { students: chunk })
+                )
+            });
+          } catch (err) {
+            statusDiv.innerHTML = '<span style="color:#d93025;">Error: ' + escapeHtml(err.message) + '</span>';
+          }
+        });
+      }
+    </script>

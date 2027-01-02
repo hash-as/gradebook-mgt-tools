@@ -3001,3 +3001,65 @@ test('Phase 2 performance & scale: chunked Email/Feedback/Generator/Collect hois
   assert.equal(calSheet._data[1][3], 'Tue 1/5 3:00 PM');
   assert.equal(calSheet._data[2][3], 'Keep Manual Note', 'Filtered-out row must remain untouched');
 });
+
+test('Phase 3 portability & storage guards: workbook timezone, custom Drive presets folder, and 9 KB property size limit', () => {
+  // 1. getWorkbookTimeZone_ prefers active spreadsheet timezone over script timezone
+  const tzCtx = loadContext(['Utils.js'], {
+    SpreadsheetApp: {
+      getActiveSpreadsheet: () => ({ getSpreadsheetTimeZone: () => 'America/Los_Angeles' }),
+    },
+    Session: { getScriptTimeZone: () => 'America/Chicago' },
+  });
+  assert.equal(tzCtx.getWorkbookTimeZone_(), 'America/Los_Angeles');
+
+  // 2. PresetManager enforces 9 KB per-property limit with friendly error and reports storage usage
+  const propsStore = {
+    COURSE_DEFAULTS: JSON.stringify({ drivePresetsFolder: 'Teaching/Shared Presets' }),
+  };
+  const createdFolders = [];
+  const makeFolder = (name, children = {}) => ({
+    getName: () => name,
+    isTrashed: () => false,
+    getFoldersByName: seg => {
+      const f = children[seg];
+      let used = false;
+      return { hasNext: () => Boolean(f) && !used, next: () => ((used = true), f) };
+    },
+    createFolder: seg => {
+      createdFolders.push(seg);
+      children[seg] = makeFolder(seg, {});
+      return children[seg];
+    },
+  });
+  const rootFolder = makeFolder('My Drive', {});
+
+  const pmCtx = loadContext(['Utils.js', 'PresetManager.js'], {
+    PropertiesService: {
+      getDocumentProperties: () => ({
+        getProperties: () => Object.assign({}, propsStore),
+        getProperty: k => (Object.prototype.hasOwnProperty.call(propsStore, k) ? propsStore[k] : null),
+        setProperty: (k, v) => { propsStore[k] = String(v); },
+        deleteProperty: k => { delete propsStore[k]; },
+      }),
+    },
+    DriveApp: {
+      getRootFolder: () => rootFolder,
+    },
+  });
+
+  // Oversized preset (> 9 KB) throws actionable message instead of opaque Apps Script error
+  assert.throws(
+    () => pmCtx.saveToolPreset({ tool: 'email', name: 'Huge', config: { introText: 'A'.repeat(10000) } }),
+    /exceeding Google Sheets' ~9 KB/
+  );
+
+  // Storage usage helper reports accurate totals
+  const usage = plain(pmCtx.getPropertiesStorageUsage());
+  assert.ok(usage.totalBytes > 0 && usage.maxBytes === 500000);
+  assert.equal(usage.nearLimit, false);
+
+  // Custom Drive presets folder path creates nested folders cleanly
+  const resolved = pmCtx.resolveDrivePresetsFolder_();
+  assert.equal(resolved.getName(), 'Shared Presets');
+  assert.deepEqual(createdFolders, ['Teaching', 'Shared Presets']);
+});

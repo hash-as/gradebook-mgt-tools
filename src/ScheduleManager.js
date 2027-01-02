@@ -173,7 +173,7 @@ function runScheduledRemindersLocked_(opts, dryRun, targetJobId, startedAtMs, ma
   const workbookName = ss && typeof ss.getName === 'function' ? ss.getName() : 'Course Workbook';
   const workbookUrl = ss && typeof ss.getUrl === 'function' ? ss.getUrl() : '';
   const now = new Date();
-  const tz = Session.getScriptTimeZone();
+  const tz = getWorkbookTimeZone_(ss);
   const todayIso = Utilities.formatDate(now, tz, 'yyyy-MM-dd');
   const dayOfWeek = parseInt(Utilities.formatDate(now, tz, 'u'), 10); // 1=Mon .. 6=Sat, 7=Sun
   const isWeekend = dayOfWeek === 6 || dayOfWeek === 7;

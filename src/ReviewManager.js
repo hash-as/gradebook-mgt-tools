@@ -843,7 +843,7 @@ function pushReviewSingleStudent(payload, preloadedCtx) {
     }
 
     const now = new Date();
-    const tz = Session.getScriptTimeZone();
+    const tz = getWorkbookTimeZone_(ss);
     const shortStamp = Utilities.formatDate(now, tz, 'M/d h:mm a');
     const dateTag = Utilities.formatDate(now, tz, 'MM/dd');
 

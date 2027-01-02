@@ -1,0 +1,454 @@
+    <!-- ==================== SETTINGS VIEW: COURSE DEFAULTS & PRESETS ==================== -->
+    <div id="tab-settings" class="panel">
+      <div class="panel-body">
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Course Defaults</div>
+            <button type="button" class="mini-btn subtle" onclick="closeSettingsPanel()">&#x2190; Back</button>
+          </div>
+          <span class="sub-label" style="margin-bottom: 8px;">Set your Student Template Workbook once—used across Generate, Feedback, Copy, and Collect.</span>
+
+          <div class="form-group">
+            <label for="cfg-templateId">Student Template Workbook (URL or ID)</label>
+            <input type="text" id="cfg-templateId" placeholder="Paste Student Template Sheet URL or ID">
+          </div>
+
+          <div class="form-group">
+            <label for="cfg-drivePresetsFolder">Drive Presets Folder (Opt) <span class="help-tip" tabindex="0" data-tip="Optional Drive folder URL, ID, or path (e.g. Teaching/Workbook Tools) for storing shared preset JSON files. Blank uses the default Workbook Tools folder.">?</span></label>
+            <input type="text" id="cfg-drivePresetsFolder" placeholder="Blank = default Workbook Tools folder">
+          </div>
+
+          <div style="border-top: 1px solid #eef1f5; margin: 10px 0; padding-top: 10px;">
+            <label for="cfg-rosterSheetName">Central Roster Sheet (Opt) <span class="help-tip" tabindex="0" data-tip="Optional single sheet holding student Names, Emails, and Workbook IDs/URLs. When set, other sheets only need a Name column — Email & Workbook dropdowns gain a 'From Central Roster' option.">?</span></label>
+            <select id="cfg-rosterSheetName"><option value="">(None — columns on each sheet)</option></select>
+
+            <div id="cfg-rosterFields" style="display: none; margin-top: 8px;">
+              <div class="form-inline">
+                <label for="cfg-rosterHeaderRow">Header Row</label>
+                <input type="number" id="cfg-rosterHeaderRow" value="1" min="1">
+              </div>
+              <div class="form-inline">
+                <label for="cfg-rosterNameCol">Name Key Col</label>
+                <select id="cfg-rosterNameCol"><option value="">Loading...</option></select>
+              </div>
+              <div class="form-inline">
+                <label for="cfg-rosterEmailCol">Email Col</label>
+                <select id="cfg-rosterEmailCol"><option value="">(None)</option></select>
+              </div>
+              <div class="form-inline">
+                <label for="cfg-rosterWorkbookCol">Workbook (ID/URL)</label>
+                <select id="cfg-rosterWorkbookCol"><option value="">(None)</option></select>
+              </div>
+            </div>
+          </div>
+
+          <button class="btn btn-primary btn-full" id="cfg-applyBtn" onclick="cfgSaveAndApplyToAll()">Save &amp; Apply Defaults</button>
+          <div id="cfg-status" class="status-box" style="margin-top: 8px; margin-bottom: 0;"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Preset Library</div>
+            <div style="display: flex; gap: 4px;">
+              <button type="button" class="mini-btn subtle" title="Refresh Drive library" onclick="cfgRefreshDriveSummary()">&#x21bb;</button>
+              <button type="button" class="mini-btn subtle" id="cfg-openDriveBtn" title="Open Drive presets file" onclick="cfgOpenDriveFile()" style="display: none;">&#x2197;</button>
+            </div>
+          </div>
+          <span class="sub-label" style="margin-bottom: 8px;">Manage, edit, and transfer presets between this workbook and Google Drive files.</span>
+          <div id="cfg-driveMeta" class="drive-meta-bar">Checking Google Drive library&#x2026;</div>
+          <div id="cfg-storageMeta" class="sub-label" style="margin-bottom: 6px; display: none;"></div>
+
+          <label class="checkbox-label" style="margin-bottom: 8px;" title="When checked, saving or renaming a preset (or adding Review Deck quick comments) automatically merges it into your Google Drive presets file.">
+            <input type="checkbox" id="cfg-autoSyncPresets" checked onchange="cfgToggleAutoSyncPresets()">
+            <span>Auto-save presets &amp; quick comments to Drive</span>
+          </label>
+
+          <button type="button" class="btn btn-primary btn-full" id="cfg-openHubBtn" onclick="cfgOpenPresetHub()">Manage Presets Hub&#x2026;</button>
+          <div id="cfg-presetStatus" class="status-box" style="margin-top: 8px; margin-bottom: 0;"></div>
+
+          <details class="template-inline-drawer" style="margin-top: 8px;">
+            <summary>Manual JSON Export / Import&#x2026;</summary>
+            <div class="btn-row" style="margin-bottom: 6px;">
+              <button type="button" class="btn" id="cfg-exportBtn" onclick="cfgExportPresets()">Export JSON</button>
+              <button type="button" class="btn" id="cfg-copyJsonBtn" onclick="cfgCopyPresetsJson()">Copy JSON</button>
+            </div>
+            <div class="form-group">
+              <textarea id="cfg-presetsJson" class="json-box" rows="4" placeholder="Click &quot;Export JSON&quot; or paste exported preset JSON here..."></textarea>
+            </div>
+            <label class="checkbox-label" style="margin-bottom: 6px;">
+              <input type="checkbox" id="cfg-replacePresets">
+              <span>Replace existing workbook presets on JSON import</span>
+            </label>
+            <button type="button" class="btn btn-full" id="cfg-importBtn" onclick="cfgImportPresets()">Import JSON</button>
+          </details>
+        </div>
+
+        <div class="card">
+          <div class="card-title">Sheet Sync</div>
+          <span class="sub-label" style="margin-bottom: 8px;">Compare tabs side-by-side and push or pull sheets between this workbook and another course workbook (Full Tab or Headers &amp; Layout Only).</span>
+          <button type="button" class="btn btn-primary btn-full" id="cfg-openSheetSyncBtn" onclick="cfgOpenSheetSyncHub()">Open Sheet Sync Hub&#x2026;</button>
+          <div id="cfg-sheetSyncStatus" class="status-box" style="margin-top: 8px; margin-bottom: 0;"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== TAB 1: WORKBOOK GENERATOR ==================== -->
+    <div id="tab-generator" class="panel active">
+      <div class="panel-body">
+        <div class="preset-wrap">
+          <div class="preset-bar">
+            <select class="preset-select" id="gen-presetSelect" title="Switch saved preset">
+              <option value="">No saved presets yet</option>
+            </select>
+            <button type="button" class="preset-btn" id="gen-presetSaveBtn" title="Update selected preset" disabled>Save</button>
+            <button type="button" class="preset-btn" id="gen-presetNewBtn" title="Save as new preset">+</button>
+            <button type="button" class="preset-btn" id="gen-presetRenameBtn" title="Rename selected preset" disabled>&#x270E;</button>
+            <button type="button" class="preset-btn danger" id="gen-presetDelBtn" title="Delete selected preset" disabled>&#x2715;</button>
+          </div>
+          <div class="preset-new-row" id="gen-presetNewRow" style="display: none;">
+            <div class="preset-new-inputs">
+              <input type="text" id="gen-presetNewName" placeholder="Preset name (e.g. Course Workbooks)" maxlength="80">
+              <button type="button" class="preset-btn primary" id="gen-presetConfirmNewBtn">Add</button>
+              <button type="button" class="preset-btn" id="gen-presetCancelNewBtn">Cancel</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="seg-control">
+          <button type="button" class="seg-btn active" id="gen-seg-create" onclick="genSwitchMode('create')">Create Workbooks</button>
+          <button type="button" class="seg-btn" id="gen-seg-share" onclick="genSwitchMode('share')">Share Workbooks</button>
+        </div>
+
+        <details class="collapse-card">
+          <summary>
+            <span class="sum-left"><span class="sum-chevron">&#x25B8;</span> Sheet &amp; Columns</span>
+            <span id="gen-rosterMeta" class="sum-meta">Loading...</span>
+          </summary>
+          <div class="collapse-body">
+            <div class="row-flex form-group">
+              <div style="flex: 2;">
+                <label for="gen-sheetName">Sheet</label>
+                <select id="gen-sheetName"><option value="">Loading...</option></select>
+              </div>
+              <div style="flex: 1;">
+                <label for="gen-headerRow">Header Row</label>
+                <input type="number" id="gen-headerRow" value="1" min="1">
+              </div>
+            </div>
+            <div class="form-inline">
+              <label for="gen-nameCol">Name Col</label>
+              <select id="gen-nameCol"><option value="">Loading...</option></select>
+            </div>
+            <div class="form-inline">
+              <label for="gen-emailCol">Email Col</label>
+              <select id="gen-emailCol"><option value="">Loading...</option></select>
+            </div>
+            <div class="form-inline">
+              <label for="gen-idCol">Workbook (ID/URL)</label>
+              <select id="gen-idCol"><option value="">Loading...</option></select>
+            </div>
+            <div class="form-group" style="margin-top: 8px;">
+              <label for="gen-filterCol">Only If <span class="help-tip" tabindex="0" data-tip="Optional filter: only generate/share rows where the chosen column matches your condition (e.g. Status is Active).">?</span></label>
+              <select id="gen-filterCol"><option value="">(All students)</option></select>
+              <div id="gen-filterRuleRow" class="row-flex" style="margin-top: 5px; display: none;">
+                <div style="flex: 1;">
+                  <select id="gen-filterOp">
+                    <option value="is">is</option>
+                    <option value="is_not">is not</option>
+                    <option value="contains">contains</option>
+                    <option value="is_blank">is blank</option>
+                    <option value="is_not_blank">is not blank</option>
+                    <option value="is_checked">is checked</option>
+                  </select>
+                </div>
+                <div style="flex: 1;" id="gen-filterValueWrap">
+                  <input type="text" id="gen-filterValue" placeholder="e.g. Active">
+                </div>
+              </div>
+              <button type="button" class="mini-btn subtle" id="gen-addFilter2Btn" style="margin-top: 5px; display: none;" onclick="filterAddSecond('gen')">+ AND condition</button>
+              <div id="gen-filter2Wrap" style="display: none; margin-top: 6px; padding-top: 6px; border-top: 1px dashed #e1e5eb;">
+                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px;">
+                  <span class="sub-label" style="margin: 0; font-weight: 700; color: #1a73e8;">AND</span>
+                  <button type="button" class="map-del" title="Remove 2nd condition" onclick="filterClearSecond('gen')">&#x2715;</button>
+                </div>
+                <select id="gen-filter2Col"><option value="">(Choose column)</option></select>
+                <div id="gen-filter2RuleRow" class="row-flex" style="margin-top: 5px; display: none;">
+                  <div style="flex: 1;">
+                    <select id="gen-filter2Op">
+                      <option value="is">is</option>
+                      <option value="is_not">is not</option>
+                      <option value="contains">contains</option>
+                      <option value="is_blank">is blank</option>
+                      <option value="is_not_blank">is not blank</option>
+                      <option value="is_checked">is checked</option>
+                    </select>
+                  </div>
+                  <div style="flex: 1;" id="gen-filter2ValueWrap">
+                    <input type="text" id="gen-filter2Value" placeholder="Value">
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="form-group" style="margin-top: 8px;">
+              <label>Row Range</label>
+              <div class="row-flex">
+                <div><input type="number" id="gen-startRow" placeholder="Start" value="2" min="1"></div>
+                <div><input type="number" id="gen-endRow" placeholder="End (Opt)" value="50" min="1"></div>
+              </div>
+              <label class="checkbox-label">
+                <input type="checkbox" id="gen-selectedRowsOnly">
+                <span>Selected rows only <span class="help-tip" tabindex="0" data-tip="Run only on the row(s) currently highlighted in your sheet (supports Ctrl/Cmd+Click multi-select).">?</span></span>
+              </label>
+            </div>
+          </div>
+        </details>
+
+        <!-- Sub-view A: Create Workbooks -->
+        <div id="gen-view-create">
+          <div class="card">
+            <div class="card-title">Workbook Creation</div>
+            <div class="form-group">
+              <label for="gen-templateId">Template Workbook (URL or ID)</label>
+              <input type="text" id="gen-templateId" placeholder="Paste Google Sheet URL or ID">
+            </div>
+            <div class="form-group">
+              <label for="gen-folderName">Target Folder (Name, URL, or ID)</label>
+              <input type="text" id="gen-folderName" value="Student Workbooks" placeholder="Folder name or Drive URL/ID">
+            </div>
+            <div class="form-group">
+              <label for="gen-namingPattern">File Naming Pattern</label>
+              <span class="sub-label">Use column letters in brackets, e.g. <code>&lt;C&gt;-&lt;A&gt; Workbook</code></span>
+              <input type="text" id="gen-namingPattern" value="<C>-<A> Workbook">
+            </div>
+          </div>
+
+          <details class="collapse-card">
+            <summary>
+              <span class="sum-left"><span class="sum-chevron">&#x25B8;</span> Cell Mappings</span>
+              <span id="gen-mapMeta" class="sum-meta">3 rules</span>
+            </summary>
+            <div class="collapse-body">
+              <span class="sub-label">Target cell supports <code>A1</code> or <code>SheetName!A1</code></span>
+              <div id="gen-mappingContainer"></div>
+              <button type="button" class="btn-dashed" onclick="genAddMappingRow()">+ Add Field Mapping</button>
+            </div>
+          </details>
+
+          <details class="collapse-card">
+            <summary>
+              <span class="sum-left"><span class="sum-chevron">&#x25B8;</span> Creation Options</span>
+              <span class="sum-meta">Folder &amp; Links</span>
+            </summary>
+            <div class="collapse-body">
+              <label class="checkbox-label" style="margin-top: 0;">
+                <input type="checkbox" id="gen-createInParent" checked> Create inside this workbook's Drive folder
+              </label>
+              <label class="checkbox-label">
+                <input type="checkbox" id="gen-writeAsLink" checked> Make Workbook ID a clickable link
+              </label>
+              <label class="checkbox-label">
+                <input type="checkbox" id="gen-autoShareOnGenerate">
+                <span>Share immediately after generating <span class="help-tip" tabindex="0" data-tip="Grants access right after creating each workbook using the Email Col, Permission role, and Date Shared Col configured in Share Workbooks.">?</span></span>
+              </label>
+            </div>
+          </details>
+        </div>
+
+        <!-- Sub-view B: Share Workbooks -->
+        <div id="gen-view-share" style="display: none;">
+          <div class="card">
+            <div class="card-title">Sharing Settings</div>
+            <div class="form-inline">
+              <label for="gen-shareRole">Permission</label>
+              <select id="gen-shareRole">
+                <option value="editor">Editor</option>
+                <option value="commenter">Commenter</option>
+                <option value="viewer">Viewer</option>
+              </select>
+            </div>
+            <div class="form-inline">
+              <label for="gen-dateCol">Date Shared Col</label>
+              <select id="gen-dateCol"><option value="">(None)</option></select>
+            </div>
+            <span class="sub-label" style="margin-top: 6px;">Rows that already have a Date Shared value are skipped automatically.</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel-footer">
+        <div id="gen-status" class="status-box"></div>
+        <div id="gen-footer-create" class="btn-row">
+          <button class="btn" onclick="genRunPreview('previewGenerate')">Preview</button>
+          <button class="btn btn-primary" style="flex: 2;" onclick="genRunBatchGenerate()">Generate Workbooks</button>
+        </div>
+        <div id="gen-footer-share" class="btn-row" style="display: none;">
+          <button class="btn" onclick="genRunPreview('previewShare')">Preview</button>
+          <button class="btn btn-primary" style="flex: 2;" onclick="genRunBatchShare()">Share Workbooks</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== TAB 3: COPY SHEET ==================== -->
+    <div id="tab-copysheet" class="panel">
+      <div class="panel-body">
+        <div class="preset-wrap">
+          <div class="preset-bar">
+            <select class="preset-select" id="cs-presetSelect" title="Switch saved preset">
+              <option value="">No saved presets yet</option>
+            </select>
+            <button type="button" class="preset-btn" id="cs-presetSaveBtn" title="Update selected preset" disabled>Save</button>
+            <button type="button" class="preset-btn" id="cs-presetNewBtn" title="Save as new preset">+</button>
+            <button type="button" class="preset-btn" id="cs-presetRenameBtn" title="Rename selected preset" disabled>&#x270E;</button>
+            <button type="button" class="preset-btn danger" id="cs-presetDelBtn" title="Delete selected preset" disabled>&#x2715;</button>
+          </div>
+          <div class="preset-new-row" id="cs-presetNewRow" style="display: none;">
+            <div class="preset-new-inputs">
+              <input type="text" id="cs-presetNewName" placeholder="Preset name (e.g. Project Milestone)" maxlength="80">
+              <button type="button" class="preset-btn primary" id="cs-presetConfirmNewBtn">Add</button>
+              <button type="button" class="preset-btn" id="cs-presetCancelNewBtn">Cancel</button>
+            </div>
+          </div>
+        </div>
+
+        <details class="collapse-card">
+          <summary>
+            <span class="sum-left"><span class="sum-chevron">&#x25B8;</span> Sheet &amp; Columns</span>
+            <span id="cs-rosterMeta" class="sum-meta">Loading...</span>
+          </summary>
+          <div class="collapse-body">
+            <div class="row-flex form-group">
+              <div style="flex: 2;">
+                <label for="cs-studentSheetSelect">Sheet</label>
+                <select id="cs-studentSheetSelect"><option value="">Loading...</option></select>
+              </div>
+              <div style="flex: 1;">
+                <label for="cs-headerRow">Header Row</label>
+                <input type="number" id="cs-headerRow" value="1" min="1">
+              </div>
+            </div>
+            <div class="form-inline">
+              <label for="cs-nameColumn">Name Col</label>
+              <select id="cs-nameColumn"><option value="">Loading...</option></select>
+            </div>
+            <div class="form-inline">
+              <label for="cs-idColumn">Workbook (ID/URL)</label>
+              <select id="cs-idColumn"><option value="">Loading...</option></select>
+            </div>
+            <div class="form-group" style="margin-top: 8px;">
+              <label for="cs-filterCol">Copy Only If <span class="help-tip" tabindex="0" data-tip="Optional filter: only copy sheets to rows where the chosen column matches your condition (e.g. Status is Active).">?</span></label>
+              <select id="cs-filterCol"><option value="">(All students)</option></select>
+              <div id="cs-filterRuleRow" class="row-flex" style="margin-top: 5px; display: none;">
+                <div style="flex: 1;">
+                  <select id="cs-filterOp">
+                    <option value="is">is</option>
+                    <option value="is_not">is not</option>
+                    <option value="contains">contains</option>
+                    <option value="is_blank">is blank</option>
+                    <option value="is_not_blank">is not blank</option>
+                    <option value="is_checked">is checked</option>
+                  </select>
+                </div>
+                <div style="flex: 1;" id="cs-filterValueWrap">
+                  <input type="text" id="cs-filterValue" placeholder="e.g. Active">
+                </div>
+              </div>
+              <button type="button" class="mini-btn subtle" id="cs-addFilter2Btn" style="margin-top: 5px; display: none;" onclick="filterAddSecond('cs')">+ AND condition</button>
+              <div id="cs-filter2Wrap" style="display: none; margin-top: 6px; padding-top: 6px; border-top: 1px dashed #e1e5eb;">
+                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px;">
+                  <span class="sub-label" style="margin: 0; font-weight: 700; color: #1a73e8;">AND</span>
+                  <button type="button" class="map-del" title="Remove 2nd condition" onclick="filterClearSecond('cs')">&#x2715;</button>
+                </div>
+                <select id="cs-filter2Col"><option value="">(Choose column)</option></select>
+                <div id="cs-filter2RuleRow" class="row-flex" style="margin-top: 5px; display: none;">
+                  <div style="flex: 1;">
+                    <select id="cs-filter2Op">
+                      <option value="is">is</option>
+                      <option value="is_not">is not</option>
+                      <option value="contains">contains</option>
+                      <option value="is_blank">is blank</option>
+                      <option value="is_not_blank">is not blank</option>
+                      <option value="is_checked">is checked</option>
+                    </select>
+                  </div>
+                  <div style="flex: 1;" id="cs-filter2ValueWrap">
+                    <input type="text" id="cs-filter2Value" placeholder="Value">
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="form-group" style="margin-top: 8px;">
+              <label>Row Range</label>
+              <div class="row-flex">
+                <div><input type="number" id="cs-startRow" placeholder="Start" value="2" min="1"></div>
+                <div><input type="number" id="cs-endRow" placeholder="End (Opt)" min="1"></div>
+              </div>
+              <label class="checkbox-label">
+                <input type="checkbox" id="cs-selectedRowsOnly">
+                <span>Selected rows only <span class="help-tip" tabindex="0" data-tip="Copy only to the row(s) currently highlighted in your sheet (supports Ctrl/Cmd+Click multi-select).">?</span></span>
+              </label>
+            </div>
+          </div>
+        </details>
+
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Template Sheet(s) to Copy</div>
+            <div style="display: flex; gap: 4px;">
+              <button type="button" class="mini-btn" onclick="csFetchTemplateSheets()">Load Sheets</button>
+              <button type="button" class="mini-btn subtle" title="Open Template Workbook" onclick="csOpenTemplateWorkbook()">&#x2197;</button>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <div style="font-size: 10.5px; color: #5f6368; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 5px; padding: 5px 7px; margin-bottom: 6px; line-height: 1.4;">
+              Matches existing student tabs by <strong>Tab ID (GID)</strong> first (so renamed tabs still update in place), then by tab name.
+            </div>
+            <div class="mini-actions" id="cs-sheetBulkActions" style="display: none;">
+              <button type="button" class="mini-btn subtle" onclick="csToggleAllSheets(true)">Select All</button>
+              <button type="button" class="mini-btn subtle" onclick="csToggleAllSheets(false)">Clear</button>
+            </div>
+            <div id="cs-sheetChecklist" class="col-checklist">
+              <span class="sub-label">Click "Load Sheets" to pick one or more template tabs.</span>
+            </div>
+            <div id="cs-protectionDetails" class="prot-info"></div>
+          </div>
+
+          <div class="form-inline">
+            <label for="cs-tabPosition">Tab Position <span class="help-tip" tabindex="0" data-tip="Move to First Tab places copied sheet(s) at the very front so students immediately see the newest tab when they open their workbook.">?</span></label>
+            <select id="cs-tabPosition">
+              <option value="default">Keep existing / End</option>
+              <option value="first">Move to First Tab</option>
+            </select>
+          </div>
+          <div class="form-inline">
+            <label for="cs-dateCol">Date Copied Col</label>
+            <select id="cs-dateCol"><option value="">(None)</option></select>
+          </div>
+          <label class="checkbox-label">
+            <input type="checkbox" id="cs-skipAlreadyCopied"> Skip rows already marked with a date
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="cs-makeVisible"> Make sheet visible in student workbooks
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="cs-allowNewSheet"> Create as new sheet if missing in student workbook
+          </label>
+
+          <details class="template-inline-drawer">
+            <summary>Template Workbook URL&#x2026;</summary>
+            <input type="text" id="cs-templateId" placeholder="Paste Template Spreadsheet URL or ID">
+          </details>
+        </div>
+
+        <div id="cs-previewArea" class="preview-box" style="display: none;"></div>
+      </div>
+
+      <div class="panel-footer">
+        <div id="cs-status" class="status-box"></div>
+        <div class="btn-row">
+          <button class="btn" onclick="csPreviewStudents()">Preview</button>
+          <button class="btn btn-primary" id="cs-copyBtn" style="flex: 2;" onclick="csRunCopyProcess()" disabled>Copy Sheet</button>
+        </div>
+      </div>
+    </div>
+

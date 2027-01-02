@@ -1,0 +1,1211 @@
+    <script>
+      // ==================== BOOTSTRAP ====================
+      function initHelpTooltips() {
+        const tipBox = document.getElementById('floatingTooltip');
+        if (!tipBox) return;
+
+        const showTip = el => {
+          const text = el.getAttribute('data-tip');
+          if (!text) return;
+          tipBox.textContent = text;
+          tipBox.style.display = 'block';
+          const rect = el.getBoundingClientRect();
+          const tipRect = tipBox.getBoundingClientRect();
+          const margin = 8;
+          let left = rect.left + rect.width / 2 - tipRect.width / 2;
+          left = Math.max(margin, Math.min(left, window.innerWidth - tipRect.width - margin));
+          let top = rect.top - tipRect.height - 6;
+          if (top < margin) top = rect.bottom + 6;
+          tipBox.style.left = left + 'px';
+          tipBox.style.top = top + 'px';
+        };
+        const hideTip = () => {
+          tipBox.style.display = 'none';
+        };
+
+        document.querySelectorAll('.help-tip').forEach(el => {
+          el.addEventListener('mouseenter', () => showTip(el));
+          el.addEventListener('mouseleave', hideTip);
+          el.addEventListener('focus', () => showTip(el));
+          el.addEventListener('blur', hideTip);
+          el.addEventListener('click', e => {
+            e.preventDefault();
+            e.stopPropagation();
+            showTip(el);
+          });
+        });
+        document.addEventListener('scroll', hideTip, true);
+      }
+
+      let sidebarLoaderDismissTimer = null;
+      let sidebarLoaderHardTimer = null;
+
+      function showSidebarLoader(subText) {
+        const overlay = document.getElementById('sidebarLoadingOverlay');
+        const sub = document.getElementById('sidebarLoadingSub');
+        const dismissBtn = document.getElementById('sidebarLoaderDismissBtn');
+        if (!overlay) return;
+        if (sub && subText) sub.textContent = subText;
+        overlay.style.display = 'flex';
+        overlay.classList.remove('hidden');
+
+        clearTimeout(sidebarLoaderDismissTimer);
+        clearTimeout(sidebarLoaderHardTimer);
+        if (dismissBtn) dismissBtn.style.display = 'none';
+        sidebarLoaderDismissTimer = setTimeout(() => {
+          if (dismissBtn && !overlay.classList.contains('hidden')) {
+            dismissBtn.style.display = 'inline-block';
+          }
+        }, 3000);
+        sidebarLoaderHardTimer = setTimeout(() => {
+          hideSidebarLoader();
+        }, 8000);
+      }
+
+      function hideSidebarLoader() {
+        clearTimeout(sidebarLoaderDismissTimer);
+        clearTimeout(sidebarLoaderHardTimer);
+        const overlay = document.getElementById('sidebarLoadingOverlay');
+        if (!overlay) return;
+        overlay.classList.add('hidden');
+        setTimeout(() => {
+          if (overlay.classList.contains('hidden')) {
+            overlay.style.display = 'none';
+          }
+        }, 180);
+      }
+
+      function setLoaderStep(stepNum) {
+        const s1 = document.getElementById('loaderStep1');
+        const s2 = document.getElementById('loaderStep2');
+        const d1 = document.getElementById('loaderStep1Dot');
+        const d2 = document.getElementById('loaderStep2Dot');
+        if (!s1 || !s2) return;
+        if (stepNum <= 1) {
+          s1.className = 'loader-step active';
+          d1.textContent = '1';
+          s2.className = 'loader-step';
+          d2.textContent = '2';
+        } else if (stepNum === 2) {
+          s1.className = 'loader-step done';
+          d1.textContent = '✓';
+          s2.className = 'loader-step active';
+          d2.textContent = '2';
+        } else {
+          s1.className = 'loader-step done';
+          d1.textContent = '✓';
+          s2.className = 'loader-step done';
+          d2.textContent = '✓';
+        }
+      }
+
+      // ==================== WEEKLY REVIEW ROUND-TRIP TAB ====================
+      let rvCheckTimer = null;
+      let rvMasterCols = [];
+      let rvCurrentMode = 'pull_review';
+      let rvTplMeta = { hasTemplate: false, tabs: [], selectedTab: '', columns: [], rowLabels: [] };
+
+      function rvSetMode(mode, { skipSave = false } = {}) {
+        rvCurrentMode = mode === 'review_push' ? 'review_push' : 'pull_review';
+        const isDirect = rvCurrentMode === 'review_push';
+
+        document.getElementById('rv-modePullBtn').classList.toggle('active', !isDirect);
+        document.getElementById('rv-modePushBtn').classList.toggle('active', isDirect);
+        document.getElementById('rv-pullSection').style.display = isDirect ? 'none' : 'block';
+        document.getElementById('rv-refColsSection').style.display = isDirect ? 'block' : 'none';
+        document.getElementById('rv-pullBtn').style.display = isDirect ? 'none' : 'inline-flex';
+        document.getElementById('rv-stepGrid').style.gridTemplateColumns = isDirect ? '1fr' : '1fr 1fr';
+        document.getElementById('rv-deckBtn').textContent = isDirect ? '1. Open Review Deck' : '2. Review Deck';
+        document.getElementById('rv-pushBtn').innerHTML = isDirect
+          ? '2. Push Feedback to Workbooks &#x2192;'
+          : '3. Push Feedback to Workbooks &#x2192;';
+        document.getElementById('rv-cardTitle').textContent = isDirect ? 'External / Direct Review' : 'Weekly Review';
+        document.getElementById('rv-tabLabel').textContent = isDirect ? 'Student Tab (for Push)' : '1. Student Tab';
+        document.getElementById('rv-rowLabel').textContent = isDirect ? 'Student Row (for Push)' : '2. Week / Row to Review';
+        document.getElementById('rv-fbSectionLabel').textContent = isDirect
+          ? 'Feedback: Master → Student'
+          : '4. Push Feedback: Master → Student';
+
+        presetRenderBar('review');
+        if (!skipSave) {
+          rvSaveSettings();
+          rvCheckColumns(false);
+        }
+      }
+
+      function rvAddRefColRow(selectedCol = '') {
+        const box = document.getElementById('rv-refColRows');
+        const row = document.createElement('div');
+        row.className = 'rv-pull-row-top';
+        row.style.marginBottom = '5px';
+
+        const sel = document.createElement('select');
+        sel.className = 'js-rv-refcol';
+        rvPopulateMasterColSelect(sel, selectedCol || '', { allowNone: false });
+        if (sel.options[0] && sel.options[0].value === '') {
+          sel.options[0].text = '-- Choose Master Column (e.g. Video URL) --';
+        }
+        sel.addEventListener('change', () => rvSaveSettings());
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'map-del';
+        delBtn.textContent = '✕';
+        delBtn.title = 'Remove reference column';
+        delBtn.onclick = () => {
+          row.remove();
+          rvSaveSettings();
+        };
+
+        row.appendChild(sel);
+        row.appendChild(delBtn);
+        box.appendChild(row);
+      }
+
+      function rvCollectRefCols() {
+        return Array.from(document.querySelectorAll('#rv-refColRows .js-rv-refcol'))
+          .map(s => String(s.value || '').trim().toUpperCase())
+          .filter(Boolean);
+      }
+
+      function rvRefreshRefColDropdowns() {
+        document.querySelectorAll('#rv-refColRows .js-rv-refcol').forEach(sel => {
+          const cur = sel.value;
+          rvPopulateMasterColSelect(sel, cur, { allowNone: false });
+          if (sel.options[0] && sel.options[0].value === '') {
+            sel.options[0].text = '-- Choose Master Column (e.g. Video URL) --';
+          }
+        });
+      }
+
+      function rvSyncFilterVisibility() {
+        syncFilterPair('rv');
+      }
+
+      function rvFilterSummary() {
+        return formatFilterSummary('rv');
+      }
+
+      function rvShortHeader(str, maxLen = 28) {
+        const s = String(str || '').trim();
+        return s.length > maxLen ? s.slice(0, maxLen - 1) + '…' : s;
+      }
+
+      function rvSuggestPrefixFromRow(rowLabel, currentPrefix) {
+        const raw = String(rowLabel || '').trim();
+        if (!raw) return '';
+        const beforeColon = raw.split(':')[0].trim();
+        const wkMatch = beforeColon.match(/^week\s+(\d+)$/i);
+        if (wkMatch && /^w\d+$/i.test(String(currentPrefix || '').trim())) {
+          return 'W' + wkMatch[1];
+        }
+        return beforeColon || raw;
+      }
+
+      function rvPopulateStudentColSelect(selectEl, selectedLetter, includeNone) {
+        const cur = String(selectedLetter || '').trim().toUpperCase();
+        selectEl.innerHTML = '';
+        if (includeNone) {
+          const noneOpt = document.createElement('option');
+          noneOpt.value = '';
+          noneOpt.text = '(None)';
+          selectEl.appendChild(noneOpt);
+        }
+        const cols =
+          rvTplMeta && Array.isArray(rvTplMeta.columns) && rvTplMeta.columns.length > 0
+            ? rvTplMeta.columns
+            : ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'].map(l => ({ letter: l, header: `Column ${l}` }));
+
+        let matched = false;
+        cols.forEach(c => {
+          const opt = document.createElement('option');
+          opt.value = c.letter;
+          opt.text = `${c.letter} — ${rvShortHeader(c.header, 30)}`;
+          opt.title = `${c.letter}: ${c.header}`;
+          if (c.letter === cur) matched = true;
+          selectEl.appendChild(opt);
+        });
+        if (cur && !matched) {
+          const customOpt = document.createElement('option');
+          customOpt.value = cur;
+          customOpt.text = `Col ${cur}`;
+          selectEl.appendChild(customOpt);
+        }
+        if (cur) {
+          selectEl.value = cur;
+        } else if (!includeNone && selectEl.options.length > 0) {
+          selectEl.selectedIndex = 0;
+        }
+      }
+
+      function rvPopulateMasterColSelect(selectEl, selectedCol, { allowNone = false } = {}) {
+        const cur = String(selectedCol || '').trim().toUpperCase();
+        selectEl.innerHTML = '';
+        if (allowNone) {
+          const noneOpt = document.createElement('option');
+          noneOpt.value = '__NONE__';
+          noneOpt.text = '(None — do not stamp)';
+          selectEl.appendChild(noneOpt);
+        }
+        const autoOpt = document.createElement('option');
+        autoOpt.value = '';
+        autoOpt.text = '★ Auto (by prefix)';
+        selectEl.appendChild(autoOpt);
+
+        let matched = cur === '' || (allowNone && cur === '__NONE__');
+        (rvMasterCols || []).forEach(c => {
+          const letter = String(c.colLetter || c.letter || '').trim().toUpperCase();
+          if (!letter) return;
+          const opt = document.createElement('option');
+          opt.value = letter;
+          opt.text = `${letter} — ${rvShortHeader(c.header || ('Column ' + letter), 26)}`;
+          if (letter === cur) matched = true;
+          selectEl.appendChild(opt);
+        });
+        if (cur && !matched) {
+          const customOpt = document.createElement('option');
+          customOpt.value = cur;
+          customOpt.text = `Col ${cur}`;
+          selectEl.appendChild(customOpt);
+        }
+        selectEl.value = cur;
+      }
+
+      function rvSyncFeedbackPatternVisibility() {
+        const fbSel = document.getElementById('rv-feedbackMasterCol');
+        const fbPat = document.getElementById('rv-feedbackPattern');
+        fbPat.style.display = fbSel.value === '' ? 'block' : 'none';
+
+        const dpSel = document.getElementById('rv-datePushedMasterCol');
+        const dpPat = document.getElementById('rv-datePushedPattern');
+        dpPat.style.display = dpSel.value === '' ? 'block' : 'none';
+      }
+
+      function rvAddPullRow(studentCol = '', label = '', masterHeaderPattern = '', masterCol = '') {
+        const box = document.getElementById('rv-pullRows');
+        const row = document.createElement('div');
+        row.className = 'rv-pull-row';
+
+        const top = document.createElement('div');
+        top.className = 'rv-pull-row-top';
+
+        const stuSel = document.createElement('select');
+        stuSel.className = 'js-rv-scol';
+        stuSel.title = 'Column in student tab to pull from';
+        rvPopulateStudentColSelect(stuSel, studentCol || 'B', false);
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'map-del';
+        delBtn.textContent = '✕';
+        delBtn.title = 'Remove pull cell';
+        delBtn.onclick = () => {
+          if (document.querySelectorAll('#rv-pullRows .rv-pull-row').length <= 1) return;
+          row.remove();
+          rvSaveSettings();
+          rvCheckColumns(false);
+        };
+
+        top.appendChild(stuSel);
+        top.appendChild(delBtn);
+
+        const bot = document.createElement('div');
+        bot.className = 'rv-pull-row-bot';
+
+        const arrow = document.createElement('span');
+        arrow.textContent = '→';
+        arrow.style.color = '#64748b';
+        arrow.style.fontSize = '11px';
+
+        const masterSel = document.createElement('select');
+        masterSel.className = 'js-rv-mcol';
+        masterSel.title = 'Pick an existing Master Sheet column, or choose Auto (by prefix)';
+        rvPopulateMasterColSelect(masterSel, masterCol || '', { allowNone: false });
+
+        const patInp = document.createElement('input');
+        patInp.type = 'text';
+        patInp.className = 'js-rv-pat';
+        patInp.placeholder = '{{Prefix}} Plan';
+        patInp.value = masterHeaderPattern || '';
+        patInp.style.display = masterSel.value === '' ? 'block' : 'none';
+        patInp.addEventListener('input', rvDebouncedCheckColumns);
+
+        const lblHidden = document.createElement('input');
+        lblHidden.type = 'hidden';
+        lblHidden.className = 'js-rv-lbl';
+        lblHidden.value = label || '';
+
+        stuSel.addEventListener('change', () => {
+          const found = (rvTplMeta.columns || []).find(c => c.letter === stuSel.value);
+          if (found && found.header) {
+            const shortLbl = found.header.split(/[:(]/)[0].trim() || found.header;
+            lblHidden.value = shortLbl;
+            if (!patInp.value.trim()) patInp.value = `{{Prefix}} ${shortLbl}`;
+          }
+          rvSaveSettings();
+          rvCheckColumns(false);
+        });
+
+        masterSel.addEventListener('change', () => {
+          patInp.style.display = masterSel.value === '' ? 'block' : 'none';
+          rvSaveSettings();
+          rvCheckColumns(false);
+        });
+
+        bot.appendChild(arrow);
+        bot.appendChild(masterSel);
+        bot.appendChild(patInp);
+        bot.appendChild(lblHidden);
+
+        row.appendChild(top);
+        row.appendChild(bot);
+        box.appendChild(row);
+      }
+
+      function rvRefreshPullRowDropdowns() {
+        document.querySelectorAll('#rv-pullRows .rv-pull-row').forEach(r => {
+          const stuSel = r.querySelector('.js-rv-scol');
+          const masterSel = r.querySelector('.js-rv-mcol');
+          const patInp = r.querySelector('.js-rv-pat');
+          if (stuSel) rvPopulateStudentColSelect(stuSel, stuSel.value, false);
+          if (masterSel) {
+            rvPopulateMasterColSelect(masterSel, masterSel.value, { allowNone: false });
+            if (patInp) patInp.style.display = masterSel.value === '' ? 'block' : 'none';
+          }
+        });
+      }
+
+      function rvCollectPullItems() {
+        return Array.from(document.querySelectorAll('#rv-pullRows .rv-pull-row'))
+          .map(r => {
+            const stuSel = r.querySelector('.js-rv-scol');
+            const found = (rvTplMeta.columns || []).find(c => c.letter === stuSel.value);
+            const fallbackLabel = found ? found.header.split(/[:(]/)[0].trim() : `Col ${stuSel.value}`;
+            return {
+              studentCol: (stuSel.value || '').trim().toUpperCase(),
+              label: (r.querySelector('.js-rv-lbl').value || fallbackLabel).trim(),
+              masterCol: (r.querySelector('.js-rv-mcol').value || '').trim().toUpperCase(),
+              masterHeaderPattern: (r.querySelector('.js-rv-pat').value || '').trim()
+            };
+          })
+          .filter(it => it.studentCol);
+      }
+
+      function rvGetActiveStudentSheetName() {
+        const sel = document.getElementById('rv-studentTabSelect');
+        if (sel.value === '__CUSTOM__' || !sel.value) {
+          return document.getElementById('rv-studentSheetName').value.trim();
+        }
+        return sel.value;
+      }
+
+      function rvSyncFixedCellVisibility() {
+        const isFixed = document.getElementById('rv-weekRowSelect').value === '__FIXED_CELL__';
+        document.getElementById('rv-studentFeedbackCell').style.display = isFixed ? 'block' : 'none';
+        document.getElementById('rv-studentFeedbackCol').style.display = isFixed ? 'none' : 'block';
+      }
+
+      function rvCollectConfig() {
+        const dpVal = document.getElementById('rv-datePushedMasterCol').value;
+        const isFixed = document.getElementById('rv-weekRowSelect').value === '__FIXED_CELL__';
+        return {
+          reviewMode: rvCurrentMode,
+          refCols: rvCollectRefCols(),
+          masterSheetName: document.getElementById('rv-masterSheet').value,
+          headerRow: parseInt(document.getElementById('rv-headerRow').value, 10) || 1,
+          startRow: parseInt(document.getElementById('rv-startRow').value, 10) || 2,
+          endRow: document.getElementById('rv-endRow').value.trim(),
+          nameCol: document.getElementById('rv-nameCol').value,
+          workbookCol: document.getElementById('rv-workbookCol').value,
+          filterCol: document.getElementById('rv-filterCol').value,
+          filterOp: document.getElementById('rv-filterOp').value,
+          filterValue: document.getElementById('rv-filterValue').value,
+          filter2Col: document.getElementById('rv-filter2Col').value,
+          filter2Op: document.getElementById('rv-filter2Op').value,
+          filter2Value: document.getElementById('rv-filter2Value').value,
+          selectedOnly: document.getElementById('rv-selectedOnly').checked,
+          studentSheetName: rvGetActiveStudentSheetName(),
+          templateHeaderRow: parseInt(document.getElementById('rv-tplHeaderRow').value, 10) || 1,
+          matchCol: document.getElementById('rv-matchColSelect').value || 'A',
+          weekLabel: isFixed ? '' : document.getElementById('rv-weekLabel').value.trim(),
+          studentFeedbackCell: isFixed ? document.getElementById('rv-studentFeedbackCell').value.trim().toUpperCase() : '',
+          masterPrefix: document.getElementById('rv-masterPrefix').value.trim(),
+          pullItems: rvCollectPullItems(),
+          feedbackMasterCol: document.getElementById('rv-feedbackMasterCol').value || '',
+          feedbackHeaderPattern: document.getElementById('rv-feedbackPattern').value.trim() || '{{Prefix}} Feedback',
+          studentFeedbackCol: document.getElementById('rv-studentFeedbackCol').value || 'D',
+          writeMode: document.getElementById('rv-writeMode').value || 'overwrite',
+          studentDateCol: document.getElementById('rv-studentDateCol').value || '',
+          datePushedMasterCol: dpVal === '__NONE__' ? '' : dpVal,
+          datePushedHeaderPattern: dpVal === '' ? document.getElementById('rv-datePushedPattern').value.trim() : ''
+        };
+      }
+
+      async function rvSaveSettings() {
+        const cfg = rvCollectConfig();
+        updateAllSummaryBadges();
+        presetUpdateDirtyState('review');
+        try {
+          await callBackend('saveReviewSettings', cfg);
+        } catch (_) {}
+      }
+
+      async function rvLoadTemplateMeta(forceMsg) {
+        const requestedTab = rvGetActiveStudentSheetName();
+        const matchCol = document.getElementById('rv-matchColSelect').value || 'A';
+        const templateHeaderRow = parseInt(document.getElementById('rv-tplHeaderRow').value, 10) || 1;
+        try {
+          const meta = await callBackend('getReviewTemplateTabMetadata', {
+            studentSheetName: requestedTab,
+            matchCol: matchCol,
+            templateHeaderRow: templateHeaderRow
+          });
+          rvTplMeta = meta || { hasTemplate: false, tabs: [], selectedTab: '', columns: [], rowLabels: [] };
+
+          const tabSel = document.getElementById('rv-studentTabSelect');
+          const customInp = document.getElementById('rv-studentSheetName');
+          tabSel.innerHTML = '';
+
+          if (rvTplMeta.hasTemplate && rvTplMeta.tabs.length > 0) {
+            rvTplMeta.tabs.forEach(t => {
+              const opt = document.createElement('option');
+              opt.value = t.name;
+              opt.text = t.name;
+              tabSel.appendChild(opt);
+            });
+            const custOpt = document.createElement('option');
+            custOpt.value = '__CUSTOM__';
+            custOpt.text = '(Type custom tab name...)';
+            tabSel.appendChild(custOpt);
+
+            const matchTab = rvTplMeta.tabs.find(t => t.name.toLowerCase() === requestedTab.toLowerCase());
+            if (matchTab) {
+              tabSel.value = matchTab.name;
+              customInp.value = matchTab.name;
+              customInp.style.display = 'none';
+            } else if (requestedTab) {
+              tabSel.value = '__CUSTOM__';
+              customInp.value = requestedTab;
+              customInp.style.display = 'block';
+            } else {
+              tabSel.value = rvTplMeta.selectedTab || rvTplMeta.tabs[0].name;
+              customInp.value = tabSel.value;
+              customInp.style.display = 'none';
+            }
+          } else {
+            const opt = document.createElement('option');
+            opt.value = '__CUSTOM__';
+            opt.text = '(No template in Settings — type tab name)';
+            tabSel.appendChild(opt);
+            tabSel.value = '__CUSTOM__';
+            customInp.style.display = 'block';
+          }
+
+          rvPopulateStudentColSelect(document.getElementById('rv-matchColSelect'), matchCol, false);
+          rvPopulateStudentColSelect(
+            document.getElementById('rv-studentFeedbackCol'),
+            document.getElementById('rv-studentFeedbackCol').value || 'D',
+            false
+          );
+          rvPopulateStudentColSelect(
+            document.getElementById('rv-studentDateCol'),
+            document.getElementById('rv-studentDateCol').value || '',
+            true
+          );
+
+          const rowSel = document.getElementById('rv-weekRowSelect');
+          const weekInp = document.getElementById('rv-weekLabel');
+          const cellInp = document.getElementById('rv-studentFeedbackCell');
+          const curWeek = weekInp.value.trim();
+          const curFixed = cellInp.value.trim();
+          rowSel.innerHTML = '<option value="">-- Pick row from template --</option>';
+          const fixedRowOpt = document.createElement('option');
+          fixedRowOpt.value = '__FIXED_CELL__';
+          fixedRowOpt.text = '★ Fixed cell (e.g. A2)';
+          rowSel.appendChild(fixedRowOpt);
+          (rvTplMeta.rowLabels || []).forEach(lbl => {
+            const opt = document.createElement('option');
+            opt.value = lbl;
+            opt.text = lbl;
+            rowSel.appendChild(opt);
+          });
+          const customRowOpt = document.createElement('option');
+          customRowOpt.value = '__CUSTOM__';
+          customRowOpt.text = '(Type custom row label...)';
+          rowSel.appendChild(customRowOpt);
+
+          if (curFixed) {
+            rowSel.value = '__FIXED_CELL__';
+            weekInp.style.display = 'none';
+          } else if (curWeek && (rvTplMeta.rowLabels || []).includes(curWeek)) {
+            rowSel.value = curWeek;
+            weekInp.style.display = 'none';
+          } else if (curWeek) {
+            rowSel.value = '__CUSTOM__';
+            weekInp.style.display = 'block';
+          } else if ((rvTplMeta.rowLabels || []).length === 0) {
+            rowSel.value = '__CUSTOM__';
+            weekInp.style.display = 'block';
+          } else {
+            weekInp.style.display = 'none';
+          }
+          rvSyncFixedCellVisibility();
+
+          rvRefreshPullRowDropdowns();
+          if (forceMsg) {
+            document.getElementById('rv-status').innerHTML = rvTplMeta.hasTemplate
+              ? `<span style="color:#137333;">Loaded ${rvTplMeta.columns.length} col(s) &amp; ${rvTplMeta.rowLabels.length} row(s) from template.</span>`
+              : '<span style="color:#b06000;">Set your Student Template Workbook in ⚙ Settings to auto-load dropdowns.</span>';
+          }
+        } catch (err) {
+          if (forceMsg) {
+            document.getElementById('rv-status').innerHTML = `<span style="color:#c5221f;">Template load error: ${escapeHtml(err.message)}</span>`;
+          }
+        }
+      }
+
+      async function rvLoadColumns(savedOverride, { resetForNewSheet = false } = {}) {
+        const sheetName = document.getElementById('rv-masterSheet').value;
+        const headerRow = document.getElementById('rv-headerRow').value || 1;
+        if (!sheetName) return;
+        try {
+          const cols = await fetchSheetColumnsCached(sheetName, headerRow, { forceRefresh: resetForNewSheet });
+          rvMasterCols = cols;
+          const saved = savedOverride || {};
+          const curName = resetForNewSheet ? '' : (saved.nameCol || document.getElementById('rv-nameCol').value);
+          const curWb = resetForNewSheet ? '' : (saved.workbookCol || document.getElementById('rv-workbookCol').value);
+
+          populateColSelect(document.getElementById('rv-nameCol'), cols, {
+            includeNone: false,
+            selectedValue: curName || guessColumnLetter(cols, /name|student/i, 0)
+          });
+          populateColSelect(document.getElementById('rv-workbookCol'), cols, {
+            includeNone: false,
+            allowRoster: true,
+            selectedValue:
+              curWb ||
+              rosterFallbackIfConfigured(
+                sheetName,
+                guessColumnLetter(cols, /workbook|wkbk|tracker|sheet.*(?:id|url|link)|file.*(?:id|url|link)/i)
+              ) ||
+              guessColumnLetter(cols, /workbook/i, 1)
+          });
+
+          const curFbMaster = resetForNewSheet
+            ? ''
+            : (saved.feedbackMasterCol !== undefined ? saved.feedbackMasterCol : document.getElementById('rv-feedbackMasterCol').value);
+          rvPopulateMasterColSelect(document.getElementById('rv-feedbackMasterCol'), curFbMaster, { allowNone: false });
+
+          const savedDpVal =
+            saved.datePushedMasterCol
+              ? saved.datePushedMasterCol
+              : (saved.datePushedHeaderPattern ? '' : '__NONE__');
+          const curDpMaster = resetForNewSheet
+            ? '__NONE__'
+            : (saved.datePushedMasterCol !== undefined || saved.datePushedHeaderPattern !== undefined
+              ? savedDpVal
+              : document.getElementById('rv-datePushedMasterCol').value || '__NONE__');
+          rvPopulateMasterColSelect(document.getElementById('rv-datePushedMasterCol'), curDpMaster, { allowNone: true });
+
+          rvSyncFeedbackPatternVisibility();
+          rvRefreshPullRowDropdowns();
+          rvRefreshRefColDropdowns();
+          populateFilterPair('rv', cols, saved, resetForNewSheet);
+          updateAllSummaryBadges();
+        } catch (_) {}
+      }
+
+      async function rvApplyConfig(cfg) {
+        const s = cfg || {};
+        const sheetSel = document.getElementById('rv-masterSheet');
+        if (s.masterSheetName && Array.from(sheetSel.options).some(o => o.value === s.masterSheetName)) {
+          sheetSel.value = s.masterSheetName;
+        }
+        if (s.headerRow) document.getElementById('rv-headerRow').value = s.headerRow;
+        if (s.startRow) document.getElementById('rv-startRow').value = s.startRow;
+        document.getElementById('rv-endRow').value = s.endRow || '';
+        document.getElementById('rv-selectedOnly').checked = Boolean(s.selectedOnly);
+        document.getElementById('rv-studentSheetName').value = s.studentSheetName || '';
+        document.getElementById('rv-tplHeaderRow').value = s.templateHeaderRow || 1;
+        document.getElementById('rv-weekLabel').value = s.weekLabel || '';
+        document.getElementById('rv-studentFeedbackCell').value = s.studentFeedbackCell || '';
+        document.getElementById('rv-masterPrefix').value = s.masterPrefix || '';
+        document.getElementById('rv-feedbackPattern').value = s.feedbackHeaderPattern || '{{Prefix}} Feedback';
+        document.getElementById('rv-writeMode').value = s.writeMode || 'overwrite';
+        document.getElementById('rv-datePushedPattern').value = s.datePushedHeaderPattern || '';
+
+        // Pre-seed select values before template metadata loads
+        rvPopulateStudentColSelect(document.getElementById('rv-matchColSelect'), s.matchCol || 'A', false);
+        rvPopulateStudentColSelect(document.getElementById('rv-studentFeedbackCol'), s.studentFeedbackCol || 'D', false);
+        rvPopulateStudentColSelect(document.getElementById('rv-studentDateCol'), s.studentDateCol || '', true);
+
+        await rvLoadColumns(s);
+
+        const pullBox = document.getElementById('rv-pullRows');
+        pullBox.innerHTML = '';
+        const items =
+          Array.isArray(s.pullItems) && s.pullItems.length > 0
+            ? s.pullItems
+            : [
+                { studentCol: 'B', label: 'Reflection', masterHeaderPattern: '{{Prefix}} Reflection', masterCol: '' },
+                { studentCol: 'C', label: 'Plan', masterHeaderPattern: '{{Prefix}} Plan', masterCol: '' }
+              ];
+        items.forEach(it => rvAddPullRow(it.studentCol, it.label, it.masterHeaderPattern, it.masterCol || ''));
+
+        const refBox = document.getElementById('rv-refColRows');
+        refBox.innerHTML = '';
+        if (Array.isArray(s.refCols) && s.refCols.length > 0) {
+          s.refCols.forEach(col => rvAddRefColRow(col));
+        }
+
+        rvSetMode(s.reviewMode || 'pull_review', { skipSave: true });
+        if (lastActiveTab === 'review') {
+          rvTemplateMetaLoaded = true;
+          await rvLoadTemplateMeta(false);
+          await rvCheckColumns(false);
+        } else {
+          rvTemplateMetaLoaded = false;
+        }
+      }
+
+      let rvTemplateMetaLoaded = false;
+      function rvEnsureTemplateMetaLoaded() {
+        if (rvTemplateMetaLoaded) return;
+        rvTemplateMetaLoaded = true;
+        rvLoadTemplateMeta(false).then(() => rvCheckColumns(false)).catch(() => {});
+      }
+
+      async function rvInit(boot) {
+        try {
+          let info, saved;
+          if (boot && boot.sheetInfo && boot.saved) {
+            info = boot.sheetInfo;
+            saved = boot.saved.review || {};
+          } else {
+            [info, saved] = await Promise.all([
+              callBackend('getSheetInfo'),
+              callBackend('getSavedReviewSettings')
+            ]);
+          }
+          const sel = document.getElementById('rv-masterSheet');
+          sel.innerHTML = '';
+          (info.sheets || []).forEach(name => {
+            const opt = document.createElement('option');
+            opt.value = name;
+            opt.text = name;
+            sel.appendChild(opt);
+          });
+          if (info.activeSheet) sel.value = info.activeSheet;
+          await rvApplyConfig(saved || {});
+        } catch (err) {
+          document.getElementById('rv-status').textContent = 'Init error: ' + err.message;
+        }
+      }
+
+      function rvDebouncedCheckColumns() {
+        clearTimeout(rvCheckTimer);
+        rvCheckTimer = setTimeout(() => {
+          rvSaveSettings();
+          rvCheckColumns(false);
+        }, 280);
+      }
+
+      async function rvCheckColumns(createMissing) {
+        const previewEl = document.getElementById('rv-colPreview');
+        const cfg = rvCollectConfig();
+        const isFixed = Boolean(cfg.studentFeedbackCell);
+        if (!cfg.weekLabel && !isFixed && !cfg.feedbackMasterCol && !cfg.masterPrefix) {
+          previewEl.innerHTML = 'Pick a <strong>Week / Row</strong> or <strong>Master Feedback Col</strong> to preview.';
+          return null;
+        }
+        try {
+          const res = await callBackend('ensureReviewColumns', Object.assign({}, cfg, { createMissing: Boolean(createMissing) }));
+          const lines = [];
+          if (cfg.reviewMode !== 'review_push') {
+            (res.pullCols || []).forEach(c => {
+              const badge = c.exists
+                ? `<span style="color:#137333;font-weight:700;">Col ${escapeHtml(c.masterCol)} &#x2713;</span>`
+                : `<span style="color:#b06000;font-weight:600;">will create</span>`;
+              lines.push(`<div>&#x2193; <strong>${escapeHtml(c.headerName)}</strong> (${escapeHtml(c.studentCol)}) &rarr; ${badge}</div>`);
+            });
+          }
+          if (res.feedbackCol) {
+            const c = res.feedbackCol;
+            const badge = c.exists
+              ? `<span style="color:#137333;font-weight:700;">Col ${escapeHtml(c.masterCol)} &#x2713;</span>`
+              : `<span style="color:#b06000;font-weight:600;">will create</span>`;
+            const targetDest = isFixed ? `Cell ${escapeHtml(cfg.studentFeedbackCell)}` : `Stu ${escapeHtml(cfg.studentFeedbackCol)}`;
+            lines.push(`<div>&#x2191; <strong>${escapeHtml(c.headerName)}</strong> &rarr; ${targetDest} (${badge})</div>`);
+          }
+          if (res.datePushedCol) {
+            const c = res.datePushedCol;
+            const badge = c.exists
+              ? `<span style="color:#137333;font-weight:700;">Col ${escapeHtml(c.masterCol)} &#x2713;</span>`
+              : `<span style="color:#b06000;font-weight:600;">will create</span>`;
+            lines.push(`<div>&#x1F4C5; <strong>${escapeHtml(c.headerName)}</strong> (${badge})</div>`);
+          }
+          previewEl.innerHTML = lines.join('') || 'Ready to open Review Deck.';
+          if (createMissing && res.createdCount > 0) {
+            document.getElementById('rv-status').innerHTML = `<span style="color:#137333;">Created ${res.createdCount} column(s) on ${escapeHtml(cfg.masterSheetName)}.</span>`;
+          }
+          return res;
+        } catch (err) {
+          previewEl.innerHTML = `<span style="color:#c5221f;">${escapeHtml(err.message)}</span>`;
+          return null;
+        }
+      }
+
+      async function rvRunPull() {
+        const cfg = rvCollectConfig();
+        const statusDiv = document.getElementById('rv-status');
+        if (!cfg.weekLabel || !cfg.studentSheetName) {
+          statusDiv.innerHTML = '<span style="color:#c5221f;">Enter both Week / Match Label and Student Tab Name first.</span>';
+          return;
+        }
+
+        await withPanelLock('#tab-review', async () => {
+          statusDiv.innerHTML = 'Preparing columns &amp; scanning students…';
+          const preview = await callBackend('previewReviewTargets', Object.assign({}, cfg, { createMissing: true }));
+          await rvCheckColumns(false);
+          const targets = preview.targets || [];
+          const pullCols = (preview.columns && preview.columns.pullCols) || [];
+
+          if (targets.length === 0) {
+            statusDiv.innerHTML = `<span style="color:#b06000;">${escapeHtml(preview.diagnostic || 'No matching students found.')}</span>`;
+            return;
+          }
+          if (pullCols.length === 0) {
+            statusDiv.innerHTML = '<span style="color:#c5221f;">Add at least one Pull Cell first.</span>';
+            return;
+          }
+
+          await runChunkedBatchWithProgress({
+            items: targets,
+            chunkSize: 4,
+            statusDiv: statusDiv,
+            panelSelector: '#tab-review',
+            actionLabel: `Pulling ${cfg.weekLabel}`,
+            doneVerb: 'Processed',
+            formatItemLabel: t => `Row ${t.row} (${t.name})`,
+            processChunk: chunk =>
+              callBackend('pullReviewStudentChunk', {
+                students: chunk,
+                masterSheetName: cfg.masterSheetName,
+                studentSheetName: cfg.studentSheetName,
+                matchCol: cfg.matchCol,
+                weekLabel: cfg.weekLabel,
+                pullCols: pullCols
+              })
+          });
+        });
+      }
+
+      async function rvOpenDeck() {
+        const cfg = rvCollectConfig();
+        const statusDiv = document.getElementById('rv-status');
+        if (cfg.reviewMode !== 'review_push' && !cfg.weekLabel) {
+          statusDiv.innerHTML = '<span style="color:#c5221f;">Pick a Week / Row first.</span>';
+          return;
+        }
+        if (cfg.reviewMode === 'review_push' && !cfg.feedbackMasterCol && !cfg.weekLabel && !cfg.masterPrefix) {
+          statusDiv.innerHTML = '<span style="color:#c5221f;">Pick a Master Feedback column (or Week / Prefix) first.</span>';
+          return;
+        }
+        await withPanelLock('#tab-review', async () => {
+          statusDiv.innerHTML = 'Opening Review Deck…';
+          try {
+            await callBackend('openReviewDeckDialog', cfg);
+            await rvCheckColumns(false);
+            statusDiv.innerHTML = `<span style="color:#137333;">Review Deck opened for ${escapeHtml(cfg.weekLabel)}.</span>`;
+          } catch (err) {
+            statusDiv.innerHTML = `<span style="color:#c5221f;">Error: ${escapeHtml(err.message)}</span>`;
+          }
+        });
+      }
+
+      async function rvRunPush() {
+        const cfg = rvCollectConfig();
+        const statusDiv = document.getElementById('rv-status');
+        const hasFixed = /^[A-Z]{1,3}\d+$/.test(cfg.studentFeedbackCell || '');
+        if (!cfg.studentSheetName || (!hasFixed && (!cfg.weekLabel || !cfg.studentFeedbackCol))) {
+          statusDiv.innerHTML = '<span style="color:#c5221f;">Pick a Student Tab and either a Week/Row + Column or a Fixed Cell (e.g. A2) first.</span>';
+          return;
+        }
+
+        await withPanelLock('#tab-review', async () => {
+          statusDiv.innerHTML = 'Scanning students for feedback to push…';
+          const preview = await callBackend('previewReviewTargets', Object.assign({}, cfg, { createMissing: true }));
+          const targets = preview.targets || [];
+          const fbCol = preview.columns && preview.columns.feedbackCol;
+          const dateCol = preview.columns && preview.columns.datePushedCol;
+
+          if (targets.length === 0) {
+            statusDiv.innerHTML = `<span style="color:#b06000;">${escapeHtml(preview.diagnostic || 'No matching students found.')}</span>`;
+            return;
+          }
+          if (!fbCol || !fbCol.colIndex) {
+            statusDiv.innerHTML = '<span style="color:#c5221f;">Feedback column not found.</span>';
+            return;
+          }
+
+          await runChunkedBatchWithProgress({
+            items: targets,
+            chunkSize: 4,
+            statusDiv: statusDiv,
+            panelSelector: '#tab-review',
+            actionLabel: `Pushing ${hasFixed ? cfg.studentFeedbackCell : cfg.weekLabel} Feedback`,
+            doneVerb: 'Processed',
+            formatItemLabel: t => `Row ${t.row} (${t.name})`,
+            processChunk: chunk =>
+              callBackend('pushReviewStudentChunk', {
+                students: chunk,
+                masterSheetName: cfg.masterSheetName,
+                feedbackColIndex: fbCol.colIndex,
+                datePushedColIndex: dateCol ? dateCol.colIndex : null,
+                studentSheetName: cfg.studentSheetName,
+                matchCol: cfg.matchCol,
+                weekLabel: cfg.weekLabel,
+                studentFeedbackCol: cfg.studentFeedbackCol,
+                studentFeedbackCell: cfg.studentFeedbackCell,
+                studentDateCol: cfg.studentDateCol,
+                writeMode: cfg.writeMode
+              })
+          });
+        });
+      }
+
+      async function initAllTabs() {
+        showSidebarLoader('Preparing your workspace…');
+        setLoaderStep(1);
+        try {
+          Object.keys(sheetHeadersCache).forEach(k => delete sheetHeadersCache[k]);
+          Object.keys(sharedTemplateSheetsCache).forEach(k => delete sharedTemplateSheetsCache[k]);
+          rvTemplateMetaLoaded = false;
+
+          // Single-call bootstrap (replaces ~14 individual startup RPCs!)
+          let boot = null;
+          try {
+            boot = await callBackend('getSidebarBootstrapData');
+          } catch (_) {}
+
+          if (boot) {
+            if (boot.allPresets) presetState = boot.allPresets;
+            if (boot.activeSheetHeaders && boot.activeSheetHeaders.sheetName) {
+              const hKey = `${boot.activeSheetHeaders.sheetName}::${boot.activeSheetHeaders.headerRow || 1}`;
+              sheetHeadersCache[hKey] = boot.activeSheetHeaders.columns || [];
+            }
+            await cfgInit(boot);
+          } else {
+            await Promise.allSettled([cfgInit(), presetInitAll()]);
+          }
+
+          setLoaderStep(2);
+          showSidebarLoader('Loading columns for all tabs…');
+          await Promise.allSettled([
+            genInit(boot),
+            rvInit(boot),
+            fbInit(boot),
+            csInit(boot),
+            emInit(boot),
+            colInit(boot)
+          ]);
+          try { updateAllSummaryBadges(); } catch (e) {}
+          try { presetRenderAll(); } catch (e) {}
+          try { emPopulatePreSyncCalDropdown(); } catch (e) {}
+          setLoaderStep(3);
+          showSidebarLoader('Ready!');
+        } finally {
+          setTimeout(hideSidebarLoader, 140);
+        }
+        // Load Daily Auto-Reminders state in the background so trigger checks never block the UI
+        schInit().catch(() => {});
+      }
+
+      function bootSidebar() {
+        try {
+          try {
+            const savedTab = localStorage.getItem('wbTools.lastActiveTab');
+            if (savedTab && VALID_TABS.includes(savedTab)) {
+              switchTab(savedTab);
+            }
+          } catch (e) {}
+          initHelpTooltips();
+          presetWireEvents();
+          initAllTabs();
+        } catch (e) {
+          hideSidebarLoader();
+        }
+      }
+
+      if (document.readyState === 'loading') {
+        window.addEventListener('DOMContentLoaded', () => {
+          bootSidebar();
+          wireSidebarEvents();
+        });
+      } else {
+        bootSidebar();
+        wireSidebarEvents();
+      }
+
+      function wireSidebarEvents() {
+
+        // Course Defaults — Central Roster Sheet
+        document.getElementById('cfg-rosterSheetName').addEventListener('change', () => cfgLoadRosterColumns());
+        document.getElementById('cfg-rosterHeaderRow').addEventListener('change', () => cfgLoadRosterColumns());
+
+        // Review (Weekly Round-Trip)
+        document.getElementById('rv-masterSheet').addEventListener('change', async () => {
+          await rvLoadColumns(null, { resetForNewSheet: true });
+          rvSaveSettings();
+          rvCheckColumns(false);
+        });
+        document.getElementById('rv-headerRow').addEventListener('change', async () => {
+          await rvLoadColumns(null, { resetForNewSheet: true });
+          rvSaveSettings();
+          rvCheckColumns(false);
+        });
+        document.getElementById('rv-studentTabSelect').addEventListener('change', async e => {
+          const customInp = document.getElementById('rv-studentSheetName');
+          if (e.target.value === '__CUSTOM__') {
+            customInp.style.display = 'block';
+            customInp.focus();
+          } else {
+            customInp.value = e.target.value;
+            customInp.style.display = 'none';
+            await rvLoadTemplateMeta(false);
+          }
+          rvSaveSettings();
+          rvCheckColumns(false);
+        });
+        document.getElementById('rv-matchColSelect').addEventListener('change', async () => {
+          await rvLoadTemplateMeta(false);
+          rvSaveSettings();
+          rvCheckColumns(false);
+        });
+        document.getElementById('rv-tplHeaderRow').addEventListener('change', async () => {
+          await rvLoadTemplateMeta(false);
+          rvSaveSettings();
+        });
+        document.getElementById('rv-weekRowSelect').addEventListener('change', e => {
+          const weekInp = document.getElementById('rv-weekLabel');
+          const cellInp = document.getElementById('rv-studentFeedbackCell');
+          rvSyncFixedCellVisibility();
+          if (e.target.value === '__FIXED_CELL__') {
+            weekInp.style.display = 'none';
+            cellInp.focus();
+            rvSaveSettings();
+            rvCheckColumns(false);
+            return;
+          }
+          if (e.target.value === '__CUSTOM__') {
+            weekInp.style.display = 'block';
+            weekInp.focus();
+            return;
+          }
+          weekInp.style.display = 'none';
+          if (!e.target.value) return;
+          weekInp.value = e.target.value;
+          const prefixEl = document.getElementById('rv-masterPrefix');
+          prefixEl.value = rvSuggestPrefixFromRow(e.target.value, prefixEl.value);
+          rvSaveSettings();
+          rvCheckColumns(false);
+        });
+        document.getElementById('rv-studentFeedbackCell').addEventListener('input', rvDebouncedCheckColumns);
+        ['rv-feedbackMasterCol', 'rv-datePushedMasterCol'].forEach(id => {
+          document.getElementById(id).addEventListener('change', () => {
+            rvSyncFeedbackPatternVisibility();
+            rvSaveSettings();
+            rvCheckColumns(false);
+          });
+        });
+        ['rv-filterCol', 'rv-filterOp', 'rv-filter2Col', 'rv-filter2Op'].forEach(id => {
+          document.getElementById(id).addEventListener('change', rvSyncFilterVisibility);
+        });
+        ['rv-weekLabel', 'rv-masterPrefix', 'rv-feedbackPattern', 'rv-datePushedPattern'].forEach(id => {
+          document.getElementById(id).addEventListener('input', rvDebouncedCheckColumns);
+        });
+        document.getElementById('tab-review').addEventListener('change', e => {
+          if (
+            e.target &&
+            e.target.matches('input, select') &&
+            !e.target.closest('.preset-wrap') &&
+            e.target.id !== 'rv-masterSheet' &&
+            e.target.id !== 'rv-headerRow' &&
+            e.target.id !== 'rv-studentTabSelect' &&
+            e.target.id !== 'rv-matchColSelect' &&
+            e.target.id !== 'rv-tplHeaderRow' &&
+            e.target.id !== 'rv-weekRowSelect' &&
+            e.target.id !== 'rv-feedbackMasterCol' &&
+            e.target.id !== 'rv-datePushedMasterCol'
+          ) {
+            rvSaveSettings();
+            rvCheckColumns(false);
+          }
+        });
+
+        // Generator
+        document.getElementById('gen-sheetName').addEventListener('change', async () => {
+          await genLoadColumns(null, { resetForNewSheet: true });
+          genSaveSettings();
+        });
+        document.getElementById('gen-headerRow').addEventListener('change', async () => {
+          await genLoadColumns(null, { resetForNewSheet: true });
+          genSaveSettings();
+        });
+        ['gen-filterCol', 'gen-filterOp', 'gen-filter2Col', 'gen-filter2Op'].forEach(id => {
+          document.getElementById(id).addEventListener('change', genSyncFilterVisibility);
+        });
+        document.getElementById('tab-generator').addEventListener('change', e => {
+          if (
+            e.target &&
+            e.target.matches('input, select') &&
+            !e.target.closest('.preset-wrap') &&
+            e.target.id !== 'gen-sheetName' &&
+            e.target.id !== 'gen-headerRow'
+          ) {
+            genSaveSettings();
+          }
+        });
+
+        // Feedback
+        document.getElementById('fb-studentSheetSelect').addEventListener('change', async () => {
+          await fbLoadColumns(null, { resetForNewSheet: true });
+          fbSaveSettings();
+        });
+        document.getElementById('fb-headerRow').addEventListener('change', async () => {
+          await fbLoadColumns(null, { resetForNewSheet: true });
+          fbSaveSettings();
+        });
+        ['fb-filterCol', 'fb-filterOp', 'fb-filter2Col', 'fb-filter2Op'].forEach(id => {
+          document.getElementById(id).addEventListener('change', fbSyncFilterVisibility);
+        });
+        document.getElementById('tab-feedback').addEventListener('change', e => {
+          if (
+            e.target &&
+            e.target.matches('input, select') &&
+            !e.target.closest('.preset-wrap') &&
+            e.target.id !== 'fb-templateSheetSelect' &&
+            e.target.id !== 'fb-studentSheetSelect' &&
+            e.target.id !== 'fb-headerRow'
+          ) {
+            fbSaveSettings();
+          }
+        });
+        document.getElementById('fb-templateSheetSelect').addEventListener('change', e => {
+          if (!e.target.value) return;
+          try {
+            const parsed = JSON.parse(e.target.value);
+            document.getElementById('fb-targetSheetName').value = parsed.name;
+            document.getElementById('fb-targetGid').value = parsed.id;
+            fbSaveSettings();
+          } catch (err) {}
+        });
+
+        // Copy Sheet
+        document.getElementById('cs-studentSheetSelect').addEventListener('change', async () => {
+          await csLoadColumns(null, { resetForNewSheet: true });
+          csSaveSettings();
+        });
+        document.getElementById('cs-headerRow').addEventListener('change', async () => {
+          await csLoadColumns(null, { resetForNewSheet: true });
+          csSaveSettings();
+        });
+        ['cs-filterCol', 'cs-filterOp', 'cs-filter2Col', 'cs-filter2Op'].forEach(id => {
+          document.getElementById(id).addEventListener('change', csSyncFilterVisibility);
+        });
+        document.getElementById('tab-copysheet').addEventListener('change', e => {
+          if (
+            e.target &&
+            e.target.matches('input, select') &&
+            !e.target.closest('.preset-wrap') &&
+            !e.target.closest('#cs-sheetChecklist') &&
+            e.target.id !== 'cs-studentSheetSelect' &&
+            e.target.id !== 'cs-headerRow'
+          ) {
+            csSaveSettings();
+          }
+        });
+
+        // Email
+        document.getElementById('em-sheetName').addEventListener('change', async () => {
+          await emLoadColumns(null, { resetForNewSheet: true });
+          emSaveSettings();
+        });
+        document.getElementById('em-headerRow').addEventListener('change', async () => {
+          await emLoadColumns(null, { resetForNewSheet: true });
+          emSaveSettings();
+        });
+        document.getElementById('em-insertColSelect').addEventListener('change', e => {
+          if (e.target.value) {
+            emInsertTokenIntoMessage(e.target.value);
+            e.target.value = '';
+          }
+        });
+        document.getElementById('em-saveAsDraft').addEventListener('change', () => {
+          emSyncDraftButtonLabel();
+          emSaveSettings();
+        });
+        document.getElementById('em-ctaMode').addEventListener('change', emSyncWorkbookButtonVisibility);
+        document.getElementById('em-workbookCol').addEventListener('change', emSyncWorkbookButtonVisibility);
+        document.getElementById('em-noThreadBehavior').addEventListener('change', emSyncReplyVisibility);
+        document.getElementById('em-dateCol').addEventListener('change', emSyncDateSentHint);
+        document.getElementById('em-badgeMode').addEventListener('change', emSyncBadgeModeVisibility);
+        ['em-filterCol', 'em-filterOp', 'em-filter2Col', 'em-filter2Op'].forEach(id => {
+          document.getElementById(id).addEventListener('change', emSyncFilterVisibility);
+        });
+        ['em-separator', 'em-defaultValueHeader'].forEach(id => {
+          document.getElementById(id).addEventListener('input', emUpdateAllSectionPreviews);
+        });
+        document.querySelectorAll('#tab-email input, #tab-email select, #tab-email textarea').forEach(el => {
+          if (
+            !el.closest('.preset-wrap') &&
+            !el.closest('#em-scheduleCard') &&
+            el.id !== 'em-sheetName' &&
+            el.id !== 'em-headerRow' &&
+            el.id !== 'em-saveAsDraft' &&
+            el.id !== 'em-insertColSelect'
+          ) {
+            el.addEventListener('change', emSaveSettings);
+          }
+        });
+
+        // Collect
+        document.getElementById('col-studentSheetSelect').addEventListener('change', async () => {
+          await colLoadColumns(null, { resetForNewSheet: true });
+          colSaveSettings();
+        });
+        document.getElementById('col-headerRow').addEventListener('change', async () => {
+          await colLoadColumns(null, { resetForNewSheet: true });
+          colSaveSettings();
+        });
+        document.getElementById('col-extractMode').addEventListener('change', () => {
+          colSyncModeVisibility();
+          colSaveSettings();
+        });
+        ['col-filterCol', 'col-filterOp', 'col-filter2Col', 'col-filter2Op'].forEach(id => {
+          document.getElementById(id).addEventListener('change', colSyncFilterVisibility);
+        });
+        document.getElementById('col-templateSheetSelect').addEventListener('change', e => {
+          if (!e.target.value) return;
+          try {
+            const parsed = JSON.parse(e.target.value);
+            document.getElementById('col-sourceSheetName').value = parsed.name;
+            document.getElementById('col-sourceGid').value = parsed.id;
+            colSaveSettings();
+          } catch (err) {}
+        });
+        document.getElementById('tab-collect').addEventListener('change', e => {
+          if (
+            e.target &&
+            e.target.matches('input, select') &&
+            !e.target.closest('.preset-wrap') &&
+            e.target.id !== 'col-studentSheetSelect' &&
+            e.target.id !== 'col-headerRow' &&
+            e.target.id !== 'col-extractMode' &&
+            e.target.id !== 'col-templateSheetSelect'
+          ) {
+            colSaveSettings();
+          }
+        });
+      }
+    </script>

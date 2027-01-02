@@ -736,7 +736,7 @@ function findPriorSentThread_(studentEmail, subjectQuery, lookbackDays) {
   let lastDateLabel = '';
   if (lastDate && !isNaN(lastDate.getTime())) {
     try {
-      lastDateLabel = Utilities.formatDate(lastDate, Session.getScriptTimeZone(), 'M/d');
+      lastDateLabel = Utilities.formatDate(lastDate, getWorkbookTimeZone_(), 'M/d');
     } catch (e) {
       lastDateLabel = `${lastDate.getMonth() + 1}/${lastDate.getDate()}`;
     }
@@ -759,7 +759,7 @@ function getTodayDateTokens_(dateObj) {
   let shortDay = '';
   let fullDay = '';
   try {
-    const tz = Session.getScriptTimeZone();
+    const tz = getWorkbookTimeZone_();
     shortDay = Utilities.formatDate(d, tz, 'M/d');
     fullDay = Utilities.formatDate(d, tz, 'MM/dd/yyyy');
   } catch (e) {

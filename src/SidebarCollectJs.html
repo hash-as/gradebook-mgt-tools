@@ -1,0 +1,716 @@
+    <script>
+      // ==================== TAB 5: COLLECT (WORKBOOKS & CALENDAR BOOKINGS) ====================
+      let colCurrentMode = 'workbooks';
+      let colLoadedColumns = [];
+
+      function colSyncEmailColRowVisibility() {
+        const isCal = colCurrentMode === 'calendar';
+        const isHealth = !isCal && document.getElementById('col-extractMode').value === 'health_check';
+        document.getElementById('col-idColRow').style.display = isCal ? 'none' : 'flex';
+        document.getElementById('col-emailColRow').style.display = isCal || isHealth ? 'flex' : 'none';
+      }
+
+      function colSwitchSubMode(mode) {
+        const isCal = mode === 'calendar';
+        colCurrentMode = isCal ? 'calendar' : 'workbooks';
+        document.getElementById('col-seg-workbooks').classList.toggle('active', !isCal);
+        document.getElementById('col-seg-calendar').classList.toggle('active', isCal);
+        document.getElementById('col-view-workbooks').style.display = isCal ? 'none' : 'block';
+        document.getElementById('col-view-calendar').style.display = isCal ? 'block' : 'none';
+        document.getElementById('col-footer-workbooks').style.display = isCal ? 'none' : 'flex';
+        document.getElementById('col-footer-calendar').style.display = isCal ? 'block' : 'none';
+        colSyncEmailColRowVisibility();
+        updateAllSummaryBadges();
+        presetRenderBar('collect');
+      }
+
+      function calDefaultDateStr(offsetDays) {
+        const d = new Date();
+        d.setDate(d.getDate() + offsetDays);
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        return `${y}-${m}-${day}`;
+      }
+
+      function colSyncFilterVisibility() {
+        syncFilterPair('col');
+      }
+
+      function colFilterSummary() {
+        return formatFilterSummary('col');
+      }
+
+      function colRefreshItemDeleteButtons() {
+        const rows = document.querySelectorAll('#col-itemsContainer .fb-item-row');
+        rows.forEach(row => {
+          const btn = row.querySelector('.map-del');
+          if (btn) btn.style.display = rows.length > 1 ? 'inline-block' : 'none';
+        });
+      }
+
+      function colAddItemRow(item = {}) {
+        const mode = document.getElementById('col-extractMode').value;
+        const container = document.getElementById('col-itemsContainer');
+        const row = document.createElement('div');
+        row.className = 'fb-item-row';
+
+        const srcInput = document.createElement('input');
+        srcInput.type = 'text';
+        srcInput.className = 'js-col-src';
+        srcInput.style.width = mode === 'match_row' ? '44px' : '56px';
+        srcInput.placeholder = mode === 'match_row' ? 'Val B' : 'Cell B5';
+        srcInput.title =
+          mode === 'match_row'
+            ? 'Student sheet column letter containing the value to pull (e.g. B)'
+            : 'Student sheet cell in A1 notation (e.g. B5)';
+        srcInput.value = mode === 'match_row' ? (item.sourceValueCol || 'B') : (item.sourceCell || '');
+
+        const arrow = document.createElement('span');
+        arrow.textContent = '→';
+
+        const destSel = document.createElement('select');
+        destSel.className = 'js-col-dest';
+        populateColSelect(destSel, colLoadedColumns, {
+          includeNone: true,
+          selectedValue: item.destCol || ''
+        });
+
+        const labelInput = document.createElement('input');
+        labelInput.type = 'text';
+        labelInput.className = 'js-col-label';
+        labelInput.style.width = '72px';
+        labelInput.style.textTransform = 'none';
+        labelInput.placeholder = 'Label (Opt)';
+        labelInput.title = 'Optional match label (blank = Destination header)';
+        labelInput.value = item.matchLabel || '';
+        labelInput.style.display = mode === 'match_row' ? 'block' : 'none';
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'map-del';
+        delBtn.textContent = '✕';
+        delBtn.title = 'Remove item';
+        delBtn.onclick = () => {
+          row.remove();
+          colRefreshItemDeleteButtons();
+          colSaveSettings();
+        };
+
+        row.appendChild(srcInput);
+        row.appendChild(arrow);
+        row.appendChild(destSel);
+        row.appendChild(labelInput);
+        row.appendChild(delBtn);
+        container.appendChild(row);
+        colRefreshItemDeleteButtons();
+      }
+
+      function colCollectItems() {
+        const mode = document.getElementById('col-extractMode').value;
+        return Array.from(document.querySelectorAll('#col-itemsContainer .fb-item-row')).map(row => {
+          const srcVal = row.querySelector('.js-col-src').value.trim().toUpperCase();
+          return {
+            destCol: row.querySelector('.js-col-dest').value,
+            sourceCell: mode === 'cell' ? srcVal : '',
+            sourceValueCol: mode === 'match_row' ? (srcVal || 'B') : 'B',
+            matchLabel: row.querySelector('.js-col-label').value.trim()
+          };
+        });
+      }
+
+      function colSyncModeVisibility() {
+        const mode = document.getElementById('col-extractMode').value;
+        const isMulti = mode === 'cell' || mode === 'match_row';
+        const isHealth = mode === 'health_check';
+        document.getElementById('col-multiItemsWrap').style.display = isMulti ? 'block' : 'none';
+        document.getElementById('col-healthFields').style.display = isHealth ? 'block' : 'none';
+        document.getElementById('col-sourceSheetSection').style.display = isMulti ? 'block' : 'none';
+        document.getElementById('col-matchRowFields').style.display = mode === 'match_row' ? 'block' : 'none';
+        document.getElementById('col-itemsHint').textContent =
+          mode === 'match_row'
+            ? 'Value Col → Destination Col (+ optional Match Label; blank uses Destination header).'
+            : 'Student Cell (e.g. B5) → Destination Col in your sheet (all pulled in 1 workbook open).';
+
+        document.querySelectorAll('#col-itemsContainer .fb-item-row').forEach(row => {
+          const srcInput = row.querySelector('.js-col-src');
+          const lblInput = row.querySelector('.js-col-label');
+          if (srcInput) {
+            srcInput.style.width = mode === 'match_row' ? '44px' : '56px';
+            srcInput.placeholder = mode === 'match_row' ? 'Val B' : 'Cell B5';
+          }
+          if (lblInput) lblInput.style.display = mode === 'match_row' ? 'block' : 'none';
+        });
+
+        colSyncEmailColRowVisibility();
+      }
+
+      async function colLoadColumns(savedOverride, { resetForNewSheet = false } = {}) {
+        const sheetName = document.getElementById('col-studentSheetSelect').value;
+        const headerRow = document.getElementById('col-headerRow').value || 1;
+        if (!sheetName) return;
+
+        try {
+          const cols = await fetchSheetColumnsCached(sheetName, headerRow, { forceRefresh: resetForNewSheet });
+          colLoadedColumns = cols;
+          const saved = savedOverride || {};
+          const curName = resetForNewSheet ? '' : (saved.studentNameCol || document.getElementById('col-nameCol').value);
+          const curId = resetForNewSheet ? '' : (saved.studentIdCol || document.getElementById('col-idCol').value);
+          const curEmail = resetForNewSheet
+            ? ''
+            : ((saved.calEmailCol || saved.studentEmailCol) || document.getElementById('col-emailCol').value);
+          const curCalDest = resetForNewSheet
+            ? ''
+            : (saved.calDestCol !== undefined ? saved.calDestCol : document.getElementById('cal-destCol').value);
+          const curDest = resetForNewSheet
+            ? ''
+            : (saved.destCol !== undefined ? saved.destCol : document.getElementById('col-destCol').value);
+          const curLastMod = resetForNewSheet
+            ? ''
+            : (saved.lastModifiedCol !== undefined ? saved.lastModifiedCol : document.getElementById('col-lastModCol').value);
+          const curDate = resetForNewSheet
+            ? ''
+            : (saved.dateCol !== undefined ? saved.dateCol : document.getElementById('col-dateCol').value);
+
+          populateColSelect(document.getElementById('col-nameCol'), cols, {
+            includeNone: false,
+            selectedValue: curName || guessColumnLetter(cols, /name|student/i, 0)
+          });
+          populateColSelect(document.getElementById('col-idCol'), cols, {
+            includeNone: false,
+            allowRoster: true,
+            selectedValue: curId || rosterFallbackIfConfigured(sheetName, guessColumnLetter(cols, /workbook|wkbk|tracker|sheet.*(?:id|url|link)|file.*(?:id|url|link)/i)) || guessColumnLetter(cols, /workbook/i, 1)
+          });
+          populateColSelect(document.getElementById('col-emailCol'), cols, {
+            includeNone: false,
+            allowRoster: true,
+            selectedValue: curEmail || rosterFallbackIfConfigured(sheetName, guessColumnLetter(cols, /e-?mail/i)) || guessColumnLetter(cols, /e-?mail/i, 1)
+          });
+          populateColSelect(document.getElementById('cal-destCol'), cols, {
+            includeNone: true,
+            selectedValue: !resetForNewSheet && saved.calDestCol !== undefined
+              ? curCalDest
+              : (curCalDest || guessColumnLetter(cols, /book|appt|appointment|check-?in|meeting|slot/i))
+          });
+          populateColSelect(document.getElementById('col-destCol'), cols, {
+            includeNone: true,
+            selectedValue: !resetForNewSheet && saved.destCol !== undefined
+              ? curDest
+              : (curDest || guessColumnLetter(cols, /health|status|audit|reflection|self|check-?in|response|collect/i))
+          });
+          populateColSelect(document.getElementById('col-lastModCol'), cols, {
+            includeNone: true,
+            selectedValue: !resetForNewSheet && saved.lastModifiedCol !== undefined
+              ? curLastMod
+              : (curLastMod || guessColumnLetter(cols, /last.*mod|updated|edited/i))
+          });
+          populateColSelect(document.getElementById('col-dateCol'), cols, {
+            includeNone: true,
+            selectedValue: !resetForNewSheet && saved.dateCol !== undefined
+              ? curDate
+              : (curDate || guessColumnLetter(cols, /date.*collect|collected|synced/i))
+          });
+
+          populateFilterPair('col', cols, saved, resetForNewSheet);
+
+          // Populate multi-item collect rows (migrating legacy single destCol/sourceCell/sourceValueCol/matchLabel)
+          const existingItems = resetForNewSheet ? [] : colCollectItems();
+          let itemsToRender = [];
+          if (!resetForNewSheet && Array.isArray(saved.collectItems) && saved.collectItems.length > 0) {
+            itemsToRender = saved.collectItems;
+          } else if (!resetForNewSheet && (saved.destCol || saved.sourceCell)) {
+            itemsToRender = [
+              {
+                destCol: saved.destCol || '',
+                sourceCell: saved.sourceCell || '',
+                sourceValueCol: saved.sourceValueCol || 'B',
+                matchLabel: saved.matchLabel || ''
+              }
+            ];
+          } else if (existingItems.length > 0) {
+            itemsToRender = existingItems;
+          } else {
+            itemsToRender = [
+              {
+                destCol: guessColumnLetter(cols, /reflection|self|check-?in|response|collect/i),
+                sourceCell: '',
+                sourceValueCol: 'B',
+                matchLabel: ''
+              }
+            ];
+          }
+
+          const itemsContainer = document.getElementById('col-itemsContainer');
+          itemsContainer.innerHTML = '';
+          itemsToRender.forEach(it => colAddItemRow(it));
+          colSyncModeVisibility();
+          updateAllSummaryBadges();
+        } catch (err) {}
+      }
+
+      function colCollectOptions() {
+        const mode = document.getElementById('col-extractMode').value;
+        const collectItems = colCollectItems();
+        const first = collectItems[0] || { destCol: '', sourceCell: '', sourceValueCol: 'B', matchLabel: '' };
+        return {
+          collectMode: colCurrentMode,
+          studentSheetName: document.getElementById('col-studentSheetSelect').value,
+          headerRow: document.getElementById('col-headerRow').value,
+          studentNameCol: document.getElementById('col-nameCol').value || 'A',
+          studentIdCol: document.getElementById('col-idCol').value,
+          studentEmailCol: document.getElementById('col-emailCol').value,
+          calEmailCol: document.getElementById('col-emailCol').value,
+          calDestCol: document.getElementById('cal-destCol').value,
+          calTitleFilter: document.getElementById('cal-titleFilter').value.trim(),
+          calTitleMatchMode: document.getElementById('cal-titleMatchMode').value,
+          calStartDate: document.getElementById('cal-startDate').value,
+          calEndDate: document.getElementById('cal-endDate').value,
+          calNameFallback: document.getElementById('cal-nameFallback').checked,
+          collectItems: collectItems,
+          destCol: mode === 'health_check' ? document.getElementById('col-destCol').value : first.destCol,
+          staleDays: document.getElementById('col-staleDays').value || '14',
+          lastModifiedCol: document.getElementById('col-lastModCol').value,
+          dateCol: document.getElementById('col-dateCol').value,
+          extractMode: mode,
+          templateId: document.getElementById('col-templateId').value.trim(),
+          sourceSheetName: document.getElementById('col-sourceSheetName').value.trim(),
+          sourceGid: document.getElementById('col-sourceGid').value.trim(),
+          sourceCell: first.sourceCell,
+          sourceMatchCol: document.getElementById('col-sourceMatchCol').value.trim() || 'A',
+          sourceValueCol: first.sourceValueCol || 'B',
+          matchLabel: first.matchLabel,
+          startRow: document.getElementById('col-startRow').value.trim(),
+          endRow: document.getElementById('col-endRow').value.trim(),
+          selectedRowsOnly: document.getElementById('col-selectedRowsOnly').checked,
+          onlyOverwriteNonEmpty: document.getElementById('col-onlyOverwriteNonEmpty').checked,
+          skipExistingDest: document.getElementById('col-skipExistingDest').checked,
+          onlyIfModified: document.getElementById('col-onlyIfModified').checked,
+          ...collectFilterFields('col')
+        };
+      }
+
+      function colSaveSettings() {
+        updateAllSummaryBadges();
+        presetUpdateDirtyState('collect');
+        callBackend('saveCollectSettings', colCollectOptions()).catch(() => {});
+      }
+
+      async function colLoadTemplateSheets() {
+        const templateId =
+          document.getElementById('col-templateId').value.trim() || sharedCourseDefaults.templateId || '';
+        if (!templateId) {
+          return alert('Set a Template Workbook URL in ⚙ Course Defaults or under "Change Template Workbook URL…".');
+        }
+        document.getElementById('col-templateId').value = templateId;
+        colSaveSettings();
+
+        const wrap = document.getElementById('col-templatePickerWrap');
+        const select = document.getElementById('col-templateSheetSelect');
+        wrap.style.display = 'block';
+        select.innerHTML = '<option>Loading template sheets...</option>';
+        select.disabled = true;
+
+        try {
+          const sheets = await fetchTemplateSheetDetailsCached(templateId);
+          select.innerHTML = '<option value="">-- Choose a source sheet --</option>';
+          (sheets || []).forEach(s => {
+            const opt = document.createElement('option');
+            opt.value = JSON.stringify({ id: s.id, name: s.name });
+            opt.text = `${s.name} [GID: ${s.id}]`;
+            select.appendChild(opt);
+          });
+          select.disabled = false;
+        } catch (err) {
+          select.innerHTML = '<option>Error loading sheets</option>';
+          document.getElementById('col-status').innerHTML =
+            '<span style="color:#d93025;">Error: ' + escapeHtml(err.message) + '</span>';
+        }
+      }
+
+      async function colApplyConfig(saved, { saveAfter = true } = {}) {
+        const cfg = saved || {};
+        const select = document.getElementById('col-studentSheetSelect');
+        if (cfg.studentSheetName && Array.from(select.options).some(o => o.value === cfg.studentSheetName)) {
+          select.value = cfg.studentSheetName;
+        }
+
+        document.getElementById('col-headerRow').value = cfg.headerRow || '1';
+        document.getElementById('col-extractMode').value = cfg.extractMode || 'cell';
+        document.getElementById('col-staleDays').value = cfg.staleDays || '14';
+        document.getElementById('col-templateId').value = cfg.templateId || sharedCourseDefaults.templateId || '';
+        document.getElementById('col-sourceSheetName').value = cfg.sourceSheetName || '';
+        document.getElementById('col-sourceGid').value = cfg.sourceGid || '';
+        document.getElementById('col-sourceMatchCol').value = cfg.sourceMatchCol || 'A';
+        document.getElementById('col-startRow').value = cfg.startRow || '2';
+        document.getElementById('col-endRow').value = cfg.endRow !== undefined ? cfg.endRow : '';
+        document.getElementById('col-selectedRowsOnly').checked = Boolean(cfg.selectedRowsOnly);
+        document.getElementById('col-onlyOverwriteNonEmpty').checked =
+          cfg.onlyOverwriteNonEmpty !== undefined ? cfg.onlyOverwriteNonEmpty : true;
+        document.getElementById('col-skipExistingDest').checked = Boolean(cfg.skipExistingDest);
+        document.getElementById('col-onlyIfModified').checked = Boolean(cfg.onlyIfModified);
+        document.getElementById('cal-titleFilter').value = cfg.calTitleFilter || '';
+        document.getElementById('cal-titleMatchMode').value = cfg.calTitleMatchMode || 'starts_with';
+        document.getElementById('cal-startDate').value = cfg.calStartDate || calDefaultDateStr(-7);
+        document.getElementById('cal-endDate').value = cfg.calEndDate || calDefaultDateStr(21);
+        document.getElementById('cal-nameFallback').checked =
+          cfg.calNameFallback !== undefined ? cfg.calNameFallback : true;
+        applyFilterFields('col', cfg);
+        colSwitchSubMode(cfg.collectMode || 'workbooks');
+
+        colSyncModeVisibility();
+        document.getElementById('col-previewArea').style.display = 'none';
+        document.getElementById('cal-previewArea').style.display = 'none';
+        document.getElementById('cal-emailHandoffWrap').style.display = 'none';
+        await colLoadColumns(cfg);
+        if (saveAfter) colSaveSettings();
+      }
+
+      async function colInit(boot) {
+        const select = document.getElementById('col-studentSheetSelect');
+        try {
+          const saved = (boot && boot.saved && boot.saved.collect) || (await callBackend('getSavedCollectSettings'));
+          if (!saved) return;
+          const fallbackSheet = saved.studentSheetName || saved.activeSheet;
+          populateSheetDropdown(select, saved.sheets, fallbackSheet);
+          await colApplyConfig(saved, { saveAfter: false });
+        } catch (err) {
+          select.innerHTML = '<option>Error loading sheets</option>';
+        }
+      }
+
+      function calCollectBackendOptions() {
+        return {
+          sheetName: document.getElementById('col-studentSheetSelect').value,
+          headerRow: document.getElementById('col-headerRow').value,
+          nameCol: document.getElementById('col-nameCol').value,
+          emailCol: document.getElementById('col-emailCol').value,
+          destCol: document.getElementById('cal-destCol').value,
+          startRow: document.getElementById('col-startRow').value,
+          endRow: document.getElementById('col-endRow').value,
+          selectedRowsOnly: document.getElementById('col-selectedRowsOnly').checked,
+          titleFilter: document.getElementById('cal-titleFilter').value.trim(),
+          titleMatchMode: document.getElementById('cal-titleMatchMode').value,
+          startDate: document.getElementById('cal-startDate').value,
+          endDate: document.getElementById('cal-endDate').value,
+          enableNameFallback: document.getElementById('cal-nameFallback').checked,
+          ...collectFilterFields('col')
+        };
+      }
+
+      function calValidateOptions(opts, { requireDest = false } = {}) {
+        if (!opts.sheetName || !opts.emailCol) {
+          alert('Please select a Sheet and Email Col (under Sheet & Columns).');
+          return false;
+        }
+        if (opts.filterCol && EM_FILTER_NEEDS_VALUE.includes(opts.filterOp) && !opts.filterValue) {
+          alert('Enter a value for "Check Only If" (under Sheet & Columns), or choose "is blank".');
+          return false;
+        }
+        if (!opts.titleFilter) {
+          alert('Please enter an Event Title prefix or keyword (e.g. "EoS Check In").');
+          return false;
+        }
+        if (!opts.startDate || !opts.endDate) {
+          alert('Please select both Start and End dates.');
+          return false;
+        }
+        if (requireDest && !opts.destCol) {
+          alert('Please choose a Booking Col to write appointment dates into.');
+          return false;
+        }
+        return true;
+      }
+
+      function calUpdateEmailHandoff(unbookedCount) {
+        const wrap = document.getElementById('cal-emailHandoffWrap');
+        const btn = document.getElementById('cal-emailUnbookedBtn');
+        const hasDest = Boolean(document.getElementById('cal-destCol').value);
+        if (unbookedCount > 0 && hasDest) {
+          btn.textContent = `Email ${unbookedCount} Unbooked Student${unbookedCount === 1 ? '' : 's'} →`;
+          wrap.style.display = 'flex';
+        } else {
+          wrap.style.display = 'none';
+        }
+      }
+
+      function calRenderPreviewBox(res, { isAfterSync = false } = {}) {
+        const pDiv = document.getElementById('cal-previewArea');
+        pDiv.style.display = 'block';
+        pDiv.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+
+        const parts = [];
+        const skipFilterNote = res.skippedFilter > 0 ? ` · Skipped ${res.skippedFilter} by filter` : '';
+        parts.push(
+          `<strong>${res.bookedCount} Booked</strong> · <strong style="color:${
+            res.unbookedCount > 0 ? '#c5221f' : '#137333'
+          };">${res.unbookedCount} Not Booked</strong> <span style="color:#5f6368;">(${res.matchedEventsCount} events${escapeHtml(skipFilterNote)})</span>`
+        );
+
+        if (isAfterSync) {
+          parts.push('<span style="color:#137333;">&#x2713; Sheet is now synced with Calendar.</span>');
+        } else if (res.hasDestCol) {
+          if (res.changesCount === 0) {
+            parts.push('<span style="color:#137333;">&#x2713; Sheet is already up to date (0 changes needed).</span>');
+          } else {
+            const diffBits = [];
+            if (res.newCount > 0) diffBits.push(`${res.newCount} new`);
+            if (res.changedCount > 0) diffBits.push(`${res.changedCount} updated`);
+            if (res.clearedCount > 0) diffBits.push(`${res.clearedCount} to clear`);
+            parts.push(
+              `<span style="color:#1a73e8;"><strong>Pending sync:</strong> ${diffBits.join(', ')} — click Sync Bookings to write.</span>`
+            );
+          }
+        } else {
+          parts.push('<span style="color:#b06000;">Select a Booking Col above to compare &amp; sync with the sheet.</span>');
+        }
+
+        if (res.booked && res.booked.length > 0) {
+          const stateBadge = b => {
+            if (b.syncState === 'synced') return ' <span style="color:#137333;">[synced]</span>';
+            if (b.syncState === 'new') return ' <span style="color:#1a73e8;">[new]</span>';
+            if (b.syncState === 'changed') return ' <span style="color:#b06000;">[updated]</span>';
+            return '';
+          };
+          parts.push(
+            `<br><strong>Booked (${res.booked.length}):</strong><br>` +
+              res.booked
+                .map(b => {
+                  const nameTag = b.matchedByName ? ' <span style="color:#1a73e8;">[name]</span>' : '';
+                  return `• ${escapeHtml(b.name)}: ${escapeHtml(b.cellValue)}${stateBadge(b)}${nameTag}`;
+                })
+                .join('<br>')
+          );
+        }
+
+        if (res.multiple && res.multiple.length > 0) {
+          parts.push(
+            `<br><span style="color:#b06000;"><strong>Multiple bookings (${res.multiple.length}):</strong></span><br>` +
+              res.multiple
+                .map(m => `• ${escapeHtml(m.name)}: ${m.allSlots.map(escapeHtml).join(', ')}`)
+                .join('<br>')
+          );
+        }
+
+        if (res.nameMatched && res.nameMatched.length > 0) {
+          parts.push(
+            `<br><span style="color:#1a73e8;"><strong>Matched by name (${res.nameMatched.length}):</strong></span><br>` +
+              res.nameMatched
+                .map(n => `• ${escapeHtml(n.name)} (via ${escapeHtml((n.bookedEmails || []).join(', '))})`)
+                .join('<br>')
+          );
+        }
+
+        if (res.unmatchedEvents && res.unmatchedEvents.length > 0) {
+          parts.push(
+            `<br><span style="color:#b06000;"><strong>Unmatched calendar events (${res.unmatchedEvents.length}):</strong></span><br>` +
+              res.unmatchedEvents
+                .map(
+                  ev =>
+                    `• ${escapeHtml(ev.title)} — ${escapeHtml(ev.slot)} (${escapeHtml(
+                      (ev.guestEmails || []).join(', ')
+                    )})`
+                )
+                .join('<br>')
+          );
+        }
+
+        if (res.unbooked && res.unbooked.length > 0) {
+          parts.push(
+            `<br><strong>Not booked yet (${res.unbooked.length}):</strong><br>` +
+              res.unbooked
+                .map(u => {
+                  const clearTag =
+                    u.syncState === 'cleared'
+                      ? ` <span style="color:#c5221f;">[will clear "${escapeHtml(u.currentVal)}"]</span>`
+                      : '';
+                  return `• Row ${u.row}: ${escapeHtml(u.name)}${clearTag}`;
+                })
+                .join('<br>')
+          );
+        } else {
+          parts.push('<br><span style="color:#137333;">Everyone in range has booked!</span>');
+        }
+
+        pDiv.innerHTML = parts.join('<br>');
+      }
+
+      async function calPreviewBookings() {
+        const opts = calCollectBackendOptions();
+        if (!calValidateOptions(opts, { requireDest: false })) return;
+
+        colSaveSettings();
+        const pDiv = document.getElementById('cal-previewArea');
+        pDiv.style.display = 'block';
+        pDiv.textContent = 'Scanning primary Google Calendar...';
+        pDiv.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+
+        try {
+          const res = await callBackend('previewCalendarBookings', opts);
+          calRenderPreviewBox(res, { isAfterSync: false });
+          calUpdateEmailHandoff(res.unbookedCount);
+        } catch (err) {
+          pDiv.innerHTML = '<span style="color:#d93025;">Error: ' + escapeHtml(err.message) + '</span>';
+        }
+      }
+
+      async function calRunSync() {
+        const opts = calCollectBackendOptions();
+        if (!calValidateOptions(opts, { requireDest: true })) return;
+
+        await withPanelLock('#tab-collect', async () => {
+          colSaveSettings();
+          const statusDiv = document.getElementById('col-status');
+          statusDiv.innerHTML = '<span style="color:#1a73e8;">Syncing bookings from Google Calendar...</span>';
+
+          try {
+            const res = await callBackend('syncCalendarBookings', opts);
+            calRenderPreviewBox(res, { isAfterSync: true });
+            calUpdateEmailHandoff(res.unbookedCount);
+            const multiNote = res.multipleCount > 0 ? ` (${res.multipleCount} with multiple—details in cell notes)` : '';
+            statusDiv.innerHTML =
+              `<span style="color:#137333;"><strong>Synced!</strong> ${res.bookedCount} booked${escapeHtml(multiNote)}, ${res.unbookedCount} unbooked.</span>`;
+          } catch (err) {
+            statusDiv.innerHTML = '<span style="color:#d93025;">Error: ' + escapeHtml(err.message) + '</span>';
+          }
+        });
+      }
+
+      async function calJumpToEmailUnbooked() {
+        const sheetName = document.getElementById('col-studentSheetSelect').value;
+        const headerRow = document.getElementById('col-headerRow').value || '1';
+        const bookingCol = document.getElementById('cal-destCol').value;
+        if (!sheetName || !bookingCol) return;
+
+        const calFilter = collectFilterFields('col');
+        const hasCalFilter = Boolean(calFilter.filterCol);
+
+        switchTab('email');
+        const emSheet = document.getElementById('em-sheetName');
+        if (Array.from(emSheet.options).some(o => o.value === sheetName)) {
+          emSheet.value = sheetName;
+        }
+        document.getElementById('em-headerRow').value = headerRow;
+
+        const handoffFilter = hasCalFilter
+          ? {
+              filterCol: calFilter.filterCol,
+              filterOp: calFilter.filterOp,
+              filterValue: calFilter.filterValue,
+              filter2Col: bookingCol,
+              filter2Op: 'is_blank',
+              filter2Value: ''
+            }
+          : {
+              filterCol: bookingCol,
+              filterOp: 'is_blank',
+              filterValue: '',
+              filter2Col: '',
+              filter2Op: 'is',
+              filter2Value: ''
+            };
+
+        applyFilterFields('em', handoffFilter);
+        await emLoadColumns(handoffFilter);
+        emSyncFilterVisibility();
+        emSaveSettings();
+
+        const desc = hasCalFilter
+          ? `${escapeHtml(emFilterSummary())}`
+          : `Only if ${escapeHtml(bookingCol)} is blank`;
+        document.getElementById('em-status').innerHTML =
+          `<span style="color:#1a73e8;">Filtered to unbooked students (<strong>${desc}</strong>). Review your message &amp; click Recipients or Preview.</span>`;
+      }
+
+      async function colPreviewTargets() {
+        const options = colCollectOptions();
+        if (!options.studentSheetName || !options.studentIdCol) {
+          return alert('Please select a Sheet and Workbook (ID/URL) Column.');
+        }
+        if (options.filterCol && EM_FILTER_NEEDS_VALUE.includes(options.filterOp) && !options.filterValue) {
+          return alert('Enter a value for "Check Only If" (under Sheet & Columns), or choose "is blank".');
+        }
+
+        const pDiv = document.getElementById('col-previewArea');
+        pDiv.style.display = 'block';
+        pDiv.textContent = 'Scanning...';
+        pDiv.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+
+        try {
+          const res = await callBackend('previewCollectTargets', options);
+          const skipParts = [];
+          if (res && res.skippedExisting > 0) skipParts.push(`${res.skippedExisting} with existing value`);
+          if (res && res.skippedFilter > 0) skipParts.push(`${res.skippedFilter} not matching filter`);
+          const skipNote = skipParts.length ? ` (Skipped: ${skipParts.join(', ')})` : '';
+          if (!res || res.total === 0) {
+            pDiv.textContent = 'No student workbooks ready to collect.' + skipNote;
+            return;
+          }
+          pDiv.innerHTML =
+            `<strong>${res.total} Student Workbook(s) Ready:</strong>${escapeHtml(skipNote)}<br>` +
+            res.students.map(s => `• Row ${s.row}: ${escapeHtml(s.name)}`).join('<br>');
+        } catch (err) {
+          pDiv.innerHTML = '<span style="color:#d93025;">Error: ' + escapeHtml(err.message) + '</span>';
+        }
+      }
+
+      async function colRunCollect() {
+        const options = colCollectOptions();
+        if (!options.studentIdCol) return alert('Workbook (ID/URL) Column is required.');
+        const validItems = (options.collectItems || []).filter(it => it.destCol);
+        if (options.extractMode === 'last_modified') {
+          if (!options.lastModifiedCol) return alert('Please select a Last Modified Col to write timestamps into.');
+        } else if (options.extractMode === 'health_check') {
+          if (!options.destCol) return alert('Please select a Status Col to write health check results into.');
+        } else {
+          if (validItems.length === 0) return alert('Please select at least one Destination Col to collect into.');
+          if (!options.sourceSheetName && !options.sourceGid) {
+            return alert('Please specify a Source Sheet Name or Sheet GID.');
+          }
+          if (options.extractMode === 'cell' && validItems.some(it => !it.sourceCell)) {
+            return alert('Please enter a Source Cell (e.g. B5) for every item.');
+          }
+        }
+
+        await withPanelLock('#tab-collect', async () => {
+          colSaveSettings();
+          const statusDiv = document.getElementById('col-status');
+          statusDiv.innerHTML = '<span style="color:#1a73e8;">Scanning student workbooks...</span>';
+
+          try {
+            const scan = await callBackend('previewCollectTargets', options);
+            if (!scan || scan.total === 0) {
+              statusDiv.innerHTML = '<strong>No student workbooks found to collect from.</strong>';
+              return;
+            }
+
+            const modeText =
+              options.extractMode === 'last_modified'
+                ? 'Last Modified timestamps'
+                : options.extractMode === 'health_check'
+                  ? 'Health Check (links, access & activity)'
+                  : options.extractMode === 'cell'
+                    ? (validItems.length === 1 ? `cell ${validItems[0].sourceCell}` : `${validItems.length} cells`)
+                    : (validItems.length === 1 ? 'matching row' : `${validItems.length} matching rows`);
+
+            if (!confirm(`Run ${modeText} on ${scan.total} student workbook(s)?`)) {
+              statusDiv.textContent = 'Collect cancelled.';
+              return;
+            }
+
+            await runChunkedBatchWithProgress({
+              items: scan.students,
+              chunkSize: 4,
+              statusDiv: statusDiv,
+              panelSelector: '#tab-collect',
+              actionLabel: options.extractMode === 'health_check' ? 'Checking' : 'Collecting',
+              doneVerb: options.extractMode === 'health_check' ? 'Checked' : 'Collected from',
+              formatItemLabel: s => `Row ${s.row}: ${s.name}`,
+              processChunk: chunk =>
+                callBackend('collectFromStudentChunk', Object.assign({}, options, { students: chunk }))
+            });
+          } catch (err) {
+            statusDiv.innerHTML = `<span style="color:#d93025;">Error: ${escapeHtml(err.message)}</span>`;
+          }
+        });
+      }
+    </script>

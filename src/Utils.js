@@ -560,13 +560,43 @@ function parseStudentName_(rawName, usePreferredName) {
 }
 
 /**
- * Formats a timestamp string using the script's configured timezone.
+ * Returns the active spreadsheet's configured IANA timezone when available,
+ * falling back to `Session.getScriptTimeZone()` (and `'UTC'`).
+ * Ensures instructors copying the template in another timezone get accurate
+ * timestamps and calendar date bounds instead of the library manifest's timezone.
+ *
+ * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} [ssOverride]
+ * @returns {string}
+ */
+function getWorkbookTimeZone_(ssOverride) {
+  try {
+    const ss =
+      ssOverride ||
+      (typeof SpreadsheetApp !== 'undefined' && typeof SpreadsheetApp.getActiveSpreadsheet === 'function'
+        ? SpreadsheetApp.getActiveSpreadsheet()
+        : null);
+    if (ss && typeof ss.getSpreadsheetTimeZone === 'function') {
+      const tz = String(ss.getSpreadsheetTimeZone() || '').trim();
+      if (tz) return tz;
+    }
+  } catch (e) {}
+  try {
+    if (typeof Session !== 'undefined' && typeof Session.getScriptTimeZone === 'function') {
+      const tz = String(Session.getScriptTimeZone() || '').trim();
+      if (tz) return tz;
+    }
+  } catch (e) {}
+  return 'UTC';
+}
+
+/**
+ * Formats a timestamp string using the active workbook's timezone.
  *
  * @param {Date} [date]
  * @returns {string}
  */
 function formatTimestamp_(date) {
-  return Utilities.formatDate(date || new Date(), Session.getScriptTimeZone(), 'MM/dd/yyyy HH:mm');
+  return Utilities.formatDate(date || new Date(), getWorkbookTimeZone_(), 'MM/dd/yyyy HH:mm');
 }
 
 /**
@@ -576,7 +606,7 @@ function formatTimestamp_(date) {
  * @returns {string}
  */
 function formatShortTimestamp_(date) {
-  return Utilities.formatDate(date || new Date(), Session.getScriptTimeZone(), 'M/d h:mm a');
+  return Utilities.formatDate(date || new Date(), getWorkbookTimeZone_(), 'M/d h:mm a');
 }
 
 /**
@@ -586,7 +616,7 @@ function formatShortTimestamp_(date) {
  * @returns {string}
  */
 function formatShortDate_(date) {
-  return Utilities.formatDate(date || new Date(), Session.getScriptTimeZone(), 'MM/dd');
+  return Utilities.formatDate(date || new Date(), getWorkbookTimeZone_(), 'MM/dd');
 }
 
 /**

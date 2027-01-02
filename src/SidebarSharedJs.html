@@ -1,0 +1,1273 @@
+    <script>
+      // ==================== SHARED STATE & NAVIGATION ====================
+      let sharedCourseDefaults = {};
+      let lastActiveTab = 'generator';
+      const sheetHeadersCache = {};
+
+      function callBackend(action, payload) {
+        return new Promise((resolve, reject) => {
+          google.script.run
+            .withSuccessHandler(resolve)
+            .withFailureHandler(reject)
+            .runAction(action, payload);
+        });
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function extractSheetIdClient(input) {
+        const raw = String(input || '').trim();
+        const m = raw.match(/\/d\/([a-zA-Z0-9_-]{10,})/) || raw.match(/[?&]id=([a-zA-Z0-9_-]{10,})/);
+        return m ? m[1] : raw;
+      }
+
+      function populateSheetDropdown(selectEl, sheets, selectedName) {
+        selectEl.innerHTML = '';
+        (sheets || []).forEach(name => {
+          const opt = document.createElement('option');
+          opt.value = name;
+          opt.text = name;
+          selectEl.appendChild(opt);
+        });
+        if (selectedName && (sheets || []).includes(selectedName)) {
+          selectEl.value = selectedName;
+        }
+      }
+
+      function populateColSelect(selectEl, columns, { includeNone = false, selectedValue = '', allowRoster = false } = {}) {
+        const rawVal = String(selectedValue || '').trim();
+        const isRosterSelected = rawVal.toUpperCase() === '__ROSTER__';
+        const normalizedVal = isRosterSelected ? '__ROSTER__' : rawVal.toUpperCase();
+        selectEl.innerHTML = '';
+        if (includeNone) {
+          const noneOpt = document.createElement('option');
+          noneOpt.value = '';
+          noneOpt.text = '(None)';
+          selectEl.appendChild(noneOpt);
+        }
+        const rosterSheet = String((sharedCourseDefaults && sharedCourseDefaults.rosterSheetName) || '').trim();
+        if (allowRoster && (rosterSheet || isRosterSelected)) {
+          const rosterOpt = document.createElement('option');
+          rosterOpt.value = '__ROSTER__';
+          rosterOpt.text = rosterSheet
+            ? `★ From Central Roster (${rosterSheet})`
+            : '★ From Central Roster (not configured)';
+          selectEl.appendChild(rosterOpt);
+        }
+        (columns || []).forEach(c => {
+          const opt = document.createElement('option');
+          opt.value = c.colLetter;
+          opt.text = `${c.colLetter}: ${c.header}`;
+          selectEl.appendChild(opt);
+        });
+        if (normalizedVal && !isRosterSelected && !(columns || []).some(c => c.colLetter === normalizedVal)) {
+          const fallbackOpt = document.createElement('option');
+          fallbackOpt.value = normalizedVal;
+          fallbackOpt.text = `${normalizedVal}: (blank header)`;
+          selectEl.appendChild(fallbackOpt);
+        }
+        if (normalizedVal) {
+          selectEl.value = normalizedVal;
+        } else if (includeNone) {
+          selectEl.value = '';
+        }
+      }
+
+      function rosterFallbackIfConfigured(sheetName, matchedCol) {
+        if (matchedCol) return matchedCol;
+        const rosterSheet = String((sharedCourseDefaults && sharedCourseDefaults.rosterSheetName) || '').trim();
+        if (rosterSheet && sheetName && rosterSheet !== sheetName) {
+          return '__ROSTER__';
+        }
+        return '';
+      }
+
+      function guessColumnLetter(columns, regex, fallbackIdx) {
+        const match = (columns || []).find(c => regex.test(c.header));
+        if (match) return match.colLetter;
+        if (fallbackIdx !== undefined && columns && columns[fallbackIdx]) {
+          return columns[fallbackIdx].colLetter;
+        }
+        return '';
+      }
+
+      async function fetchSheetColumnsCached(sheetName, headerRow, { forceRefresh = false } = {}) {
+        if (!sheetName) return [];
+        const row = Math.max(1, parseInt(headerRow, 10) || 1);
+        const key = `${sheetName}::${row}`;
+        if (!forceRefresh && sheetHeadersCache[key]) {
+          return sheetHeadersCache[key];
+        }
+        const res = await callBackend('getSheetHeaders', { sheetName, headerRow: row });
+        const cols = (res && res.columns) || [];
+        sheetHeadersCache[key] = cols;
+        return cols;
+      }
+
+      const VALID_TABS = ['generator', 'copysheet', 'review', 'feedback', 'collect', 'email'];
+      let lastSetupSubTab = 'generator';
+
+      function switchSetupTab() {
+        switchTab(lastSetupSubTab || 'generator');
+      }
+
+      function switchTab(tabId) {
+        const target = VALID_TABS.includes(tabId) ? tabId : 'generator';
+        lastActiveTab = target;
+        if (target === 'generator' || target === 'copysheet') {
+          lastSetupSubTab = target;
+        }
+        try {
+          localStorage.setItem('wbTools.lastActiveTab', target);
+        } catch (e) {}
+        document.getElementById('settingsToggleBtn').classList.remove('active');
+        const isSetup = target === 'generator' || target === 'copysheet';
+        document.querySelectorAll('.tab-btn').forEach(btn => {
+          const isMatch = isSetup ? btn.dataset.tab === 'setup' : btn.dataset.tab === target;
+          btn.classList.toggle('active', isMatch);
+        });
+        const subbar = document.getElementById('setupSubbar');
+        if (subbar) {
+          subbar.classList.toggle('visible', isSetup);
+          document.getElementById('setup-sub-generator').classList.toggle('active', target === 'generator');
+          document.getElementById('setup-sub-copysheet').classList.toggle('active', target === 'copysheet');
+        }
+        document.querySelectorAll('.panel').forEach(panel => {
+          panel.classList.toggle('active', panel.id === 'tab-' + target);
+        });
+        if (target === 'review' && typeof rvEnsureTemplateMetaLoaded === 'function') {
+          rvEnsureTemplateMetaLoaded();
+        }
+      }
+
+      function toggleSettingsPanel() {
+        const isOpen = document.getElementById('tab-settings').classList.contains('active');
+        if (isOpen) {
+          closeSettingsPanel();
+          return;
+        }
+        document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+        document.querySelectorAll('.panel').forEach(panel => panel.classList.remove('active'));
+        const subbar = document.getElementById('setupSubbar');
+        if (subbar) subbar.classList.remove('visible');
+        document.getElementById('tab-settings').classList.add('active');
+        document.getElementById('settingsToggleBtn').classList.add('active');
+        cfgRefreshDriveSummary();
+      }
+
+      function closeSettingsPanel() {
+        switchTab(lastActiveTab || 'generator');
+      }
+
+      function formatRangeMeta(sheetName, startRow, endRow, extra) {
+        const parts = [];
+        if (sheetName) parts.push(sheetName);
+        if (startRow) parts.push(`R${startRow}–${endRow || 'end'}`);
+        if (extra) parts.push(extra);
+        return parts.join(' · ') || 'Configure';
+      }
+
+      function updateAllSummaryBadges() {
+        document.getElementById('gen-rosterMeta').textContent = formatRangeMeta(
+          document.getElementById('gen-sheetName').value,
+          document.getElementById('gen-startRow').value,
+          document.getElementById('gen-endRow').value,
+          document.getElementById('gen-idCol').value ? `WB:${document.getElementById('gen-idCol').value}` : ''
+        );
+        const mapCount = document.querySelectorAll('#gen-mappingContainer .map-row').length;
+        document.getElementById('gen-mapMeta').textContent = `${mapCount} rule${mapCount === 1 ? '' : 's'}`;
+
+        document.getElementById('fb-rosterMeta').textContent = formatRangeMeta(
+          document.getElementById('fb-studentSheetSelect').value,
+          document.getElementById('fb-startRow').value,
+          document.getElementById('fb-endRow').value,
+          fbFilterSummary() ||
+            (document.getElementById('fb-idColumn').value ? `WB:${document.getElementById('fb-idColumn').value}` : '')
+        );
+        const fbModeMap = { overwrite: 'Overwrite', append_dated: 'Append', skip_non_empty: 'Skip filled' };
+        const fbMatch = document.getElementById('fb-matchCol').value.trim() || 'A';
+        const fbLabel = document.getElementById('fb-matchLabel').value.trim();
+        const fbModeLabel = fbModeMap[document.getElementById('fb-writeMode').value] || 'Overwrite';
+        document.getElementById('fb-placeMeta').textContent =
+          `Match ${fbMatch}${fbLabel ? ` ("${fbLabel}")` : ''} · ${fbModeLabel}`;
+
+        document.getElementById('cs-rosterMeta').textContent = formatRangeMeta(
+          document.getElementById('cs-studentSheetSelect').value,
+          document.getElementById('cs-startRow').value,
+          document.getElementById('cs-endRow').value,
+          document.getElementById('cs-idColumn').value ? `WB:${document.getElementById('cs-idColumn').value}` : ''
+        );
+
+        document.getElementById('em-rosterMeta').textContent = formatRangeMeta(
+          document.getElementById('em-sheetName').value,
+          document.getElementById('em-startRow').value,
+          document.getElementById('em-endRow').value,
+          emFilterSummary() ||
+            (document.getElementById('em-dateCol').value ? `Date:${document.getElementById('em-dateCol').value}` : '')
+        );
+
+        document.getElementById('col-rosterMeta').textContent = formatRangeMeta(
+          document.getElementById('col-studentSheetSelect').value,
+          document.getElementById('col-startRow').value,
+          document.getElementById('col-endRow').value,
+          colFilterSummary() ||
+            (colCurrentMode === 'calendar'
+              ? (document.getElementById('cal-destCol').value ? `Booking:${document.getElementById('cal-destCol').value}` : '')
+              : (document.getElementById('col-idCol').value ? `WB:${document.getElementById('col-idCol').value}` : ''))
+        );
+
+        const rvMetaEl = document.getElementById('rv-rosterMeta');
+        if (rvMetaEl) {
+          rvMetaEl.textContent = formatRangeMeta(
+            document.getElementById('rv-masterSheet').value,
+            document.getElementById('rv-startRow').value,
+            document.getElementById('rv-endRow').value,
+            rvFilterSummary() ||
+              (document.getElementById('rv-workbookCol').value ? `WB:${document.getElementById('rv-workbookCol').value}` : '')
+          );
+        }
+      }
+
+      /**
+       * Prevents double-click races on a tab by locking its enabled buttons across the
+       * entire async flow (including pre-batch scans) and restoring exact prior states.
+       */
+      const activePanelLocks = {};
+
+      async function withPanelLock(panelSelector, asyncFn) {
+        if (activePanelLocks[panelSelector]) return;
+        activePanelLocks[panelSelector] = true;
+
+        const buttons = Array.from(document.querySelectorAll(`${panelSelector} button`));
+        const prevDisabled = new Map(buttons.map(b => [b, b.disabled]));
+        buttons.forEach(b => (b.disabled = true));
+
+        try {
+          return await asyncFn();
+        } finally {
+          buttons.forEach(b => {
+            if (document.body.contains(b)) {
+              b.disabled = Boolean(prevDisabled.get(b));
+            }
+          });
+          activePanelLocks[panelSelector] = false;
+        }
+      }
+
+      /**
+       * Shared row-by-row batch runner with live progress bar, Stop button,
+       * error aggregation, and a one-click "Retry Failed (N)" button.
+       */
+      async function runBatchWithProgress({
+        items,
+        statusDiv,
+        panelSelector,
+        actionLabel,
+        doneVerb,
+        formatItemLabel,
+        processItem,
+        onComplete
+      }) {
+        let cancelled = false;
+        let successCount = 0;
+        let processedCount = 0;
+        let errors = [];
+        const failedItems = [];
+
+        const renderProgress = (idx, itemLabel) => {
+          const pct = Math.round((idx / items.length) * 100);
+          statusDiv.innerHTML = `
+            <div class="progress-header">
+              <strong style="color:#1a73e8;">${escapeHtml(actionLabel)} ${idx + 1} of ${items.length}</strong>
+              <button type="button" class="stop-btn js-stop-btn">${cancelled ? 'Stopping...' : 'Stop'}</button>
+            </div>
+            <div style="font-size:10.5px; color:#5f6368;">${escapeHtml(itemLabel)}</div>
+            <div class="progress-track"><div class="progress-fill" style="width:${pct}%;"></div></div>`;
+          const stopBtn = statusDiv.querySelector('.js-stop-btn');
+          if (stopBtn) {
+            stopBtn.disabled = cancelled;
+            stopBtn.addEventListener('click', () => {
+              cancelled = true;
+              stopBtn.disabled = true;
+              stopBtn.textContent = 'Stopping...';
+            });
+          }
+        };
+
+        for (let i = 0; i < items.length; i++) {
+          if (cancelled) break;
+          const item = items[i];
+          renderProgress(i, formatItemLabel(item));
+          try {
+            const res = await processItem(item);
+            if (res && res.success) {
+              successCount++;
+            } else if (res && res.errors && res.errors.length) {
+              errors = errors.concat(res.errors);
+              failedItems.push(item);
+            }
+          } catch (err) {
+            errors.push(`${formatItemLabel(item)}: ${err.message}`);
+            failedItems.push(item);
+          }
+          processedCount++;
+        }
+
+        let summaryHtml = cancelled
+          ? `<span style="color:#b06000;"><strong>Stopped.</strong> ${escapeHtml(doneVerb)} ${successCount} of ${processedCount} processed (${items.length} total).</span>`
+          : `<span style="color:#137333;"><strong>Complete!</strong> ${escapeHtml(doneVerb)} ${successCount} of ${items.length}.</span>`;
+
+        if (errors.length > 0) {
+          summaryHtml +=
+            `<br><br><span style="color:#d93025;"><strong>Errors (${errors.length}):</strong></span><br>` +
+            errors.map(escapeHtml).join('<br>');
+        }
+        statusDiv.innerHTML = summaryHtml;
+
+        if (failedItems.length > 0 && panelSelector) {
+          const retryBtn = document.createElement('button');
+          retryBtn.type = 'button';
+          retryBtn.className = 'retry-btn';
+          retryBtn.textContent = `Retry Failed (${failedItems.length})`;
+          retryBtn.addEventListener('click', () => {
+            withPanelLock(panelSelector, async () => {
+              await runBatchWithProgress({
+                items: failedItems,
+                statusDiv,
+                panelSelector,
+                actionLabel: `Retrying (${actionLabel})`,
+                doneVerb,
+                formatItemLabel,
+                processItem,
+                onComplete
+              });
+            });
+          });
+          statusDiv.appendChild(retryBtn);
+        }
+
+        if (typeof onComplete === 'function') {
+          try {
+            await onComplete({ successCount, processedCount, cancelled, errors, failedItems });
+          } catch (e) {}
+        }
+
+        return { successCount, processedCount, cancelled, errors, failedItems };
+      }
+
+      /**
+       * Shared in-session cache for Student Template Workbook tab lists so switching
+       * between Setup (Copy), Push, and Pull never re-opens the template workbook.
+       */
+      const sharedTemplateSheetsCache = {};
+
+      async function fetchTemplateSheetDetailsCached(templateId, { forceRefresh = false } = {}) {
+        const key = String(templateId || '').trim();
+        if (!key) return [];
+        if (!forceRefresh && sharedTemplateSheetsCache[key]) {
+          return sharedTemplateSheetsCache[key];
+        }
+        const sheets = (await callBackend('getTemplateSheetDetails', key)) || [];
+        sharedTemplateSheetsCache[key] = sheets;
+        return sheets;
+      }
+
+      /**
+       * Chunked batch runner: sends 4 students per Apps Script call (cutting round-trip
+       * overhead 3–4x) while preserving live progress bar, Stop button, and individual
+       * student Retry Failed.
+       */
+      async function runChunkedBatchWithProgress({
+        items,
+        chunkSize = 4,
+        statusDiv,
+        panelSelector,
+        actionLabel,
+        doneVerb,
+        formatItemLabel,
+        processChunk,
+        onComplete
+      }) {
+        let cancelled = false;
+        let successCount = 0;
+        let processedCount = 0;
+        let errors = [];
+        const failedItems = [];
+
+        const renderProgress = (startIdx, endIdx, label) => {
+          const pct = Math.round((startIdx / items.length) * 100);
+          const rangeLabel = startIdx + 1 === endIdx ? `${startIdx + 1}` : `${startIdx + 1}–${endIdx}`;
+          statusDiv.innerHTML = `
+            <div class="progress-header">
+              <strong style="color:#1a73e8;">${escapeHtml(actionLabel)} ${rangeLabel} of ${items.length}</strong>
+              <button type="button" class="stop-btn js-stop-btn">${cancelled ? 'Stopping...' : 'Stop'}</button>
+            </div>
+            <div style="font-size:10.5px; color:#5f6368;">${escapeHtml(label)}</div>
+            <div class="progress-track"><div class="progress-fill" style="width:${pct}%;"></div></div>`;
+          const stopBtn = statusDiv.querySelector('.js-stop-btn');
+          if (stopBtn) {
+            stopBtn.disabled = cancelled;
+            stopBtn.addEventListener('click', () => {
+              cancelled = true;
+              stopBtn.disabled = true;
+              stopBtn.textContent = 'Stopping...';
+            });
+          }
+        };
+
+        for (let i = 0; i < items.length; i += chunkSize) {
+          if (cancelled) break;
+          const chunk = items.slice(i, i + chunkSize);
+          const endIdx = i + chunk.length;
+          renderProgress(i, endIdx, chunk.map(formatItemLabel).join(', '));
+
+          try {
+            const res = await processChunk(chunk);
+            const results = (res && Array.isArray(res.results)) ? res.results : [];
+            chunk.forEach((item, k) => {
+              const r = results[k];
+              if (r && r.success) {
+                successCount++;
+                if (r.errors && r.errors.length) {
+                  errors = errors.concat(r.errors);
+                }
+              } else if (r && r.errors && r.errors.length) {
+                errors = errors.concat(r.errors);
+                failedItems.push(item);
+              } else if (!r) {
+                errors.push(`${formatItemLabel(item)}: No result returned`);
+                failedItems.push(item);
+              }
+            });
+          } catch (err) {
+            chunk.forEach(item => {
+              errors.push(`${formatItemLabel(item)}: ${err.message}`);
+              failedItems.push(item);
+            });
+          }
+          processedCount += chunk.length;
+        }
+
+        let summaryHtml = cancelled
+          ? `<span style="color:#b06000;"><strong>Stopped.</strong> ${escapeHtml(doneVerb)} ${successCount} of ${processedCount} processed (${items.length} total).</span>`
+          : `<span style="color:#137333;"><strong>Complete!</strong> ${escapeHtml(doneVerb)} ${successCount} of ${items.length}.</span>`;
+
+        if (errors.length > 0) {
+          summaryHtml +=
+            `<br><br><span style="color:#d93025;"><strong>Errors (${errors.length}):</strong></span><br>` +
+            errors.map(escapeHtml).join('<br>');
+        }
+        statusDiv.innerHTML = summaryHtml;
+
+        if (failedItems.length > 0 && panelSelector) {
+          const retryBtn = document.createElement('button');
+          retryBtn.type = 'button';
+          retryBtn.className = 'retry-btn';
+          retryBtn.textContent = `Retry Failed (${failedItems.length})`;
+          retryBtn.addEventListener('click', () => {
+            withPanelLock(panelSelector, async () => {
+              await runChunkedBatchWithProgress({
+                items: failedItems,
+                chunkSize: Math.min(chunkSize, 2),
+                statusDiv,
+                panelSelector,
+                actionLabel: `Retrying (${actionLabel})`,
+                doneVerb,
+                formatItemLabel,
+                processChunk,
+                onComplete
+              });
+            });
+          });
+          statusDiv.appendChild(retryBtn);
+        }
+
+        if (typeof onComplete === 'function') {
+          try {
+            await onComplete({ successCount, processedCount, cancelled, errors, failedItems });
+          } catch (e) {}
+        }
+
+        return { successCount, processedCount, cancelled, errors, failedItems };
+      }
+
+      // ==================== SHARED COURSE DEFAULTS & PRESET TRANSFER ====================
+      function cfgCollectDefaults() {
+        return {
+          templateId: document.getElementById('cfg-templateId').value.trim(),
+          drivePresetsFolder: document.getElementById('cfg-drivePresetsFolder').value.trim(),
+          rosterSheetName: document.getElementById('cfg-rosterSheetName').value,
+          rosterHeaderRow: document.getElementById('cfg-rosterHeaderRow').value || '1',
+          rosterNameCol: document.getElementById('cfg-rosterNameCol').value,
+          rosterEmailCol: document.getElementById('cfg-rosterEmailCol').value,
+          rosterWorkbookCol: document.getElementById('cfg-rosterWorkbookCol').value
+        };
+      }
+
+      function cfgUpdateDotIndicator(defaults) {
+        const dot = document.getElementById('settingsDot');
+        const configured = Boolean(defaults && defaults.templateId);
+        dot.style.display = configured ? 'none' : 'block';
+      }
+
+      async function cfgLoadRosterColumns(savedOverride) {
+        const sheetName = document.getElementById('cfg-rosterSheetName').value;
+        const fieldsWrap = document.getElementById('cfg-rosterFields');
+        if (!sheetName) {
+          fieldsWrap.style.display = 'none';
+          return;
+        }
+        fieldsWrap.style.display = 'block';
+        const headerRow = document.getElementById('cfg-rosterHeaderRow').value || '1';
+        try {
+          const cols = await fetchSheetColumnsCached(sheetName, headerRow);
+          const s = savedOverride || {};
+          populateColSelect(document.getElementById('cfg-rosterNameCol'), cols, {
+            includeNone: false,
+            selectedValue: s.rosterNameCol || document.getElementById('cfg-rosterNameCol').value || guessColumnLetter(cols, /name|student/i, 0)
+          });
+          populateColSelect(document.getElementById('cfg-rosterEmailCol'), cols, {
+            includeNone: true,
+            selectedValue: s.rosterEmailCol !== undefined
+              ? s.rosterEmailCol
+              : (document.getElementById('cfg-rosterEmailCol').value || guessColumnLetter(cols, /e-?mail/i))
+          });
+          populateColSelect(document.getElementById('cfg-rosterWorkbookCol'), cols, {
+            includeNone: true,
+            selectedValue: s.rosterWorkbookCol !== undefined
+              ? s.rosterWorkbookCol
+              : (document.getElementById('cfg-rosterWorkbookCol').value || guessColumnLetter(cols, /workbook|wkbk|tracker|sheet.*(?:id|url|link)|file.*(?:id|url|link)/i))
+          });
+        } catch (err) {}
+      }
+
+      async function cfgInit(boot) {
+        try {
+          const saved = (boot && boot.courseDefaults) || (await callBackend('getCourseDefaults'));
+          sharedCourseDefaults = saved || {};
+          document.getElementById('cfg-templateId').value = saved.templateId || '';
+          document.getElementById('cfg-drivePresetsFolder').value = saved.drivePresetsFolder || '';
+          const rosterSel = document.getElementById('cfg-rosterSheetName');
+          rosterSel.innerHTML = '<option value="">(None — columns on each sheet)</option>';
+          (saved.sheets || []).forEach(name => {
+            const opt = document.createElement('option');
+            opt.value = name;
+            opt.text = name;
+            rosterSel.appendChild(opt);
+          });
+          rosterSel.value = saved.rosterSheetName || '';
+          document.getElementById('cfg-rosterHeaderRow').value = saved.rosterHeaderRow || '1';
+          await cfgLoadRosterColumns(saved);
+          cfgUpdateDotIndicator(saved);
+        } catch (err) {}
+      }
+
+      async function cfgSaveAndApplyToAll() {
+        const defaults = cfgCollectDefaults();
+        const status = document.getElementById('cfg-status');
+        const btn = document.getElementById('cfg-applyBtn');
+        btn.disabled = true;
+        status.innerHTML = '<span style="color:#1a73e8;">Saving and applying course defaults across tabs...</span>';
+
+        try {
+          await callBackend('saveCourseDefaults', defaults);
+          sharedCourseDefaults = Object.assign({}, sharedCourseDefaults, defaults);
+          cfgUpdateDotIndicator(defaults);
+
+          if (defaults.templateId) {
+            document.getElementById('gen-templateId').value = defaults.templateId;
+            genSaveSettings();
+            document.getElementById('fb-templateId').value = defaults.templateId;
+            fbSaveSettings();
+            document.getElementById('cs-templateId').value = defaults.templateId;
+            csSaveSettings();
+            document.getElementById('col-templateId').value = defaults.templateId;
+            colSaveSettings();
+          }
+
+          rvTemplateMetaLoaded = false;
+          await Promise.allSettled([
+            rvLoadColumns(),
+            rvLoadTemplateMeta(false),
+            fbLoadColumns(),
+            csLoadColumns(),
+            emLoadColumns(),
+            colLoadColumns()
+          ]);
+          presetRenderAll();
+          const rosterNote = defaults.rosterSheetName ? ` + Central Roster ("${escapeHtml(defaults.rosterSheetName)}")` : '';
+          status.innerHTML = `<span style="color:#137333;"><strong>Saved!</strong> Applied defaults${rosterNote} across tabs.</span>`;
+        } catch (err) {
+          status.innerHTML = '<span style="color:#d93025;">Error: ' + escapeHtml(err.message) + '</span>';
+        } finally {
+          btn.disabled = false;
+        }
+      }
+
+      let cfgDriveSummary = null;
+
+      function cfgFormatShortTimestamp(iso) {
+        if (!iso) return '';
+        try {
+          const d = new Date(iso);
+          if (isNaN(d.getTime())) return '';
+          return d.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+        } catch (e) {
+          return '';
+        }
+      }
+
+      function cfgRenderDriveMeta() {
+        const metaEl = document.getElementById('cfg-driveMeta');
+        const openBtn = document.getElementById('cfg-openDriveBtn');
+        if (!cfgDriveSummary) {
+          metaEl.textContent = 'Checking Google Drive library…';
+          openBtn.style.display = 'none';
+          return;
+        }
+        if (!cfgDriveSummary.exists) {
+          metaEl.textContent = 'Drive Library: not created yet — open Preset Hub to save or link a Drive file.';
+          openBtn.style.display = 'none';
+          return;
+        }
+        const when = cfgFormatShortTimestamp(cfgDriveSummary.updatedAt);
+        metaEl.innerHTML =
+          `<strong>${escapeHtml(cfgDriveSummary.fileName || 'Drive Library')}:</strong> ${cfgDriveSummary.totalCount} preset${
+            cfgDriveSummary.totalCount === 1 ? '' : 's'
+          }${when ? ` · ${escapeHtml(when)}` : ''}`;
+        openBtn.style.display = cfgDriveSummary.fileUrl ? 'inline-block' : 'none';
+      }
+
+      function cfgOpenDriveFile() {
+        if (cfgDriveSummary && cfgDriveSummary.fileUrl) {
+          window.open(cfgDriveSummary.fileUrl, '_blank');
+        }
+      }
+
+      async function cfgRefreshDriveSummary() {
+        const metaEl = document.getElementById('cfg-driveMeta');
+        metaEl.textContent = 'Checking Google Drive library…';
+        try {
+          const [summary, autoSync, usage] = await Promise.all([
+            callBackend('getDrivePresetsSummary'),
+            callBackend('getPresetAutoSyncSetting'),
+            callBackend('getPropertiesStorageUsage').catch(() => null),
+            presetInitAll()
+          ]);
+          cfgDriveSummary = summary;
+          const cb = document.getElementById('cfg-autoSyncPresets');
+          if (cb && autoSync && typeof autoSync.enabled === 'boolean') {
+            cb.checked = autoSync.enabled;
+          }
+          const storageEl = document.getElementById('cfg-storageMeta');
+          if (storageEl && usage && typeof usage.totalBytes === 'number') {
+            const kb = (usage.totalBytes / 1024).toFixed(1);
+            storageEl.style.display = 'block';
+            storageEl.style.color = usage.nearLimit ? '#c5221f' : '#5f6368';
+            storageEl.textContent = `Workbook settings storage: ${kb} KB / 500 KB (${usage.percentUsed}%)`;
+          }
+          cfgRenderDriveMeta();
+          presetRenderAll();
+        } catch (err) {
+          metaEl.innerHTML = '<span style="color:#d93025;">Error reading Drive: ' + escapeHtml(err.message) + '</span>';
+        }
+      }
+
+      async function cfgToggleAutoSyncPresets() {
+        const cb = document.getElementById('cfg-autoSyncPresets');
+        const status = document.getElementById('cfg-presetStatus');
+        try {
+          const res = await callBackend('setPresetAutoSyncSetting', { enabled: cb.checked });
+          status.innerHTML = res.enabled
+            ? '<span style="color:#137333;">Auto-save to Drive enabled.</span>'
+            : '<span style="color:#5f6368;">Auto-save to Drive paused (local only).</span>';
+        } catch (err) {
+          status.innerHTML = '<span style="color:#d93025;">Error: ' + escapeHtml(err.message) + '</span>';
+        }
+      }
+
+      async function cfgOpenSheetSyncHub() {
+        const btn = document.getElementById('cfg-openSheetSyncBtn');
+        const status = document.getElementById('cfg-sheetSyncStatus');
+        btn.disabled = true;
+        status.innerHTML = '<span style="color:#1a73e8;">Opening Sheet Sync Hub…</span>';
+        try {
+          await callBackend('showSheetSyncHubModal');
+          status.textContent = '';
+        } catch (err) {
+          status.innerHTML = '<span style="color:#d93025;">Error: ' + escapeHtml(err.message) + '</span>';
+        } finally {
+          btn.disabled = false;
+        }
+      }
+
+      async function cfgOpenPresetHub() {
+        const btn = document.getElementById('cfg-openHubBtn');
+        const status = document.getElementById('cfg-presetStatus');
+        btn.disabled = true;
+        status.innerHTML = '<span style="color:#1a73e8;">Opening Preset Manager Hub…</span>';
+        try {
+          await callBackend('showPresetHubModal');
+          status.textContent = '';
+        } catch (err) {
+          status.innerHTML = '<span style="color:#d93025;">Error: ' + escapeHtml(err.message) + '</span>';
+        } finally {
+          btn.disabled = false;
+        }
+      }
+
+      async function cfgExportPresets() {
+        const status = document.getElementById('cfg-presetStatus');
+        const btn = document.getElementById('cfg-exportBtn');
+        btn.disabled = true;
+        status.innerHTML = '<span style="color:#1a73e8;">Exporting presets...</span>';
+
+        try {
+          const res = await callBackend('exportAllToolPresets');
+          document.getElementById('cfg-presetsJson').value = res.json || '';
+          if (res.totalCount === 0) {
+            status.innerHTML = 'No saved presets yet. Save presets on any tool tab first.';
+          } else {
+            status.innerHTML = `<span style="color:#137333;"><strong>Exported ${res.totalCount} preset(s)</strong> across ${res.toolsCount} tool(s). Click "Copy JSON" to copy.</span>`;
+          }
+        } catch (err) {
+          status.innerHTML = '<span style="color:#d93025;">Error: ' + escapeHtml(err.message) + '</span>';
+        } finally {
+          btn.disabled = false;
+        }
+      }
+
+      async function cfgCopyPresetsJson() {
+        const ta = document.getElementById('cfg-presetsJson');
+        const status = document.getElementById('cfg-presetStatus');
+        if (!ta.value.trim()) {
+          status.innerHTML = '<span style="color:#b06000;">Click "Export Presets" first.</span>';
+          return;
+        }
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(ta.value);
+          } else {
+            ta.select();
+            document.execCommand('copy');
+          }
+          status.innerHTML = '<span style="color:#137333;">Copied preset JSON to clipboard.</span>';
+        } catch (err) {
+          ta.select();
+          status.innerHTML = '<span style="color:#b06000;">Selected text — press Ctrl+C / Cmd+C to copy.</span>';
+        }
+      }
+
+      async function cfgImportPresets() {
+        const jsonText = document.getElementById('cfg-presetsJson').value.trim();
+        const replaceExisting = document.getElementById('cfg-replacePresets').checked;
+        const status = document.getElementById('cfg-presetStatus');
+        const btn = document.getElementById('cfg-importBtn');
+        if (!jsonText) {
+          status.innerHTML = '<span style="color:#b06000;">Paste exported preset JSON above first.</span>';
+          return;
+        }
+        if (replaceExisting && !confirm('Replace ALL existing presets in this workbook with the imported JSON?')) {
+          return;
+        }
+
+        btn.disabled = true;
+        status.innerHTML = '<span style="color:#1a73e8;">Importing presets...</span>';
+
+        try {
+          const res = await callBackend('importAllToolPresets', { jsonText, replaceExisting });
+          presetState = res.allPresets || presetState;
+          presetRenderAll();
+          status.innerHTML = `<span style="color:#137333;"><strong>Imported ${res.importedCount} preset(s)</strong> across ${res.toolsCount} tool(s)!</span>`;
+        } catch (err) {
+          status.innerHTML = '<span style="color:#d93025;">Error: ' + escapeHtml(err.message) + '</span>';
+        } finally {
+          btn.disabled = false;
+        }
+      }
+
+      // ==================== NAMED PRESETS ENGINE (ALL 6 TOOLS) ====================
+      const PRESET_TOOLS = ['generator', 'review', 'feedback', 'copysheet', 'email', 'collect'];
+      let presetState = {
+        generator: { activePreset: '', presets: {} },
+        review: { activePreset: '', presets: {} },
+        feedback: { activePreset: '', presets: {} },
+        copysheet: { activePreset: '', presets: {} },
+        email: { activePreset: '', presets: {} },
+        collect: { activePreset: '', presets: {} }
+      };
+      const presetIsApplying = {};
+      const presetRowMode = {};
+      const activePresetBySubMode = {};
+
+      function getPresetAdapter(tool) {
+        const adapters = {
+          generator: { prefix: 'gen', hasTemplate: true, collect: genCollectSettings, apply: genApplyConfig, subMode: () => 'default' },
+          review: {
+            prefix: 'rv',
+            hasTemplate: false,
+            collect: rvCollectConfig,
+            apply: rvApplyConfig,
+            subMode: () => rvCurrentMode,
+            matchesMode: cfg => ((cfg && cfg.reviewMode) === 'review_push' ? 'review_push' : 'pull_review') === rvCurrentMode
+          },
+          feedback: { prefix: 'fb', hasTemplate: true, collect: fbCollectOptions, apply: fbApplyConfig, subMode: () => 'default' },
+          copysheet: { prefix: 'cs', hasTemplate: true, collect: csCollectSettings, apply: csApplyConfig, subMode: () => 'default' },
+          email: {
+            prefix: 'em',
+            hasTemplate: false,
+            collect: emCollectOptions,
+            apply: emApplyConfig,
+            subMode: () => emCurrentMode,
+            matchesMode: cfg => ((cfg && cfg.emailMode) === 'reply' ? 'reply' : 'new') === emCurrentMode
+          },
+          collect: {
+            prefix: 'col',
+            hasTemplate: true,
+            collect: colCollectOptions,
+            apply: colApplyConfig,
+            subMode: () => colCurrentMode,
+            matchesMode: cfg => ((cfg && cfg.collectMode) === 'calendar' ? 'calendar' : 'workbooks') === colCurrentMode
+          }
+        };
+        return adapters[tool];
+      }
+
+      function getSubModeStorageKey(tool) {
+        const adapter = getPresetAdapter(tool);
+        return `${tool}::${adapter && adapter.subMode ? adapter.subMode() : 'default'}`;
+      }
+
+      function getActivePresetNameForCurrentMode(tool) {
+        const adapter = getPresetAdapter(tool);
+        const state = presetState[tool] || { activePreset: '', presets: {} };
+        const presets = state.presets || {};
+        const subKey = getSubModeStorageKey(tool);
+        const isAllowed = name => {
+          if (!name || !presets[name]) return false;
+          if (adapter && typeof adapter.matchesMode === 'function') {
+            return adapter.matchesMode(presets[name].config);
+          }
+          return true;
+        };
+        if (activePresetBySubMode[subKey] !== undefined) {
+          return isAllowed(activePresetBySubMode[subKey]) ? activePresetBySubMode[subKey] : '';
+        }
+        return isAllowed(state.activePreset) ? state.activePreset : '';
+      }
+
+      function stableStringify(val) {
+        if (val === null || val === undefined) return 'null';
+        if (Array.isArray(val)) return '[' + val.map(stableStringify).join(',') + ']';
+        if (typeof val === 'object') {
+          const keys = Object.keys(val).sort();
+          return '{' + keys.map(k => JSON.stringify(k) + ':' + stableStringify(val[k])).join(',') + '}';
+        }
+        return JSON.stringify(val);
+      }
+
+      function normalizePresetConfig(tool, rawConfig) {
+        const adapter = getPresetAdapter(tool);
+        const clone = JSON.parse(JSON.stringify(rawConfig || {}));
+        const defaultTpl = String(sharedCourseDefaults.templateId || '').trim();
+        if (adapter && adapter.hasTemplate && defaultTpl && String(clone.templateId || '').trim() === defaultTpl) {
+          clone.templateId = '';
+        }
+        return clone;
+      }
+
+      async function presetInitAll() {
+        try {
+          const all = await callBackend('getAllToolPresets');
+          if (all) presetState = all;
+        } catch (err) {}
+      }
+
+      function presetRenderBar(tool) {
+        const adapter = getPresetAdapter(tool);
+        if (!adapter) return;
+        const p = adapter.prefix;
+        const state = presetState[tool] || { activePreset: '', presets: {} };
+        const allNames = Object.keys(state.presets || {});
+        const names = typeof adapter.matchesMode === 'function'
+          ? allNames.filter(n => adapter.matchesMode(state.presets[n] && state.presets[n].config))
+          : allNames;
+        const selectEl = document.getElementById(p + '-presetSelect');
+        const renameBtn = document.getElementById(p + '-presetRenameBtn');
+        const delBtn = document.getElementById(p + '-presetDelBtn');
+
+        selectEl.innerHTML = '';
+        const defaultOpt = document.createElement('option');
+        defaultOpt.value = '';
+        defaultOpt.text = names.length ? '— Select preset —' : 'No saved presets for this mode';
+        selectEl.appendChild(defaultOpt);
+
+        names.forEach(name => {
+          const opt = document.createElement('option');
+          opt.value = name;
+          opt.text = name;
+          selectEl.appendChild(opt);
+        });
+
+        const activeForMode = getActivePresetNameForCurrentMode(tool);
+        selectEl.value = activeForMode && names.includes(activeForMode) ? activeForMode : '';
+        renameBtn.disabled = !selectEl.value;
+        delBtn.disabled = !selectEl.value;
+        presetUpdateDirtyState(tool);
+      }
+
+      function presetRenderAll() {
+        PRESET_TOOLS.forEach(presetRenderBar);
+      }
+
+      function presetUpdateDirtyState(tool) {
+        if (presetIsApplying[tool]) return;
+        const adapter = getPresetAdapter(tool);
+        if (!adapter) return;
+        const p = adapter.prefix;
+        const saveBtn = document.getElementById(p + '-presetSaveBtn');
+        const state = presetState[tool] || { activePreset: '', presets: {} };
+        const activeName = getActivePresetNameForCurrentMode(tool);
+        const savedEntry = activeName && state.presets ? state.presets[activeName] : null;
+
+        if (!savedEntry) {
+          saveBtn.disabled = true;
+          saveBtn.classList.remove('dirty');
+          saveBtn.textContent = 'Save';
+          return;
+        }
+
+        const currentNorm = stableStringify(normalizePresetConfig(tool, adapter.collect()));
+        const savedNorm = stableStringify(normalizePresetConfig(tool, savedEntry.config));
+        const isDirty = currentNorm !== savedNorm;
+
+        saveBtn.disabled = !isDirty;
+        saveBtn.classList.toggle('dirty', isDirty);
+        saveBtn.textContent = isDirty ? 'Save•' : 'Save';
+      }
+
+      async function presetSelectChanged(tool) {
+        const adapter = getPresetAdapter(tool);
+        if (!adapter) return;
+        const selectEl = document.getElementById(adapter.prefix + '-presetSelect');
+        const name = selectEl.value;
+        const state = presetState[tool] || { activePreset: '', presets: {} };
+
+        const subKey = getSubModeStorageKey(tool);
+        if (!name || !state.presets || !state.presets[name]) {
+          activePresetBySubMode[subKey] = '';
+          state.activePreset = '';
+          callBackend('setActiveToolPreset', { tool, name: '' }).catch(() => {});
+          presetRenderBar(tool);
+          return;
+        }
+
+        presetIsApplying[tool] = true;
+        selectEl.disabled = true;
+        try {
+          activePresetBySubMode[subKey] = name;
+          state.activePreset = name;
+          callBackend('setActiveToolPreset', { tool, name }).catch(() => {});
+          await adapter.apply(state.presets[name].config || {});
+        } finally {
+          presetIsApplying[tool] = false;
+          selectEl.disabled = false;
+          presetRenderBar(tool);
+        }
+      }
+
+      async function presetSaveActive(tool) {
+        const adapter = getPresetAdapter(tool);
+        if (!adapter) return;
+        const activeName = getActivePresetNameForCurrentMode(tool);
+        if (!activeName) return;
+
+        const saveBtn = document.getElementById(adapter.prefix + '-presetSaveBtn');
+        saveBtn.disabled = true;
+        saveBtn.textContent = '...';
+        try {
+          const config = normalizePresetConfig(tool, adapter.collect());
+          const res = await callBackend('saveToolPreset', { tool, name: activeName, config });
+          presetState[tool] = { activePreset: res.activePreset, presets: res.presets };
+          activePresetBySubMode[getSubModeStorageKey(tool)] = activeName;
+          presetRenderBar(tool);
+          if (res.driveSynced) {
+            saveBtn.textContent = '☁ ✓';
+            saveBtn.title = 'Saved locally & synced to Google Drive';
+            setTimeout(() => presetUpdateDirtyState(tool), 1800);
+          }
+        } catch (err) {
+          alert('Failed to save preset: ' + err.message);
+          presetRenderBar(tool);
+        }
+      }
+
+      function presetOpenNewRow(tool, mode = 'new') {
+        const adapter = getPresetAdapter(tool);
+        if (!adapter) return;
+        const p = adapter.prefix;
+        const row = document.getElementById(p + '-presetNewRow');
+        const input = document.getElementById(p + '-presetNewName');
+        const confirmBtn = document.getElementById(p + '-presetConfirmNewBtn');
+        const activeName = getActivePresetNameForCurrentMode(tool);
+
+        if (mode === 'rename' && !activeName) return;
+
+        const isVisible = row.style.display !== 'none';
+        if (isVisible && presetRowMode[tool] === mode) {
+          presetCloseNewRow(tool);
+          return;
+        }
+
+        presetRowMode[tool] = mode;
+        confirmBtn.textContent = mode === 'rename' ? 'Rename' : 'Add';
+        row.style.display = 'flex';
+        input.value = mode === 'rename' ? activeName : '';
+        input.focus();
+        if (mode === 'rename') input.select();
+      }
+
+      function presetCloseNewRow(tool) {
+        const adapter = getPresetAdapter(tool);
+        if (!adapter) return;
+        const p = adapter.prefix;
+        presetRowMode[tool] = '';
+        document.getElementById(p + '-presetNewRow').style.display = 'none';
+        document.getElementById(p + '-presetNewName').value = '';
+      }
+
+      async function presetConfirmNew(tool) {
+        const adapter = getPresetAdapter(tool);
+        if (!adapter) return;
+        const p = adapter.prefix;
+        const input = document.getElementById(p + '-presetNewName');
+        const confirmBtn = document.getElementById(p + '-presetConfirmNewBtn');
+        const name = input.value.trim();
+        if (!name) {
+          input.focus();
+          return;
+        }
+
+        const state = presetState[tool] || { activePreset: '', presets: {} };
+        const existing = state.presets || {};
+        const isRename = presetRowMode[tool] === 'rename';
+        const isOtherModeCollision =
+          Boolean(existing[name]) &&
+          typeof adapter.matchesMode === 'function' &&
+          !adapter.matchesMode(existing[name].config);
+
+        if (isOtherModeCollision) {
+          alert(`A preset named "${name}" already exists in the other mode of this tool. Choose a different name so it doesn't overwrite that mode's preset.`);
+          input.focus();
+          return;
+        }
+
+        if (isRename) {
+          const oldName = getActivePresetNameForCurrentMode(tool);
+          if (!oldName || name === oldName) {
+            presetCloseNewRow(tool);
+            return;
+          }
+          if (existing[name] && !confirm(`Overwrite existing preset "${name}"?`)) {
+            return;
+          }
+          confirmBtn.disabled = true;
+          try {
+            const res = await callBackend('renameToolPreset', { tool, oldName, newName: name });
+            presetState[tool] = { activePreset: res.activePreset, presets: res.presets };
+            activePresetBySubMode[getSubModeStorageKey(tool)] = name;
+            presetCloseNewRow(tool);
+            presetRenderBar(tool);
+          } catch (err) {
+            alert('Failed to rename preset: ' + err.message);
+          } finally {
+            confirmBtn.disabled = false;
+          }
+          return;
+        }
+
+        if (existing[name] && !confirm(`Overwrite existing preset "${name}"?`)) {
+          return;
+        }
+
+        confirmBtn.disabled = true;
+        try {
+          const config = normalizePresetConfig(tool, adapter.collect());
+          const res = await callBackend('saveToolPreset', { tool, name, config });
+          presetState[tool] = { activePreset: res.activePreset, presets: res.presets };
+          activePresetBySubMode[getSubModeStorageKey(tool)] = name;
+          presetCloseNewRow(tool);
+          presetRenderBar(tool);
+        } catch (err) {
+          alert('Failed to save preset: ' + err.message);
+        } finally {
+          confirmBtn.disabled = false;
+        }
+      }
+
+      async function presetDeleteActive(tool) {
+        const adapter = getPresetAdapter(tool);
+        if (!adapter) return;
+        const name = getActivePresetNameForCurrentMode(tool);
+        if (!name) return;
+        if (!confirm(`Delete preset "${name}"?`)) return;
+
+        const delBtn = document.getElementById(adapter.prefix + '-presetDelBtn');
+        delBtn.disabled = true;
+        try {
+          const res = await callBackend('deleteToolPreset', { tool, name });
+          presetState[tool] = { activePreset: res.activePreset, presets: res.presets };
+          activePresetBySubMode[getSubModeStorageKey(tool)] = '';
+          presetRenderBar(tool);
+        } catch (err) {
+          alert('Failed to delete preset: ' + err.message);
+          presetRenderBar(tool);
+        }
+      }
+
+      function presetWireEvents() {
+        PRESET_TOOLS.forEach(tool => {
+          const p = getPresetAdapter(tool).prefix;
+          document.getElementById(p + '-presetSelect').addEventListener('change', () => presetSelectChanged(tool));
+          document.getElementById(p + '-presetSaveBtn').addEventListener('click', () => presetSaveActive(tool));
+          document.getElementById(p + '-presetNewBtn').addEventListener('click', () => presetOpenNewRow(tool, 'new'));
+          document.getElementById(p + '-presetRenameBtn').addEventListener('click', () => presetOpenNewRow(tool, 'rename'));
+          document.getElementById(p + '-presetDelBtn').addEventListener('click', () => presetDeleteActive(tool));
+          document.getElementById(p + '-presetConfirmNewBtn').addEventListener('click', () => presetConfirmNew(tool));
+          document.getElementById(p + '-presetCancelNewBtn').addEventListener('click', () => presetCloseNewRow(tool));
+          document.getElementById(p + '-presetNewName').addEventListener('keydown', e => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              presetConfirmNew(tool);
+            } else if (e.key === 'Escape') {
+              e.preventDefault();
+              presetCloseNewRow(tool);
+            }
+          });
+          const panelEl = document.getElementById('tab-' + tool);
+          if (panelEl) {
+            panelEl.addEventListener('input', e => {
+              if (e.target && !e.target.closest('.preset-wrap')) {
+                presetUpdateDirtyState(tool);
+              }
+            });
+          }
+        });
+      }
+
+      // ==================== SHARED 2-CONDITION FILTER HELPERS ====================
+      const FILTER_PREFIX_SAVE = {
+        gen: () => genSaveSettings(),
+        rv: () => rvSaveSettings(),
+        fb: () => fbSaveSettings(),
+        cs: () => csSaveSettings(),
+        em: () => emSaveSettings(),
+        col: () => colSaveSettings()
+      };
+
+      function syncFilterPair(p, forceShowSecond) {
+        const hasCol1 = Boolean(document.getElementById(p + '-filterCol').value);
+        const op1 = document.getElementById(p + '-filterOp').value;
+        document.getElementById(p + '-filterRuleRow').style.display = hasCol1 ? 'flex' : 'none';
+        document.getElementById(p + '-filterValueWrap').style.display =
+          EM_FILTER_NEEDS_VALUE.includes(op1) ? 'block' : 'none';
+
+        const col2El = document.getElementById(p + '-filter2Col');
+        const hasCol2 = Boolean(col2El.value);
+        const wrap2 = document.getElementById(p + '-filter2Wrap');
+        const isSecondOpen = Boolean(forceShowSecond) || hasCol2 || wrap2.dataset.open === '1';
+
+        if (!hasCol1 && !hasCol2) {
+          wrap2.dataset.open = '';
+          wrap2.style.display = 'none';
+          document.getElementById(p + '-addFilter2Btn').style.display = 'none';
+        } else if (isSecondOpen) {
+          wrap2.dataset.open = '1';
+          wrap2.style.display = 'block';
+          document.getElementById(p + '-addFilter2Btn').style.display = 'none';
+        } else {
+          wrap2.style.display = 'none';
+          document.getElementById(p + '-addFilter2Btn').style.display = hasCol1 ? 'inline-block' : 'none';
+        }
+
+        const op2 = document.getElementById(p + '-filter2Op').value;
+        document.getElementById(p + '-filter2RuleRow').style.display = hasCol2 ? 'flex' : 'none';
+        document.getElementById(p + '-filter2ValueWrap').style.display =
+          EM_FILTER_NEEDS_VALUE.includes(op2) ? 'block' : 'none';
+      }
+
+      function filterAddSecond(p) {
+        syncFilterPair(p, true);
+        const col2 = document.getElementById(p + '-filter2Col');
+        if (col2) col2.focus();
+      }
+
+      function filterClearSecond(p) {
+        document.getElementById(p + '-filter2Col').value = '';
+        document.getElementById(p + '-filter2Op').value = 'is';
+        document.getElementById(p + '-filter2Value').value = '';
+        document.getElementById(p + '-filter2Wrap').dataset.open = '';
+        syncFilterPair(p, false);
+        if (FILTER_PREFIX_SAVE[p]) FILTER_PREFIX_SAVE[p]();
+      }
+
+      function populateFilterPair(p, cols, saved, resetForNewSheet) {
+        const s = saved || {};
+        const sel1 = document.getElementById(p + '-filterCol');
+        const cur1 = resetForNewSheet ? '' : (s.filterCol !== undefined ? s.filterCol : sel1.value);
+        populateColSelect(sel1, cols, { includeNone: true, selectedValue: cur1 });
+        if (sel1.options[0] && sel1.options[0].value === '') sel1.options[0].text = '(All students)';
+
+        const sel2 = document.getElementById(p + '-filter2Col');
+        const cur2 = resetForNewSheet ? '' : (s.filter2Col !== undefined ? s.filter2Col : sel2.value);
+        populateColSelect(sel2, cols, { includeNone: true, selectedValue: cur2 });
+        if (sel2.options[0] && sel2.options[0].value === '') sel2.options[0].text = '(Choose column)';
+
+        if (!cur2) document.getElementById(p + '-filter2Wrap').dataset.open = '';
+        syncFilterPair(p, Boolean(cur2));
+      }
+
+      function collectFilterFields(p) {
+        return {
+          filterCol: document.getElementById(p + '-filterCol').value,
+          filterOp: document.getElementById(p + '-filterOp').value,
+          filterValue: document.getElementById(p + '-filterValue').value.trim(),
+          filter2Col: document.getElementById(p + '-filter2Col').value,
+          filter2Op: document.getElementById(p + '-filter2Op').value,
+          filter2Value: document.getElementById(p + '-filter2Value').value.trim()
+        };
+      }
+
+      function applyFilterFields(p, cfg) {
+        const c = cfg || {};
+        document.getElementById(p + '-filterOp').value = c.filterOp || 'is';
+        document.getElementById(p + '-filterValue').value = c.filterValue || '';
+        document.getElementById(p + '-filter2Op').value = c.filter2Op || 'is';
+        document.getElementById(p + '-filter2Value').value = c.filter2Value || '';
+        document.getElementById(p + '-filter2Wrap').dataset.open = c.filter2Col ? '1' : '';
+      }
+
+      function formatFilterSummary(p) {
+        const fmtOne = (col, op, val) => {
+          if (!col) return '';
+          const labels = {
+            is: `= ${val}`,
+            is_not: `≠ ${val}`,
+            contains: `has "${val}"`,
+            is_blank: 'blank',
+            is_not_blank: 'not blank',
+            is_checked: 'checked'
+          };
+          return `${col} ${labels[op] || ''}`.trim();
+        };
+        const f = collectFilterFields(p);
+        const parts = [fmtOne(f.filterCol, f.filterOp, f.filterValue), fmtOne(f.filter2Col, f.filter2Op, f.filter2Value)].filter(Boolean);
+        return parts.length ? `Only if ${parts.join(' AND ')}` : '';
+      }
+    </script>

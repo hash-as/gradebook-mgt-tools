@@ -203,6 +203,16 @@ function parseCalendarDateBound_(dateStr, isEndOfDay) {
   if (!m) {
     throw new Error(`Please choose a valid ${isEndOfDay ? 'End' : 'Start'} Date.`);
   }
+  const tz = typeof getWorkbookTimeZone_ === 'function' ? getWorkbookTimeZone_() : Session.getScriptTimeZone();
+  if (typeof Utilities !== 'undefined' && typeof Utilities.parseDate === 'function') {
+    try {
+      const timePart = isEndOfDay ? '23:59:59' : '00:00:00';
+      const parsed = Utilities.parseDate(`${raw} ${timePart}`, tz, 'yyyy-MM-dd HH:mm:ss');
+      if (parsed && !isNaN(parsed.getTime())) {
+        return isEndOfDay ? new Date(parsed.getTime() + 999) : parsed;
+      }
+    } catch (e) {}
+  }
   const year = parseInt(m[1], 10);
   const month = parseInt(m[2], 10) - 1;
   const day = parseInt(m[3], 10);
@@ -212,7 +222,7 @@ function parseCalendarDateBound_(dateStr, isEndOfDay) {
 }
 
 function formatBookingSlot_(dateObj) {
-  return Utilities.formatDate(dateObj, Session.getScriptTimeZone(), 'EEE M/d h:mm a');
+  return Utilities.formatDate(dateObj, getWorkbookTimeZone_(), 'EEE M/d h:mm a');
 }
 
 /**

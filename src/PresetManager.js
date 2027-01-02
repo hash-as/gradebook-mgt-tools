@@ -18,6 +18,80 @@ const PRESET_AUTO_SYNC_KEY_ = 'PRESET_AUTO_SYNC_DRIVE';
 const SHARED_PRESETS_FILENAME_ = 'Workbook Tools Presets.json';
 const SHARED_PRESETS_SUBFOLDER_ = 'Workbook Tools';
 const SHARED_PRESETS_PARENT_PATH_ = ['_Institution-Mac', 'Scripts'];
+const PROPERTY_MAX_BYTES_ = 9000; // Apps Script PropertiesService ~9 KB per-key limit
+const PROPERTIES_STORE_MAX_BYTES_ = 500000; // Apps Script PropertiesService ~500 KB total store limit
+
+function utf8ByteLength_(str) {
+  const s = String(str || '');
+  let bytes = 0;
+  for (let i = 0; i < s.length; i++) {
+    const code = s.charCodeAt(i);
+    if (code < 0x80) bytes += 1;
+    else if (code < 0x800) bytes += 2;
+    else if (code >= 0xd800 && code <= 0xdbff) {
+      bytes += 4;
+      i++;
+    } else bytes += 3;
+  }
+  return bytes;
+}
+
+/**
+ * Guards against Google Apps Script's ~9 KB per-property limit with an actionable error.
+ */
+function assertPropertySizeWithinLimit_(jsonStr, label) {
+  const bytes = utf8ByteLength_(jsonStr);
+  if (bytes > PROPERTY_MAX_BYTES_) {
+    const kb = (bytes / 1024).toFixed(1);
+    throw new Error(
+      `${label || 'This configuration'} is ${kb} KB, exceeding Google Sheets' ~9 KB per-preset storage limit. Shorten long email bodies/rules or split it into smaller presets.`
+    );
+  }
+  return bytes;
+}
+
+/**
+ * Returns DocumentProperties storage usage vs Apps Script's 500 KB limit.
+ */
+function getPropertiesStorageUsage() {
+  const props = PropertiesService.getDocumentProperties();
+  const all = props.getProperties() || {};
+  const keys = Object.keys(all);
+  let totalBytes = 0;
+  let largestKey = '';
+  let largestBytes = 0;
+
+  keys.forEach(k => {
+    const kb = utf8ByteLength_(k) + utf8ByteLength_(all[k]);
+    totalBytes += kb;
+    if (kb > largestBytes) {
+      largestBytes = kb;
+      largestKey = k;
+    }
+  });
+
+  const pct = Math.min(100, Math.round((totalBytes / PROPERTIES_STORE_MAX_BYTES_) * 100));
+  return {
+    totalBytes: totalBytes,
+    maxBytes: PROPERTIES_STORE_MAX_BYTES_,
+    percentUsed: pct,
+    keyCount: keys.length,
+    largestKey: largestKey,
+    largestBytes: largestBytes,
+    nearLimit: pct >= 75,
+  };
+}
+
+function getConfiguredDrivePresetsFolderSpec_() {
+  try {
+    const raw = PropertiesService.getDocumentProperties().getProperty('COURSE_DEFAULTS');
+    if (!raw) return '';
+    const parsed = JSON.parse(raw);
+    return String((parsed && parsed.drivePresetsFolder) || '').trim();
+  } catch (_) {
+    return '';
+  }
+}
 
 function validatePresetTool_(tool) {
   const key = String(tool || '').trim().toLowerCase();
@@ -349,7 +423,9 @@ function saveToolPreset(payload) {
     updatedAt: new Date().toISOString(),
     config: config,
   };
-  props.setProperty(presetKey_(tool, name), JSON.stringify(entry));
+  const serialized = JSON.stringify(entry);
+  assertPropertySizeWithinLimit_(serialized, `Preset "${name}"`);
+  props.setProperty(presetKey_(tool, name), serialized);
   props.setProperty(presetActiveKey_(tool), name);
 
   const driveSync = autoSyncPresetToDrive_(tool, name, config);
@@ -412,7 +488,9 @@ function renameToolPreset(payload) {
       updatedAt: new Date().toISOString(),
       config: parsed.config && typeof parsed.config === 'object' ? parsed.config : {},
     };
-    props.setProperty(presetKey_(tool, newName), JSON.stringify(updated));
+    const serialized = JSON.stringify(updated);
+    assertPropertySizeWithinLimit_(serialized, `Preset "${newName}"`);
+    props.setProperty(presetKey_(tool, newName), serialized);
     props.deleteProperty(oldKey);
 
     if (props.getProperty(presetActiveKey_(tool)) === oldName) {
@@ -455,8 +533,63 @@ function deleteToolPreset(payload) {
 
 /* ==================== 1-CLICK GOOGLE DRIVE TRANSFER ==================== */
 
+function resolveCustomDrivePresetsFolder_(spec, createMissing) {
+  if (!spec || typeof DriveApp === 'undefined') return null;
+
+  // 1. Direct Drive folder URL or bare ID
+  if (typeof looksLikeDriveIdOrUrl_ === 'function' && looksLikeDriveIdOrUrl_(spec)) {
+    const id = typeof extractId_ === 'function' ? extractId_(spec) : '';
+    if (id && typeof DriveApp.getFolderById === 'function') {
+      try {
+        const byId = DriveApp.getFolderById(id);
+        if (byId && (typeof byId.isTrashed !== 'function' || !byId.isTrashed())) {
+          return byId;
+        }
+      } catch (e) {}
+    }
+    return null;
+  }
+
+  // 2. Slash- or ">" -delimited Drive path (e.g. "Courses/Workbook Tools" or "Teaching > Presets")
+  if (typeof DriveApp.getRootFolder !== 'function') return null;
+  const segments = spec
+    .split(/[/>]+/)
+    .map(s => s.trim())
+    .filter(Boolean);
+  if (segments.length === 0) return null;
+
+  let cur = DriveApp.getRootFolder();
+  for (let i = 0; i < segments.length; i++) {
+    const seg = segments[i];
+    const iter = cur.getFoldersByName(seg);
+    let found = null;
+    while (iter.hasNext()) {
+      const cand = iter.next();
+      if (typeof cand.isTrashed !== 'function' || !cand.isTrashed()) {
+        found = cand;
+        break;
+      }
+    }
+    if (found) {
+      cur = found;
+    } else if (createMissing && typeof cur.createFolder === 'function') {
+      cur = cur.createFolder(seg);
+    } else {
+      return null;
+    }
+  }
+  return cur;
+}
+
 function findDrivePresetsFolderExisting_() {
   if (typeof DriveApp === 'undefined' || typeof DriveApp.getRootFolder !== 'function') return null;
+
+  const customSpec = getConfiguredDrivePresetsFolderSpec_();
+  if (customSpec) {
+    const customFolder = resolveCustomDrivePresetsFolder_(customSpec, false);
+    if (customFolder) return customFolder;
+  }
+
   let parent = DriveApp.getRootFolder();
 
   let matchedParent = parent;
@@ -525,6 +658,12 @@ function findDrivePresetsFile_(fileIdOverride) {
 }
 
 function resolveDrivePresetsFolder_() {
+  const customSpec = getConfiguredDrivePresetsFolderSpec_();
+  if (customSpec) {
+    const customFolder = resolveCustomDrivePresetsFolder_(customSpec, true);
+    if (customFolder) return customFolder;
+  }
+
   let parent = DriveApp.getRootFolder();
 
   let matchedParent = parent;
@@ -767,16 +906,15 @@ function updatePresetConfig(payload) {
 
   // Local workbook preset
   const props = PropertiesService.getDocumentProperties();
+  const serialized = JSON.stringify({ name: newName, updatedAt: new Date().toISOString(), config: config });
+  assertPropertySizeWithinLimit_(serialized, `Preset "${newName}"`);
   if (oldName !== newName) {
     props.deleteProperty(presetKey_(tool, oldName));
     if (props.getProperty(presetActiveKey_(tool)) === oldName) {
       props.setProperty(presetActiveKey_(tool), newName);
     }
   }
-  props.setProperty(
-    presetKey_(tool, newName),
-    JSON.stringify({ name: newName, updatedAt: new Date().toISOString(), config: config })
-  );
+  props.setProperty(presetKey_(tool, newName), serialized);
   autoSyncPresetToDrive_(tool, newName, config, oldName !== newName ? oldName : '');
   return getPresetHubData();
 }
@@ -1200,7 +1338,9 @@ function importAllToolPresets(payload) {
         updatedAt: now,
         config: config,
       };
-      props.setProperty(presetKey_(tool, name), JSON.stringify(entry));
+      const serialized = JSON.stringify(entry);
+      assertPropertySizeWithinLimit_(serialized, `Preset "${name}"`);
+      props.setProperty(presetKey_(tool, name), serialized);
       importedCount++;
       toolImported++;
     });
