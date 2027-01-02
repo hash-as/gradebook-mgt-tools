@@ -862,14 +862,26 @@
 
         const ansBody = document.getElementById('deck-answersBody');
         ansBody.innerHTML = '';
-        (student.answers || []).forEach(a => {
-          const card = document.createElement('div');
-          card.className = 'answer-card';
-          card.innerHTML =
-            `<div class="answer-card-head"><span>${escapeHtml(a.label || a.headerName)}</span><span style="opacity:0.75;">Col ${escapeHtml(a.masterCol || '')}</span></div>` +
-            `<div class="answer-card-body ${a.text ? '' : 'answer-blank'}">${a.text ? escapeHtml(a.text) : '(No answer submitted yet)'}</div>`;
-          ansBody.appendChild(card);
-        });
+        if ((student.answers || []).length === 0) {
+          ansBody.innerHTML =
+            '<div class="answer-card"><div class="answer-card-body answer-blank" style="padding:18px 14px;text-align:center;">Reviewing external work (no columns pulled).<br>Use <strong>Open Workbook &#x2197;</strong> above or watch/review externally while writing feedback on the right.</div></div>';
+        } else {
+          (student.answers || []).forEach(a => {
+            const card = document.createElement('div');
+            card.className = 'answer-card';
+            const linkBtn = a.linkUrl
+              ? `<div style="margin-top:${a.text && a.text !== a.linkUrl ? '8px' : '0'};"><a class="btn btn-primary btn-sm" href="${escapeHtml(a.linkUrl)}" target="_blank" rel="noopener">Open ${escapeHtml(a.label || 'Link')} &#x2197;</a></div>`
+              : '';
+            const bodyText =
+              a.text && a.text !== a.linkUrl
+                ? `<div>${escapeHtml(a.text)}</div>`
+                : (!a.linkUrl ? '<span class="answer-blank">(Blank)</span>' : '');
+            card.innerHTML =
+              `<div class="answer-card-head"><span>${escapeHtml(a.label || a.headerName)}</span><span style="opacity:0.75;">Col ${escapeHtml(a.masterCol || '')}</span></div>` +
+              `<div class="answer-card-body">${bodyText}${linkBtn}</div>`;
+            ansBody.appendChild(card);
+          });
+        }
 
         const fbInput = document.getElementById('deck-fbInput');
         fbInput.value = student.feedback || '';
@@ -991,11 +1003,20 @@
           allStudents = data.students || [];
           quickComments = data.quickComments || [];
 
-          document.getElementById('deck-weekBadge').textContent = deckCtx.weekLabel || 'Review';
+          const canPush = Boolean(deckCtx.studentSheetName && deckCtx.weekLabel && deckCtx.studentFeedbackCol);
+          document.getElementById('deck-weekBadge').textContent = deckCtx.weekLabel || (deckCtx.reviewMode === 'review_push' ? 'Direct Review' : 'Review');
           document.getElementById('deck-title').textContent = `${deckCtx.studentSheetName || deckCtx.masterSheetName}`;
           document.getElementById('deck-qcTitle').textContent = `Quick Comments · ${activityName}`;
-          document.getElementById('deck-fbTargetMeta').textContent =
-            `Master Col ${deckCtx.feedbackCol.masterCol} → Student Col ${deckCtx.studentFeedbackCol || '?'}`;
+          document.getElementById('deck-fbTargetMeta').textContent = canPush
+            ? `Master Col ${deckCtx.feedbackCol.masterCol} → Student Col ${deckCtx.studentFeedbackCol}`
+            : `Master Col ${deckCtx.feedbackCol.masterCol} (sheet only)`;
+
+          if (!canPush) {
+            const pushCb = document.getElementById('deck-pushOnSave');
+            pushCb.checked = false;
+            pushCb.disabled = true;
+            document.getElementById('deck-pushAllBtn').style.display = 'none';
+          }
 
           // Default to Needs Feedback if any exist, otherwise All
           const needsCount = allStudents.filter(s => s.hasAnswer && !s.feedback.trim()).length;

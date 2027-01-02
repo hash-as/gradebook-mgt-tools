@@ -1203,24 +1203,29 @@
         </details>
 
         <div class="card">
+          <div style="display: flex; gap: 5px; margin-bottom: 10px;">
+            <button type="button" class="setup-subbtn active" id="rv-modePullBtn" onclick="rvSetMode('pull_review')">Pull &amp; Review</button>
+            <button type="button" class="setup-subbtn" id="rv-modePushBtn" onclick="rvSetMode('review_push')">Review &amp; Push</button>
+          </div>
+
           <div class="card-header">
-            <div class="card-title">Weekly Review</div>
+            <div class="card-title" id="rv-cardTitle">Weekly Review</div>
             <button type="button" class="mini-btn subtle" onclick="rvLoadTemplateMeta(true)" title="Reload tabs, columns &amp; rows from your Student Template Workbook">&#x21bb; Template</button>
           </div>
 
           <div class="form-group">
-            <label for="rv-studentTabSelect">1. Student Tab</label>
+            <label for="rv-studentTabSelect" id="rv-tabLabel">1. Student Tab</label>
             <select id="rv-studentTabSelect"><option value="">Loading from Template...</option></select>
             <input type="text" id="rv-studentSheetName" placeholder="Or type custom tab name..." style="margin-top: 4px; display: none;">
           </div>
 
           <div class="form-group">
-            <label for="rv-weekRowSelect">2. Week / Row to Review</label>
+            <label for="rv-weekRowSelect" id="rv-rowLabel">2. Week / Row to Review</label>
             <select id="rv-weekRowSelect"><option value="">-- Pick row from template --</option></select>
             <input type="text" id="rv-weekLabel" placeholder="e.g. Week 7: 10/19-10/25" style="margin-top: 4px; display: none;">
           </div>
 
-          <div style="margin-top: 8px; border-top: 1px solid #eef1f5; padding-top: 8px;">
+          <div id="rv-pullSection" style="margin-top: 8px; border-top: 1px solid #eef1f5; padding-top: 8px;">
             <div class="card-header" style="margin-bottom: 5px;">
               <label style="margin: 0;">3. Pull Student &rarr; Master</label>
               <button type="button" class="mini-btn" onclick="rvAddPullRow()">+ Add</button>
@@ -1228,8 +1233,16 @@
             <div id="rv-pullRows"></div>
           </div>
 
+          <div id="rv-refColsSection" style="display: none; margin-top: 8px; border-top: 1px solid #eef1f5; padding-top: 8px;">
+            <div class="card-header" style="margin-bottom: 5px;">
+              <label style="margin: 0;">Show Links / Info in Deck (Opt)</label>
+              <button type="button" class="mini-btn" onclick="rvAddRefColRow()">+ Add</button>
+            </div>
+            <div id="rv-refColRows"></div>
+          </div>
+
           <div style="margin-top: 8px; border-top: 1px solid #eef1f5; padding-top: 8px;">
-            <label style="margin-bottom: 5px;">4. Push Feedback: Master &rarr; Student</label>
+            <label style="margin-bottom: 5px;" id="rv-fbSectionLabel">4. Push Feedback: Master &rarr; Student</label>
             <div class="form-group" style="margin-bottom: 5px;">
               <select id="rv-feedbackMasterCol" title="Master Feedback column (pick existing or Auto-create)"><option value="">&#x2605; Auto-create by prefix</option></select>
               <input type="text" id="rv-feedbackPattern" value="{{Prefix}} Feedback" placeholder="{{Prefix}} Feedback" style="margin-top: 4px;">
@@ -1290,7 +1303,7 @@
 
       <div class="panel-footer">
         <div id="rv-status" class="status-box" style="margin-bottom: 7px;"></div>
-        <div class="rv-step-grid">
+        <div class="rv-step-grid" id="rv-stepGrid">
           <button type="button" class="btn btn-secondary" id="rv-pullBtn" onclick="rvRunPull()">1. Pull Answers</button>
           <button type="button" class="btn btn-primary" id="rv-deckBtn" onclick="rvOpenDeck()">2. Review Deck</button>
         </div>
@@ -6565,7 +6578,80 @@ Here is a summary of what I currently have recorded for your work in the course.
       // ==================== WEEKLY REVIEW ROUND-TRIP TAB ====================
       let rvCheckTimer = null;
       let rvMasterCols = [];
+      let rvCurrentMode = 'pull_review';
       let rvTplMeta = { hasTemplate: false, tabs: [], selectedTab: '', columns: [], rowLabels: [] };
+
+      function rvSetMode(mode, { skipSave = false } = {}) {
+        rvCurrentMode = mode === 'review_push' ? 'review_push' : 'pull_review';
+        const isDirect = rvCurrentMode === 'review_push';
+
+        document.getElementById('rv-modePullBtn').classList.toggle('active', !isDirect);
+        document.getElementById('rv-modePushBtn').classList.toggle('active', isDirect);
+        document.getElementById('rv-pullSection').style.display = isDirect ? 'none' : 'block';
+        document.getElementById('rv-refColsSection').style.display = isDirect ? 'block' : 'none';
+        document.getElementById('rv-pullBtn').style.display = isDirect ? 'none' : 'inline-flex';
+        document.getElementById('rv-stepGrid').style.gridTemplateColumns = isDirect ? '1fr' : '1fr 1fr';
+        document.getElementById('rv-deckBtn').textContent = isDirect ? '1. Open Review Deck' : '2. Review Deck';
+        document.getElementById('rv-pushBtn').innerHTML = isDirect
+          ? '2. Push Feedback to Workbooks &#x2192;'
+          : '3. Push Feedback to Workbooks &#x2192;';
+        document.getElementById('rv-cardTitle').textContent = isDirect ? 'External / Direct Review' : 'Weekly Review';
+        document.getElementById('rv-tabLabel').textContent = isDirect ? 'Student Tab (for Push)' : '1. Student Tab';
+        document.getElementById('rv-rowLabel').textContent = isDirect ? 'Student Row (for Push)' : '2. Week / Row to Review';
+        document.getElementById('rv-fbSectionLabel').textContent = isDirect
+          ? 'Feedback: Master → Student'
+          : '4. Push Feedback: Master → Student';
+
+        if (!skipSave) {
+          rvSaveSettings();
+          rvCheckColumns(false);
+        }
+      }
+
+      function rvAddRefColRow(selectedCol = '') {
+        const box = document.getElementById('rv-refColRows');
+        const row = document.createElement('div');
+        row.className = 'rv-pull-row-top';
+        row.style.marginBottom = '5px';
+
+        const sel = document.createElement('select');
+        sel.className = 'js-rv-refcol';
+        rvPopulateMasterColSelect(sel, selectedCol || '', { allowNone: false });
+        if (sel.options[0] && sel.options[0].value === '') {
+          sel.options[0].text = '-- Choose Master Column (e.g. Video URL) --';
+        }
+        sel.addEventListener('change', () => rvSaveSettings());
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'map-del';
+        delBtn.textContent = '✕';
+        delBtn.title = 'Remove reference column';
+        delBtn.onclick = () => {
+          row.remove();
+          rvSaveSettings();
+        };
+
+        row.appendChild(sel);
+        row.appendChild(delBtn);
+        box.appendChild(row);
+      }
+
+      function rvCollectRefCols() {
+        return Array.from(document.querySelectorAll('#rv-refColRows .js-rv-refcol'))
+          .map(s => String(s.value || '').trim().toUpperCase())
+          .filter(Boolean);
+      }
+
+      function rvRefreshRefColDropdowns() {
+        document.querySelectorAll('#rv-refColRows .js-rv-refcol').forEach(sel => {
+          const cur = sel.value;
+          rvPopulateMasterColSelect(sel, cur, { allowNone: false });
+          if (sel.options[0] && sel.options[0].value === '') {
+            sel.options[0].text = '-- Choose Master Column (e.g. Video URL) --';
+          }
+        });
+      }
 
       function rvSyncFilterVisibility() {
         syncFilterPair('rv');
@@ -6791,6 +6877,8 @@ Here is a summary of what I currently have recorded for your work in the course.
       function rvCollectConfig() {
         const dpVal = document.getElementById('rv-datePushedMasterCol').value;
         return {
+          reviewMode: rvCurrentMode,
+          refCols: rvCollectRefCols(),
           masterSheetName: document.getElementById('rv-masterSheet').value,
           headerRow: parseInt(document.getElementById('rv-headerRow').value, 10) || 1,
           startRow: parseInt(document.getElementById('rv-startRow').value, 10) || 2,
@@ -6978,6 +7066,7 @@ Here is a summary of what I currently have recorded for your work in the course.
 
           rvSyncFeedbackPatternVisibility();
           rvRefreshPullRowDropdowns();
+          rvRefreshRefColDropdowns();
           populateFilterPair('rv', cols, saved, resetForNewSheet);
           updateAllSummaryBadges();
         } catch (_) {}
@@ -7020,6 +7109,13 @@ Here is a summary of what I currently have recorded for your work in the course.
               ];
         items.forEach(it => rvAddPullRow(it.studentCol, it.label, it.masterHeaderPattern, it.masterCol || ''));
 
+        const refBox = document.getElementById('rv-refColRows');
+        refBox.innerHTML = '';
+        if (Array.isArray(s.refCols) && s.refCols.length > 0) {
+          s.refCols.forEach(col => rvAddRefColRow(col));
+        }
+
+        rvSetMode(s.reviewMode || 'pull_review', { skipSave: true });
         await rvCheckColumns(false);
       }
 
@@ -7147,8 +7243,12 @@ Here is a summary of what I currently have recorded for your work in the course.
       async function rvOpenDeck() {
         const cfg = rvCollectConfig();
         const statusDiv = document.getElementById('rv-status');
-        if (!cfg.weekLabel) {
-          statusDiv.innerHTML = '<span style="color:#c5221f;">Enter a Week / Match Label first.</span>';
+        if (cfg.reviewMode !== 'review_push' && !cfg.weekLabel) {
+          statusDiv.innerHTML = '<span style="color:#c5221f;">Pick a Week / Row first.</span>';
+          return;
+        }
+        if (cfg.reviewMode === 'review_push' && !cfg.feedbackMasterCol && !cfg.weekLabel && !cfg.masterPrefix) {
+          statusDiv.innerHTML = '<span style="color:#c5221f;">Pick a Master Feedback column (or Week / Prefix) first.</span>';
           return;
         }
         await withPanelLock('#tab-review', async () => {

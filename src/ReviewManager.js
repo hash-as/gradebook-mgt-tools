@@ -354,7 +354,7 @@ function scanReviewTargets_(sheet, cfg) {
       workbookUrl = wbUrls[i] || (workbookId ? `https://docs.google.com/spreadsheets/d/${workbookId}/edit` : '');
     }
 
-    if (!workbookId) {
+    if (!workbookId && cfg.requireWorkbook !== false) {
       skippedNoWorkbook++;
       continue;
     }
@@ -523,12 +523,31 @@ function openReviewDeckDialog(payload) {
   const sheet = cfg.masterSheetName ? ss.getSheetByName(cfg.masterSheetName) : ss.getActiveSheet();
   if (!sheet) throw new Error(`Master sheet "${cfg.masterSheetName}" not found.`);
 
+  const reviewMode = cfg.reviewMode === 'review_push' ? 'review_push' : 'pull_review';
+  const requireWorkbook = !(reviewMode === 'review_push' && !cfg.studentSheetName);
   const cols = resolveReviewColumns_(sheet, cfg, true);
   if (!cols.feedbackCol || !cols.feedbackCol.colIndex) {
-    throw new Error('Could not resolve Feedback column. Enter a Week Label or Feedback column pattern.');
+    throw new Error('Could not resolve Feedback column. Pick a Master Feedback column or enter a Week / Prefix.');
+  }
+
+  // Resolve optional Reference Columns for Review & Push mode
+  const refCols = [];
+  if (reviewMode === 'review_push' && Array.isArray(cfg.refCols)) {
+    const hdrRow = cols.headerRow;
+    const lc = Math.max(sheet.getLastColumn(), 1);
+    const hdrs = sheet.getLastColumn() >= 1 ? sheet.getRange(hdrRow, 1, 1, lc).getDisplayValues()[0] : [];
+    cfg.refCols.forEach(letter => {
+      const clean = String(letter || '').trim().toUpperCase();
+      if (!/^[A-Z]{1,3}$/.test(clean)) return;
+      const colIndex = letterToColumn(clean);
+      const headerName = String(hdrs[colIndex - 1] || `Column ${clean}`).trim();
+      refCols.push({ label: headerName, headerName: headerName, masterCol: clean, colIndex: colIndex });
+    });
   }
 
   const ctx = {
+    reviewMode: reviewMode,
+    requireWorkbook: requireWorkbook,
     masterSheetName: sheet.getName(),
     headerRow: cols.headerRow,
     startRow: cfg.startRow,
@@ -548,7 +567,7 @@ function openReviewDeckDialog(payload) {
     studentFeedbackCol: cfg.studentFeedbackCol || '',
     studentDateCol: cfg.studentDateCol || '',
     writeMode: cfg.writeMode || 'overwrite',
-    pullCols: cols.pullCols,
+    pullCols: reviewMode === 'review_push' ? refCols : cols.pullCols,
     feedbackCol: cols.feedbackCol,
     datePushedCol: cols.datePushedCol,
   };
@@ -558,8 +577,25 @@ function openReviewDeckDialog(payload) {
   const html = HtmlService.createHtmlOutputFromFile('ReviewDeckModal')
     .setWidth(940)
     .setHeight(650);
-  SpreadsheetApp.getUi().showModalDialog(html, `Review Deck — ${cols.weekLabel || sheet.getName()}`);
+  const dialogLabel = cols.weekLabel || sheet.getName();
+  SpreadsheetApp.getUi().showModalDialog(html, `Review Deck — ${dialogLabel}`);
   return { opened: true, columns: cols };
+}
+
+function extractFirstUrlFromCell_(sheet, rowNum, colIdx, displayText) {
+  try {
+    const rich = sheet.getRange(rowNum, colIdx).getRichTextValue();
+    if (rich) {
+      const runs = rich.getRuns ? rich.getRuns() : [];
+      for (let i = 0; i < runs.length; i++) {
+        const u = runs[i].getLinkUrl && runs[i].getLinkUrl();
+        if (u) return u;
+      }
+      if (rich.getLinkUrl && rich.getLinkUrl()) return rich.getLinkUrl();
+    }
+  } catch (_) {}
+  const m = String(displayText || '').match(/https?:\/\/[^\s<>"]+/i);
+  return m ? m[0] : '';
 }
 
 function getReviewDeckData() {
@@ -580,21 +616,29 @@ function getReviewDeckData() {
       ? sheet.getRange(startRow, 1, lastRow - startRow + 1, maxCol).getDisplayValues()
       : [];
 
+  const isDirectMode = ctx.reviewMode === 'review_push';
+  const displayCols = ctx.pullCols || [];
+
   const students = targets.map(t => {
     const rowArr = allDisplay[t.row - startRow] || [];
-    const answers = (ctx.pullCols || []).map(pc => ({
-      label: pc.label || pc.headerName,
-      headerName: pc.headerName,
-      masterCol: pc.masterCol,
-      text: pc.colIndex ? String(rowArr[pc.colIndex - 1] || '').trim() : '',
-    }));
+    const answers = displayCols.map(pc => {
+      const text = pc.colIndex ? String(rowArr[pc.colIndex - 1] || '').trim() : '';
+      const linkUrl = isDirectMode && pc.colIndex ? extractFirstUrlFromCell_(sheet, t.row, pc.colIndex, text) : '';
+      return {
+        label: pc.label || pc.headerName,
+        headerName: pc.headerName,
+        masterCol: pc.masterCol,
+        text: text,
+        linkUrl: linkUrl,
+      };
+    });
     const feedback = ctx.feedbackCol && ctx.feedbackCol.colIndex
       ? String(rowArr[ctx.feedbackCol.colIndex - 1] || '').trim()
       : '';
     const datePushed = ctx.datePushedCol && ctx.datePushedCol.colIndex
       ? String(rowArr[ctx.datePushedCol.colIndex - 1] || '').trim()
       : '';
-    const hasAnswer = answers.some(a => Boolean(a.text));
+    const hasAnswer = isDirectMode && displayCols.length === 0 ? true : answers.some(a => Boolean(a.text || a.linkUrl));
 
     return {
       row: t.row,

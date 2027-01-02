@@ -2499,4 +2499,42 @@ test('ReviewManager resolves/creates weekly columns, pulls multi-cell answers, s
     'Week 1'
   );
   assert.equal(matchedW1.matchedRow, 4); // Matched Week 1: 9/7-9/13, NOT Week 10!
+
+  // 7. Review & Push mode (no pull) extracts clickable link URLs from Reference Columns
+  const videoSheet = createMockSheet('Video Reviews', [
+    ['Name', 'Video Link', 'Feedback'],
+    ['Alice Chen', 'https://youtu.be/demo123', ''],
+    ['Bob Patel', 'https://drive.google.com/file/d/abc/view', ''],
+  ]);
+  const vUserProps = {};
+  const vDocProps = {};
+  const vCtx = loadContext(['Utils.js', 'ReviewManager.js'], {
+    SpreadsheetApp: {
+      getActiveSpreadsheet: () => ({
+        getSheetByName: () => videoSheet,
+        getActiveSheet: () => videoSheet,
+      }),
+      getUi: () => ({ showModalDialog: () => {} }),
+    },
+    HtmlService: {
+      createHtmlOutputFromFile: () => ({ setWidth() { return this; }, setHeight() { return this; } }),
+    },
+    PropertiesService: {
+      getDocumentProperties: () => ({ getProperty: k => vDocProps[k] || null, setProperty: (k, v) => { vDocProps[k] = v; } }),
+      getUserProperties: () => ({ getProperty: k => vUserProps[k] || null, setProperty: (k, v) => { vUserProps[k] = v; } }),
+    },
+  });
+  vCtx.openReviewDeckDialog({
+    reviewMode: 'review_push',
+    masterSheetName: 'Video Reviews',
+    headerRow: 1,
+    startRow: 2,
+    nameCol: 'A',
+    refCols: ['B'],
+    feedbackMasterCol: 'C',
+  });
+  const vDeck = plain(vCtx.getReviewDeckData());
+  assert.equal(vDeck.students.length, 2);
+  assert.equal(vDeck.students[0].answers[0].linkUrl, 'https://youtu.be/demo123');
+  assert.equal(vDeck.activityName, 'Video Reviews');
 });
