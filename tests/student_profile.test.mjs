@@ -276,3 +276,120 @@ test('jumpToStudentRow activates the requested sheet and row', () => {
   assert.equal(ss.getActiveSheet().getName(), 'Reflections');
   assert.equal(s2._getSelectedRange()._startRow, 3);
 });
+
+test('buildStudentProfilePdfHtml_ formats 2-col short fields, full-width long fields, links, filters, and escaping', () => {
+  const s1 = createMockSheet('Roster', [['Name'], ['Alice'], ['Bob'], ['Carla']], { sheetId: 1 });
+  const { ctx } = loadProfileContext([s1]);
+
+  const html = ctx.buildStudentProfilePdfHtml_(
+    {
+      student: {
+        name: 'Alice <Chen>',
+        email: 'alice@school.edu',
+        workbookUrl: 'https://docs.google.com/spreadsheets/d/1ALICE_WB/edit',
+      },
+      tabs: [
+        {
+          sheetName: 'Homework',
+          gid: 20,
+          tabColor: '#137333',
+          matched: true,
+          matchCount: 1,
+          rows: [
+            {
+              rowNum: 2,
+              fields: [
+                { colLetter: 'B', header: 'HW1', value: 'Complete', linkUrl: '' },
+                { colLetter: 'C', header: 'Portfolio', value: 'View Site', linkUrl: 'https://example.com/alice' },
+                { colLetter: 'D', header: 'Empty Col', value: '', linkUrl: '' },
+                {
+                  colLetter: 'E',
+                  header: 'Weekly Reflection',
+                  value: 'Line 1 of a detailed reflection about what worked well.\nLine 2 with concrete next steps for next week.',
+                  linkUrl: '',
+                },
+              ],
+            },
+          ],
+        },
+        {
+          sheetName: 'Extra Credit',
+          gid: 40,
+          tabColor: '',
+          matched: false,
+          matchCount: 0,
+          rows: [],
+        },
+      ],
+    },
+    {
+      spreadsheetName: 'COMP 123 Spring',
+      exportedAt: '2027-01-02 09:57',
+      hideBlankFields: true,
+      fieldFilter: '',
+    }
+  );
+
+  assert.ok(html.includes('Alice &lt;Chen&gt;'), 'Escapes student name HTML');
+  assert.ok(html.includes('COMP 123 Spring'), 'Includes course workbook name');
+  assert.ok(html.includes('border-left: 4px solid #137333;'), 'Applies sanitized tab accent color');
+  assert.ok(html.includes('https://example.com/alice'), 'Preserves clickable field links');
+  assert.ok(html.includes('colspan="2"'), 'Renders long/multiline fields full-width');
+  assert.ok(html.includes('<br />'), 'Preserves line breaks in multiline values');
+  assert.ok(!html.includes('Empty Col'), 'Omits blank fields when hideBlankFields is true');
+  assert.ok(html.includes('Not found on 1 selected tab'), 'Lists unmatched selected tabs');
+});
+
+test('exportStudentProfilePdf converts rendered HTML into a base64 PDF payload with sanitized filename', () => {
+  const s1 = createMockSheet('Roster', [['Name'], ['Alice'], ['Bob'], ['Carla']], { sheetId: 1 });
+  const { ctx } = loadProfileContext([s1]);
+
+  let capturedHtml = '';
+  let convertedMime = '';
+  let finalName = '';
+
+  ctx.Session = { getScriptTimeZone: () => 'America/Chicago' };
+  ctx.Utilities = {
+    formatDate: () => '2027-01-02',
+    base64Encode: bytes => Buffer.from(bytes).toString('base64'),
+    newBlob: (content, mimeType) => {
+      capturedHtml = content;
+      assert.equal(mimeType, 'text/html');
+      return {
+        getAs: targetMime => {
+          convertedMime = targetMime;
+          return {
+            setName: name => {
+              finalName = name;
+              return { getBytes: () => Buffer.from('%PDF-1.4 mock') };
+            },
+          };
+        },
+      };
+    },
+  };
+
+  const res = ctx.exportStudentProfilePdf({
+    profileData: {
+      student: { name: 'Alice (Ali) Chen', email: 'alice@school.edu', workbookUrl: '' },
+      tabs: [
+        {
+          sheetName: 'Homework',
+          gid: 20,
+          tabColor: '#1a73e8',
+          matched: true,
+          matchCount: 1,
+          rows: [{ rowNum: 2, fields: [{ colLetter: 'B', header: 'HW1', value: 'Complete', linkUrl: '' }] }],
+        },
+      ],
+    },
+    hideBlankFields: true,
+  });
+
+  assert.equal(convertedMime, 'application/pdf');
+  assert.equal(finalName, 'Student_360_Alice_Ali_Chen_2027-01-02.pdf');
+  assert.equal(res.fileName, 'Student_360_Alice_Ali_Chen_2027-01-02.pdf');
+  assert.equal(res.mimeType, 'application/pdf');
+  assert.equal(Buffer.from(res.base64, 'base64').toString('utf8'), '%PDF-1.4 mock');
+  assert.ok(capturedHtml.includes('Alice (Ali) Chen'));
+});

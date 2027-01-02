@@ -572,3 +572,385 @@ function jumpToStudentRow(payload) {
   sheet.setActiveRange(sheet.getRange(safeRow, 1));
   return { ok: true, sheetName: sheetName, rowNum: safeRow };
 }
+
+/* ==================== PDF EXPORT ==================== */
+
+function sanitizePdfAccentColor_(color) {
+  const c = String(color || '').trim();
+  return /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(c) ? c : '#1a73e8';
+}
+
+function sanitizePdfFileSegment_(name) {
+  return (
+    String(name || 'Student')
+      .replace(/[^a-zA-Z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .slice(0, 60) || 'Student'
+  );
+}
+
+function formatPdfMultilineValue_(text, linkUrl) {
+  const escaped = escapeHtml_(text).replace(/\r?\n/g, '<br />');
+  if (linkUrl && /^https?:\/\//i.test(String(linkUrl).trim())) {
+    return `<a href="${escapeHtml_(linkUrl)}" style="color:#1a73e8;text-decoration:underline;">${escaped}</a>`;
+  }
+  return escaped;
+}
+
+/**
+ * Builds print-optimized HTML (table-based CSS2.1 layout for Apps Script's HTML-to-PDF engine)
+ * representing a student's 360° profile across selected tabs.
+ */
+function buildStudentProfilePdfHtml_(profileData, options) {
+  const opts = options || {};
+  const data = profileData || {};
+  const student = data.student || {};
+  const studentName = String(student.name || 'Student').trim();
+  const studentEmail = String(student.email || '').trim();
+  const workbookUrl = String(student.workbookUrl || '').trim();
+  const spreadsheetName = String(opts.spreadsheetName || 'Course Workbook').trim();
+  const exportedAt = String(opts.exportedAt || '').trim();
+  const hideBlankFields = opts.hideBlankFields !== false;
+  const fieldFilter = String(opts.fieldFilter || '').trim();
+  const filterLower = fieldFilter.toLowerCase();
+
+  const tabs = Array.isArray(data.tabs) ? data.tabs : [];
+  const matchedTabs = tabs.filter(t => t && t.matched);
+  const unmatchedTabs = tabs.filter(t => t && !t.matched);
+
+  const sectionsHtml = [];
+  let totalShownFields = 0;
+
+  matchedTabs.forEach(tab => {
+    const filteredRows = (tab.rows || []).map(rowObj => {
+      const fields = (rowObj.fields || []).filter(f => {
+        if (hideBlankFields && !String(f.value || '').trim()) return false;
+        if (filterLower) {
+          const hay = `${f.header || ''} ${f.value || ''} ${tab.sheetName || ''}`.toLowerCase();
+          if (hay.indexOf(filterLower) === -1) return false;
+        }
+        return true;
+      });
+      return { rowNum: rowObj.rowNum, fields: fields };
+    });
+
+    const tabFieldCount = filteredRows.reduce((sum, r) => sum + r.fields.length, 0);
+    if (filterLower && tabFieldCount === 0) return;
+    totalShownFields += tabFieldCount;
+
+    const accent = sanitizePdfAccentColor_(tab.tabColor);
+    const firstRow = tab.rows && tab.rows[0] ? tab.rows[0].rowNum : 1;
+    const rowBadge = tab.matchCount > 1 ? `${tab.matchCount} entries` : `Row ${firstRow}`;
+
+    const entryBlocks = filteredRows
+      .map((rObj, rIdx) => {
+        const subHeader =
+          tab.matchCount > 1
+            ? `<div class="entry-bar">Entry ${rIdx + 1} &middot; Row ${rObj.rowNum}</div>`
+            : '';
+
+        if (rObj.fields.length === 0) {
+          return `${subHeader}<div class="empty-note">No non-blank fields on this row.</div>`;
+        }
+
+        // Pair short fields into 2-column table rows; render long/multiline fields full-width
+        const tableRows = [];
+        let pendingShort = null;
+
+        const flushShort = () => {
+          if (!pendingShort) return;
+          tableRows.push(
+            `<tr class="field-row">` +
+              `<td class="field-cell" style="width:50%;">${pendingShort}</td>` +
+              `<td class="field-cell" style="width:50%;"></td>` +
+            `</tr>`
+          );
+          pendingShort = null;
+        };
+
+        const renderFieldInner = (f, isWide) => {
+          const val = String(f.value || '').trim();
+          const valHtml = val
+            ? formatPdfMultilineValue_(val, f.linkUrl)
+            : '<span class="blank-val">(blank)</span>';
+          const boxClass = isWide ? 'field-val wide-box' : 'field-val';
+          return (
+            `<div class="field-label">${escapeHtml_(f.header || '')} ` +
+              `<span class="col-tag">${escapeHtml_(f.colLetter || '')}</span>` +
+            `</div>` +
+            `<div class="${boxClass}">${valHtml}</div>`
+          );
+        };
+
+        rObj.fields.forEach(f => {
+          const val = String(f.value || '').trim();
+          const isWide = val.length > 75 || val.indexOf('\n') !== -1;
+          if (isWide) {
+            flushShort();
+            tableRows.push(
+              `<tr class="field-row">` +
+                `<td class="field-cell" colspan="2">${renderFieldInner(f, true)}</td>` +
+              `</tr>`
+            );
+          } else {
+            const inner = renderFieldInner(f, false);
+            if (pendingShort) {
+              tableRows.push(
+                `<tr class="field-row">` +
+                  `<td class="field-cell" style="width:50%;">${pendingShort}</td>` +
+                  `<td class="field-cell" style="width:50%;">${inner}</td>` +
+                `</tr>`
+              );
+              pendingShort = null;
+            } else {
+              pendingShort = inner;
+            }
+          }
+        });
+        flushShort();
+
+        return `${subHeader}<table class="fields-table" cellspacing="0" cellpadding="0">${tableRows.join('')}</table>`;
+      })
+      .join('');
+
+    sectionsHtml.push(
+      `<div class="tab-card" style="border-left: 4px solid ${accent};">` +
+        `<table class="tab-header" cellspacing="0" cellpadding="0">` +
+          `<tr>` +
+            `<td class="tab-title">${escapeHtml_(tab.sheetName || '')}</td>` +
+            `<td class="tab-meta">${escapeHtml_(rowBadge)} &middot; ${tabFieldCount} field${tabFieldCount === 1 ? '' : 's'}</td>` +
+          `</tr>` +
+        `</table>` +
+        `<div class="tab-body">${entryBlocks}</div>` +
+      `</div>`
+    );
+  });
+
+  const metaParts = [];
+  if (studentEmail) metaParts.push(escapeHtml_(studentEmail));
+  if (workbookUrl && /^https?:\/\//i.test(workbookUrl)) {
+    metaParts.push(`<a href="${escapeHtml_(workbookUrl)}" style="color:#bfdbfe;text-decoration:underline;">Open Student Workbook</a>`);
+  }
+  metaParts.push(`Matched ${matchedTabs.length} of ${tabs.length} selected tab${tabs.length === 1 ? '' : 's'}`);
+  if (fieldFilter) {
+    metaParts.push(`Filter: "${escapeHtml_(fieldFilter)}"`);
+  }
+
+  const bodyContent =
+    sectionsHtml.length > 0
+      ? sectionsHtml.join('\n')
+      : `<div class="empty-card">No matching fields found for ${escapeHtml_(studentName)}.</div>`;
+
+  const unmatchedFooter =
+    unmatchedTabs.length > 0 && !filterLower
+      ? `<div class="unmatched-box"><strong>Not found on ${unmatchedTabs.length} selected tab${unmatchedTabs.length === 1 ? '' : 's'}:</strong> ${unmatchedTabs
+          .map(t => escapeHtml_(t.sheetName || ''))
+          .join(', ')}</div>`
+      : '';
+
+  return `<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <style>
+      @page {
+        size: letter;
+        margin: 0.5in 0.55in;
+      }
+      body {
+        font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+        font-size: 10pt;
+        color: #1f2937;
+        margin: 0;
+        padding: 0;
+        line-height: 1.4;
+      }
+      .report-header {
+        width: 100%;
+        background-color: #1f3a5f;
+        color: #ffffff;
+        border-radius: 6px;
+        margin-bottom: 14px;
+        border-collapse: collapse;
+      }
+      .report-header td {
+        padding: 14px 16px;
+      }
+      .kicker {
+        font-size: 8pt;
+        text-transform: uppercase;
+        letter-spacing: 0.8px;
+        color: #cbd5e1;
+        margin-bottom: 4px;
+      }
+      .student-name {
+        font-size: 17pt;
+        font-weight: bold;
+        color: #ffffff;
+        margin: 0 0 5px 0;
+      }
+      .meta-line {
+        font-size: 9pt;
+        color: #e2e8f0;
+      }
+      .tab-card {
+        border: 1px solid #d8dee6;
+        border-radius: 5px;
+        margin-bottom: 12px;
+        background-color: #ffffff;
+      }
+      .tab-header {
+        width: 100%;
+        background-color: #f1f5f9;
+        border-bottom: 1px solid #e2e8f0;
+        border-collapse: collapse;
+        page-break-after: avoid;
+      }
+      .tab-title {
+        padding: 7px 11px;
+        font-size: 11pt;
+        font-weight: bold;
+        color: #0f172a;
+      }
+      .tab-meta {
+        padding: 7px 11px;
+        font-size: 8.5pt;
+        color: #475569;
+        text-align: right;
+        white-space: nowrap;
+      }
+      .tab-body {
+        padding: 8px 11px 10px 11px;
+      }
+      .entry-bar {
+        font-size: 8.5pt;
+        font-weight: bold;
+        color: #334155;
+        background-color: #f8fafc;
+        border: 1px solid #e2e8f0;
+        padding: 3px 7px;
+        margin: 8px 0 6px 0;
+        page-break-after: avoid;
+      }
+      .fields-table {
+        width: 100%;
+        border-collapse: collapse;
+        table-layout: fixed;
+      }
+      .field-row {
+        page-break-inside: avoid;
+      }
+      .field-cell {
+        vertical-align: top;
+        padding: 5px 8px 6px 0;
+        border-bottom: 1px solid #f1f5f9;
+        word-wrap: break-word;
+      }
+      .field-label {
+        font-size: 8pt;
+        font-weight: bold;
+        color: #64748b;
+        margin-bottom: 2px;
+      }
+      .col-tag {
+        font-weight: normal;
+        color: #94a3b8;
+        font-size: 7.5pt;
+      }
+      .field-val {
+        font-size: 9.5pt;
+        color: #0f172a;
+      }
+      .wide-box {
+        background-color: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 4px;
+        padding: 6px 8px;
+      }
+      .blank-val {
+        color: #94a3b8;
+        font-style: italic;
+      }
+      .empty-note,
+      .empty-card {
+        color: #64748b;
+        font-style: italic;
+        font-size: 9pt;
+        padding: 6px 0;
+      }
+      .unmatched-box {
+        margin-top: 10px;
+        padding: 7px 10px;
+        border: 1px dashed #cbd5e1;
+        background-color: #f8fafc;
+        font-size: 8.5pt;
+        color: #64748b;
+      }
+      .report-footer {
+        margin-top: 14px;
+        font-size: 8pt;
+        color: #94a3b8;
+        text-align: right;
+      }
+    </style>
+  </head>
+  <body>
+    <table class="report-header" cellspacing="0" cellpadding="0">
+      <tr>
+        <td>
+          <div class="kicker">Student 360&#xb0; Profile &middot; ${escapeHtml_(spreadsheetName)}${exportedAt ? ` &middot; Exported ${escapeHtml_(exportedAt)}` : ''}</div>
+          <div class="student-name">${escapeHtml_(studentName)}</div>
+          <div class="meta-line">${metaParts.join(' &nbsp;&middot;&nbsp; ')}</div>
+        </td>
+      </tr>
+    </table>
+    ${bodyContent}
+    ${unmatchedFooter}
+    <div class="report-footer">${totalShownFields} field${totalShownFields === 1 ? '' : 's'} shown &middot; Generated by Workbook Tools</div>
+  </body>
+</html>`;
+}
+
+/**
+ * Generates a formatted PDF of the student's 360° profile and returns it as a
+ * base64-encoded download payload for StudentProfileModal.html.
+ */
+function exportStudentProfilePdf(payload) {
+  const opts = payload || {};
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const spreadsheetName = typeof ss.getName === 'function' ? ss.getName() : 'Course Workbook';
+
+  const profileData =
+    opts.profileData && opts.profileData.student && Array.isArray(opts.profileData.tabs)
+      ? opts.profileData
+      : getStudentProfileData(opts);
+
+  const studentName = String((profileData.student && profileData.student.name) || opts.studentName || 'Student').trim();
+  const now = new Date();
+  const tz = typeof getWorkbookTimeZone_ === 'function' ? getWorkbookTimeZone_() : Session.getScriptTimeZone();
+  const dateStamp =
+    typeof Utilities !== 'undefined' && typeof Utilities.formatDate === 'function'
+      ? Utilities.formatDate(now, tz, 'yyyy-MM-dd')
+      : now.toISOString().slice(0, 10);
+  const exportedAt =
+    typeof formatTimestamp_ === 'function' ? formatTimestamp_(now) : now.toISOString().slice(0, 16).replace('T', ' ');
+
+  const html = buildStudentProfilePdfHtml_(profileData, {
+    spreadsheetName: spreadsheetName,
+    exportedAt: exportedAt,
+    hideBlankFields: opts.hideBlankFields !== false,
+    fieldFilter: opts.fieldFilter || '',
+  });
+
+  const baseName = `Student_360_${sanitizePdfFileSegment_(studentName)}_${dateStamp}`;
+  const fileName = `${baseName}.pdf`;
+  const pdfBlob = Utilities.newBlob(html, 'text/html', `${baseName}.html`)
+    .getAs('application/pdf')
+    .setName(fileName);
+
+  return {
+    fileName: fileName,
+    mimeType: 'application/pdf',
+    base64: Utilities.base64Encode(pdfBlob.getBytes()),
+  };
+}

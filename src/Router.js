@@ -141,6 +141,7 @@ const ACTION_REGISTRY = {
   getStudentProfileBootstrap: () => getStudentProfileBootstrap(),
   getStudentProfileData: (payload) => getStudentProfileData(payload),
   jumpToStudentRow: (payload) => jumpToStudentRow(payload),
+  exportStudentProfilePdf: (payload) => exportStudentProfilePdf(payload),
 };
 
 /**

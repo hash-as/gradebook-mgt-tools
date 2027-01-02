@@ -499,6 +499,7 @@
         <div class="sp-actions">
           <a id="sp-openWbBtn" class="sp-btn" href="#" target="_blank" rel="noopener noreferrer" style="display: none;">Open Workbook &#x2197;</a>
           <button type="button" class="sp-btn" id="sp-copyBtn" onclick="spCopySummary()" disabled>Copy Summary</button>
+          <button type="button" class="sp-btn" id="sp-pdfBtn" onclick="spExportPdf()" disabled>Export PDF</button>
           <button type="button" class="sp-btn primary" id="sp-refreshBtn" onclick="spLoadProfile(true)">Refresh</button>
         </div>
       </div>
@@ -724,10 +725,12 @@
         const container = document.getElementById('sp-cardsContainer');
         const summaryLine = document.getElementById('sp-summaryLine');
         const copyBtn = document.getElementById('sp-copyBtn');
+        const pdfBtn = document.getElementById('sp-pdfBtn');
 
         if (!spProfileData) {
           container.innerHTML = '<div class="sp-status-banner">Select a student to view their profile.</div>';
           copyBtn.disabled = true;
+          pdfBtn.disabled = true;
           return;
         }
 
@@ -761,6 +764,7 @@
           summaryLine.textContent = 'No tabs selected.';
           container.innerHTML = '<div class="sp-status-banner">Check one or more tabs on the left to load student data.</div>';
           copyBtn.disabled = true;
+          pdfBtn.disabled = true;
           return;
         }
 
@@ -866,6 +870,7 @@
 
         container.innerHTML = finalHtml;
         copyBtn.disabled = matchedTabs.length === 0;
+        pdfBtn.disabled = matchedTabs.length === 0;
       }
 
       function spToggleCard(tabName) {
@@ -941,6 +946,42 @@
         const email = spProfileData && spProfileData.student && spProfileData.student.email;
         if (!email) return;
         spCopyText(email, 'Email copied to clipboard');
+      }
+
+      async function spExportPdf() {
+        if (!spProfileData) return;
+        const pdfBtn = document.getElementById('sp-pdfBtn');
+        const prevText = pdfBtn.textContent;
+        pdfBtn.disabled = true;
+        pdfBtn.textContent = 'Exporting…';
+        try {
+          const res = await callBackend('exportStudentProfilePdf', {
+            profileData: spProfileData,
+            hideBlankFields: document.getElementById('sp-hideBlanks').checked,
+            fieldFilter: String(document.getElementById('sp-fieldFilter').value || '').trim(),
+          });
+          if (!res || !res.base64) throw new Error('Empty PDF response.');
+          const binary = atob(res.base64);
+          const bytes = new Uint8Array(binary.length);
+          for (let i = 0; i < binary.length; i++) {
+            bytes[i] = binary.charCodeAt(i);
+          }
+          const blob = new Blob([bytes], { type: res.mimeType || 'application/pdf' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = res.fileName || 'Student_360_Profile.pdf';
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          setTimeout(() => URL.revokeObjectURL(url), 5000);
+          showSpToast(`Downloaded ${res.fileName || 'PDF'}`);
+        } catch (err) {
+          showSpToast('PDF export failed: ' + (err && err.message ? err.message : String(err)));
+        } finally {
+          pdfBtn.textContent = prevText;
+          pdfBtn.disabled = !(spProfileData && (spProfileData.tabs || []).some(t => t.matched));
+        }
       }
 
       function spCopySummary() {
