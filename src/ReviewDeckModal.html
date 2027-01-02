@@ -817,8 +817,7 @@
         });
       }
 
-      async function onDeckSearchInput(val) {
-        await autoSaveIfDirty();
+      function onDeckSearchInput(val) {
         currentSearchQuery = val || '';
         const list = getFilteredStudents();
         if (list.length > 0 && !list.some(s => s.row === currentRow)) {
@@ -829,10 +828,21 @@
 
       function hasUnsavedDraft() {
         if (!deckCtx || !currentRow) return false;
+        const rightPane = document.getElementById('deck-rightPane');
+        if (!rightPane || rightPane.style.display === 'none') return false;
         const student = allStudents.find(s => s.row === currentRow);
         const ta = document.getElementById('deck-fbInput');
         if (!student || !ta) return false;
         return ta.value !== (student.feedback || '');
+      }
+
+      function updateUnsavedIndicator() {
+        const saveBtn = document.getElementById('deck-saveBtn');
+        if (!saveBtn) return;
+        const dirty = hasUnsavedDraft();
+        saveBtn.textContent = dirty ? 'Save•' : 'Save';
+        saveBtn.style.borderColor = dirty ? '#1a73e8' : '';
+        saveBtn.style.color = dirty ? '#174ea6' : '';
       }
 
       function updateProgressAndPills() {
@@ -911,21 +921,7 @@
           });
       }
 
-      async function autoSaveIfDirty() {
-        if (!deckCtx || isBusy || !currentRow) return;
-        const rightPane = document.getElementById('deck-rightPane');
-        if (!rightPane || rightPane.style.display === 'none') return;
-        const student = allStudents.find(s => s.row === currentRow);
-        if (!student) return;
-        const draft = document.getElementById('deck-fbInput').value;
-        if (draft === (student.feedback || '')) return;
-
-        student.feedback = draft;
-        enqueueDeckSheetSave(student, draft);
-      }
-
-      async function setDeckFilter(filter) {
-        await autoSaveIfDirty();
+      function setDeckFilter(filter) {
         currentFilter = filter;
         const list = getFilteredStudents();
         if (list.length > 0 && !list.some(s => s.row === currentRow)) {
@@ -934,21 +930,18 @@
         renderDeck();
       }
 
-      async function jumpToStudent(rowStr) {
+      function jumpToStudent(rowStr) {
         const r = Number(rowStr);
         if (!r || r === currentRow) return;
-        await autoSaveIfDirty();
         currentRow = r;
         renderDeck();
       }
 
-      async function moveStep(delta) {
+      function moveStep(delta) {
         const list = getFilteredStudents();
         if (list.length === 0) return;
         const idx = Math.max(0, list.findIndex(s => s.row === currentRow));
-        const nextRow = list[(idx + delta + list.length) % list.length].row;
-        await autoSaveIfDirty();
-        currentRow = nextRow;
+        currentRow = list[(idx + delta + list.length) % list.length].row;
         renderDeck();
       }
 
@@ -1071,6 +1064,7 @@
         try {
           ta.setSelectionRange(caret, caret);
         } catch (_) {}
+        updateUnsavedIndicator();
       }
 
       function toggleAddQuickComment(forceShow) {
@@ -1316,6 +1310,7 @@
 
         const fbInput = document.getElementById('deck-fbInput');
         fbInput.value = student.feedback || '';
+        updateUnsavedIndicator();
         const activeEl = document.activeElement;
         if (!activeEl || activeEl.id !== 'deck-searchInput') {
           fbInput.focus();
@@ -1395,7 +1390,11 @@
 
       async function pushAllFeedbackFromDeck() {
         if (!deckCtx || isBusy) return;
-        await autoSaveIfDirty();
+        if (hasUnsavedDraft()) {
+          if (!confirm('You have unsaved edits for the current student (press Ctrl+S to save them first).\n\nContinue pushing only already-saved feedback?')) {
+            return;
+          }
+        }
         if (pendingSaveCount > 0) {
           setStatus('Finishing pending saves before pushing…');
           await pendingSaveChain;
@@ -1505,9 +1504,13 @@
       });
 
       async function closeDeckSafely() {
-        await autoSaveIfDirty();
+        if (hasUnsavedDraft()) {
+          if (!confirm('You have unsaved edits for the current student. Close without saving?')) {
+            return;
+          }
+        }
         if (pendingSaveCount > 0) {
-          setStatus('Saving final edits before closing…');
+          setStatus('Finishing pending saves before closing…');
           await pendingSaveChain;
         }
         google.script.host.close();
@@ -1544,6 +1547,8 @@
       });
 
       window.addEventListener('DOMContentLoaded', async () => {
+        const fbInputEl = document.getElementById('deck-fbInput');
+        if (fbInputEl) fbInputEl.addEventListener('input', updateUnsavedIndicator);
         try {
           const data = await callBackend('getReviewDeckData');
           deckCtx = data.context;
