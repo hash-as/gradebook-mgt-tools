@@ -161,7 +161,7 @@ function resolveReviewColumns_(masterSheet, config, createMissing) {
 
   function resolveOne(explicitCol, headerPattern, fallbackLabel) {
     const cleanExplicit = String(explicitCol || '').trim().toUpperCase();
-    if (cleanExplicit && /^[A-Z]+$/.test(cleanExplicit)) {
+    if (cleanExplicit && /^[A-Z]{1,3}$/.test(cleanExplicit)) {
       const colIndex = letterToColumn(cleanExplicit);
       const headerName = existingHeaders[colIndex - 1] || fallbackLabel || cleanExplicit;
       return {

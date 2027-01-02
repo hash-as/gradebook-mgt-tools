@@ -6643,10 +6643,12 @@ Here is a summary of what I currently have recorded for your work in the course.
 
         let matched = cur === '' || (allowNone && cur === '__NONE__');
         (rvMasterCols || []).forEach(c => {
+          const letter = String(c.colLetter || c.letter || '').trim().toUpperCase();
+          if (!letter) return;
           const opt = document.createElement('option');
-          opt.value = c.letter;
-          opt.text = `${c.letter} — ${rvShortHeader(c.header || ('Column ' + c.letter), 26)}`;
-          if (c.letter === cur) matched = true;
+          opt.value = letter;
+          opt.text = `${letter} — ${rvShortHeader(c.header || ('Column ' + letter), 26)}`;
+          if (letter === cur) matched = true;
           selectEl.appendChild(opt);
         });
         if (cur && !matched) {
