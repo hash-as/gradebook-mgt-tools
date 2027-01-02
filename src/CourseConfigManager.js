@@ -106,12 +106,31 @@ function getSidebarBootstrapData() {
     return out;
   };
 
+  // Generator falls back to legacy UserProperties if not yet migrated to DocumentProperties
+  let generatorSaved = parseJson('GENERATOR_SETTINGS', null);
+  if (!generatorSaved) {
+    try {
+      const legacyRaw =
+        typeof PropertiesService.getUserProperties === 'function'
+          ? PropertiesService.getUserProperties().getProperty('GENERATOR_SETTINGS')
+          : null;
+      generatorSaved = legacyRaw ? JSON.parse(legacyRaw) || {} : {};
+    } catch (_) {
+      generatorSaved = {};
+    }
+  }
+
+  const emailSaved = attachSheetMeta(parseJson('emailProgressSettings', {}));
+  if (typeof getCurrentUserEmail_ === 'function') {
+    emailSaved.userEmail = getCurrentUserEmail_();
+  }
+
   const saved = {
-    generator: attachSheetMeta(parseJson('WORKBOOK_GENERATOR_SETTINGS', {})),
+    generator: attachSheetMeta(generatorSaved),
     review: parseJson('REVIEW_SETTINGS', {}),
     feedback: attachSheetMeta(parseJson('feedbackSettings', {})),
     copysheet: attachSheetMeta(parseJson('copySheetSettings', {})),
-    email: attachSheetMeta(parseJson('emailProgressSettings', {})),
+    email: emailSaved,
     collect: attachSheetMeta(parseJson('collectSettings', {})),
   };
 

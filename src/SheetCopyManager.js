@@ -624,6 +624,12 @@ function copySheetViaApiFallback_(srcSheet, destSs, originalName, existingSheet,
     destSheet = destSs.insertSheet(originalName);
   }
 
+  // Unfreeze panes before deleting rows/columns so Google Sheets never rejects the shrink
+  try {
+    if (typeof destSheet.setFrozenRows === 'function') destSheet.setFrozenRows(0);
+    if (typeof destSheet.setFrozenColumns === 'function') destSheet.setFrozenColumns(0);
+  } catch (e) {}
+
   const maxRows = Math.max(1, srcSheet.getMaxRows());
   const maxCols = Math.max(1, srcSheet.getMaxColumns());
   const curCols = destSheet.getMaxColumns();

@@ -332,7 +332,10 @@ function scanReviewTargets_(sheet, cfg) {
     wbUrls = readColumnUrls_(sheet, startRow, numRows, wbColIdx, allDisplay);
   }
 
-  const selectedSet = cfg.selectedOnly ? getSelectedRowSet_(sheet) : null;
+  const selectedSet =
+    cfg.selectedOnly || cfg.selectedRowsOnly
+      ? getSelectedRowSet_(sheet, { selectedRowsOnly: true, selectedRows: cfg.selectedRows })
+      : null;
   const targets = [];
   let skippedFilter = 0;
   let skippedNoName = 0;
@@ -340,7 +343,7 @@ function scanReviewTargets_(sheet, cfg) {
 
   for (let i = 0; i < numRows; i++) {
     const rowNum = startRow + i;
-    if (selectedSet && !selectedSet.has(rowNum)) continue;
+    if (selectedSet && !selectedSet[rowNum]) continue;
 
     const rowArr = allDisplay[i] || [];
     if (!rowMatchesColumnFilter_(rowArr, cfg)) {
@@ -586,7 +589,7 @@ function openReviewDeckDialog(payload) {
     datePushedCol: cols.datePushedCol,
   };
 
-  PropertiesService.getUserProperties().setProperty(ACTIVE_REVIEW_DECK_CTX_KEY_, JSON.stringify(ctx));
+  PropertiesService.getDocumentProperties().setProperty(ACTIVE_REVIEW_DECK_CTX_KEY_, JSON.stringify(ctx));
 
   const html = HtmlService.createHtmlOutputFromFile('ReviewDeckModal')
     .setWidth(940)
@@ -613,7 +616,7 @@ function extractFirstUrlFromCell_(sheet, rowNum, colIdx, displayText) {
 }
 
 function getReviewDeckData() {
-  const raw = PropertiesService.getUserProperties().getProperty(ACTIVE_REVIEW_DECK_CTX_KEY_);
+  const raw = PropertiesService.getDocumentProperties().getProperty(ACTIVE_REVIEW_DECK_CTX_KEY_);
   if (!raw) throw new Error('No active Review Deck session found. Re-open from the Review tab.');
   const ctx = JSON.parse(raw);
 
@@ -678,7 +681,7 @@ function getReviewDeckData() {
 
 function bulkSaveReviewDeckFeedback(payload) {
   const opts = payload || {};
-  const raw = PropertiesService.getUserProperties().getProperty(ACTIVE_REVIEW_DECK_CTX_KEY_);
+  const raw = PropertiesService.getDocumentProperties().getProperty(ACTIVE_REVIEW_DECK_CTX_KEY_);
   if (!raw) throw new Error('No active Review Deck session found.');
   const ctx = JSON.parse(raw);
 
@@ -710,7 +713,7 @@ function bulkSaveReviewDeckFeedback(payload) {
 
 function saveReviewDeckFeedback(payload) {
   const opts = payload || {};
-  const raw = PropertiesService.getUserProperties().getProperty(ACTIVE_REVIEW_DECK_CTX_KEY_);
+  const raw = PropertiesService.getDocumentProperties().getProperty(ACTIVE_REVIEW_DECK_CTX_KEY_);
   if (!raw) throw new Error('No active Review Deck session found.');
   const ctx = JSON.parse(raw);
 

@@ -2604,8 +2604,12 @@ test('ReviewManager resolves/creates weekly columns, pulls multi-cell answers, s
       getDocumentProperties: () => ({
         getProperties: () => ({
           COURSE_DEFAULTS: JSON.stringify({ templateId: '1TPL_0000000000001' }),
+          GENERATOR_SETTINGS: JSON.stringify({ folderName: 'CS101 Workbooks', namingPattern: '<A> Workbook' }),
           REVIEW_SETTINGS: JSON.stringify({ weekLabel: 'Week 7' }),
         }),
+        getProperty: () => null,
+      }),
+      getUserProperties: () => ({
         getProperty: () => null,
       }),
     },
@@ -2613,6 +2617,185 @@ test('ReviewManager resolves/creates weekly columns, pulls multi-cell answers, s
   const boot = plain(bootCtx.getSidebarBootstrapData());
   assert.equal(boot.sheetInfo.activeSheet, 'Weekly Reflections');
   assert.equal(boot.courseDefaults.templateId, '1TPL_0000000000001');
+  assert.equal(boot.saved.generator.folderName, 'CS101 Workbooks');
   assert.equal(boot.saved.review.weekLabel, 'Week 7');
   assert.ok(boot.activeSheetHeaders.columns.length >= 2);
+});
+
+test('Phase 1 regressions: Review selectedOnly + DocumentProperties isolation, Drive Quick Comments preservation, MIME safety, and fallback unfreeze', () => {
+  // 1. ReviewManager selectedOnly filters strictly to highlighted rows and stores Deck context in DocumentProperties
+  const sheet = createMockSheet('Reflections', [
+    ['Name', 'Workbook', 'Week 7 Feedback'],
+    ['Alice', '1ALICE_ID_0000000001', ''],
+    ['Bob', '1BOB_ID_000000000002', ''],
+    ['Cara', '1CARA_ID_00000000003', ''],
+  ]);
+  sheet.getActiveRangeList = () => ({
+    getRanges: () => [{ getRow: () => 3, getNumRows: () => 1 }],
+  });
+  const docPropsA = {};
+  const sharedUserProps = {};
+  const rvCtx = loadContext(['Utils.js', 'ReviewManager.js'], {
+    SpreadsheetApp: {
+      getActiveSpreadsheet: () => ({
+        getSheetByName: () => sheet,
+        getActiveSheet: () => sheet,
+      }),
+      getUi: () => ({ showModalDialog: () => {} }),
+    },
+    HtmlService: {
+      createHtmlOutputFromFile: () => ({ setWidth() { return this; }, setHeight() { return this; } }),
+    },
+    PropertiesService: {
+      getDocumentProperties: () => ({
+        getProperty: k => docPropsA[k] || null,
+        setProperty: (k, v) => { docPropsA[k] = v; },
+      }),
+      getUserProperties: () => ({
+        getProperty: k => sharedUserProps[k] || null,
+        setProperty: (k, v) => { sharedUserProps[k] = v; },
+      }),
+    },
+  });
+
+  const selPreview = plain(
+    rvCtx.previewReviewTargets({
+      masterSheetName: 'Reflections',
+      headerRow: 1,
+      startRow: 2,
+      nameCol: 'A',
+      workbookCol: 'B',
+      feedbackMasterCol: 'C',
+      selectedOnly: true,
+    })
+  );
+  assert.equal(selPreview.totalStudents, 1);
+  assert.equal(selPreview.targets[0].name, 'Bob');
+
+  rvCtx.openReviewDeckDialog({
+    reviewMode: 'review_push',
+    masterSheetName: 'Reflections',
+    headerRow: 1,
+    startRow: 2,
+    nameCol: 'A',
+    workbookCol: 'B',
+    feedbackMasterCol: 'C',
+    selectedOnly: true,
+  });
+  assert.ok(docPropsA.ACTIVE_REVIEW_DECK_CTX, 'Deck context should live in DocumentProperties');
+  assert.equal(sharedUserProps.ACTIVE_REVIEW_DECK_CTX, undefined, 'Deck context must not leak into UserProperties');
+
+  // 2. PresetManager savePresetsToDrive preserves quickComments & presetMeta
+  const driveDocProps = {
+    'PRESET::review::Weekly Plan': JSON.stringify({
+      name: 'Weekly Plan',
+      updatedAt: '2026-12-30T10:00:00.000Z',
+      config: { reviewMode: 'pull_review', studentSheetName: 'Reflections' },
+    }),
+    REVIEW_QUICK_COMMENTS_BY_ACTIVITY: JSON.stringify({ reflections: ['Great start! '] }),
+  };
+  let driveContent = JSON.stringify({
+    format: 'workbook-tools-presets',
+    version: 1,
+    presets: { email: { Existing: { emailMode: 'new' } } },
+    presetMeta: { email: { Existing: { updatedAt: '2026-12-01T00:00:00.000Z', sourceWorkbook: 'Course A' } } },
+    quickComments: { 'lab reports': ['Check units'] },
+  });
+  const fakeDriveFile = {
+    getId: () => '1DRIVE_FILE_00000001',
+    getName: () => 'Workbook Tools Presets.json',
+    getUrl: () => 'https://drive.google.com/file/d/1DRIVE_FILE_00000001/view',
+    isTrashed: () => false,
+    getLastUpdated: () => new Date('2026-12-30T12:00:00Z'),
+    getBlob: () => ({ getDataAsString: () => driveContent }),
+    setContent: str => { driveContent = str; },
+  };
+  const pmCtx = loadContext(['Utils.js', 'PresetManager.js'], {
+    SpreadsheetApp: { getActiveSpreadsheet: () => ({ getName: () => 'Course B' }) },
+    PropertiesService: {
+      getDocumentProperties: () => ({
+        getProperties: () => Object.assign({}, driveDocProps),
+        getProperty: k => driveDocProps[k] || null,
+        setProperty: (k, v) => { driveDocProps[k] = String(v); },
+        deleteProperty: k => { delete driveDocProps[k]; },
+      }),
+    },
+    DriveApp: {
+      getFileById: () => fakeDriveFile,
+      getFilesByName: () => {
+        let done = false;
+        return { hasNext: () => !done, next: () => ((done = true), fakeDriveFile) };
+      },
+      getRootFolder: () => ({ getFoldersByName: () => ({ hasNext: () => false }) }),
+    },
+  });
+  pmCtx.savePresetsToDrive({ replaceExisting: false });
+  const parsedDrive = JSON.parse(driveContent);
+  assert.deepEqual(parsedDrive.quickComments['lab reports'], ['Check units']);
+  assert.deepEqual(parsedDrive.quickComments.reflections, ['Great start! ']);
+  assert.equal(parsedDrive.presetMeta.review['Weekly Plan'].sourceWorkbook, 'Course B');
+  assert.equal(parsedDrive.presetMeta.email.Existing.sourceWorkbook, 'Course A');
+
+  // 3. EmailManager MIME encoding for non-ASCII names, CRLF sanitization, and Draft Reminder maxReminders exclusion
+  const emCtx = loadContext(['Utils.js', 'EmailManager.js'], {
+    Session: { getActiveUser: () => ({ getEmail: () => 'prof@school.edu' }), getScriptTimeZone: () => 'UTC' },
+    Utilities: {
+      Charset: { UTF_8: 'UTF_8' },
+      base64Encode: str => Buffer.from(String(str), 'utf8').toString('base64'),
+    },
+  });
+  const mime = emCtx.buildThreadedReplyMime_({
+    recipientTo: '"José García" <jose@school.edu>',
+    subject: 'Follow-up: Café',
+    textBody: 'Hello',
+    htmlBody: '<p>Hello</p>',
+    mailOptions: { name: 'Prof. Renée', cc: 'ta@school.edu\r\nBcc: evil@attacker.test', replyTo: 'reply@school.edu\nX-Injected: 1' },
+    inReplyTo: '<msg1@example.com>',
+    references: '<msg1@example.com>',
+  });
+  assert.ok(/To: =\?UTF-8\?B\?[A-Za-z0-9+/=]+\?= <jose@school\.edu>/.test(mime));
+  assert.ok(/From: =\?UTF-8\?B\?[A-Za-z0-9+/=]+\?= <prof@school\.edu>/.test(mime));
+  assert.ok(!mime.includes('\r\nBcc:'), 'CRLF injection in Cc must be stripped');
+  assert.ok(!mime.includes('\nX-Injected:'), 'Newline injection in Reply-To must be stripped');
+
+  assert.equal(emCtx.countRemindersSent_('12/20 9:00 AM\nDraft Reminder 1: 12/28 10:00 AM'), 0);
+  assert.equal(emCtx.countRemindersSent_('12/20 9:00 AM\nDraft Reminder 1: 12/28 10:00 AM', { includeDrafts: true }), 1);
+  assert.equal(emCtx.countRemindersSent_('12/20 9:00 AM\nReminder 1: 12/28 10:00 AM'), 1);
+
+  // 4. SheetCopyManager copySheetViaApiFallback_ unfreezes before deleting rows/columns
+  const opLog = [];
+  const srcTab = createMockSheet('Small', [['A', 'B']]);
+  srcTab.getMaxRows = () => 5;
+  srcTab.getMaxColumns = () => 2;
+  srcTab.getFrozenRows = () => 1;
+  srcTab.getFrozenColumns = () => 0;
+  srcTab.hasHiddenGridlines = () => false;
+  srcTab.getColumnWidth = () => 100;
+  srcTab.getRowHeight = () => 21;
+  srcTab.getConditionalFormatRules = () => [];
+  srcTab.getProtections = () => [];
+
+  const dstTab = createMockSheet('Small', [['A', 'B', 'C', 'D']]);
+  dstTab.getMaxRows = () => 10;
+  dstTab.getMaxColumns = () => 4;
+  dstTab.setName = () => {};
+  dstTab.getFilter = () => null;
+  dstTab.clearConditionalFormatRules = () => {};
+  dstTab.getBandings = () => [];
+  dstTab.clear = () => {};
+  dstTab.setFrozenRows = n => opLog.push(`freezeRows:${n}`);
+  dstTab.setFrozenColumns = n => opLog.push(`freezeCols:${n}`);
+  dstTab.deleteColumns = () => opLog.push('deleteCols');
+  dstTab.deleteRows = () => opLog.push('deleteRows');
+  dstTab.setHiddenGridlines = () => {};
+  dstTab.setColumnWidth = () => {};
+  dstTab.setRowHeight = () => {};
+  dstTab.getProtections = () => [];
+
+  const scCtx = loadContext(['Utils.js', 'SheetCopyManager.js'], {
+    SpreadsheetApp: { ProtectionType: { SHEET: 'SHEET', RANGE: 'RANGE' } },
+  });
+  scCtx.copySheetViaApiFallback_(srcTab, {}, 'Small', dstTab, {}, 0);
+  assert.ok(opLog.indexOf('freezeRows:0') !== -1 && opLog.indexOf('freezeRows:0') < opLog.indexOf('deleteRows'));
+  assert.ok(opLog.indexOf('freezeCols:0') !== -1 && opLog.indexOf('freezeCols:0') < opLog.indexOf('deleteCols'));
 });

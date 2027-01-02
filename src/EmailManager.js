@@ -735,22 +735,31 @@ function hasReminderSentToday_(dateSentVal, dateObj) {
 function buildThreadedReplyMime_({ recipientTo, subject, textBody, htmlBody, mailOptions, inReplyTo, references }) {
   const opts = mailOptions || {};
   const boundary = `wb_reply_${Date.now()}_${Math.floor(Math.random() * 1e6)}`;
-  const encodeHeader = str => `=?UTF-8?B?${Utilities.base64Encode(String(str || ''), Utilities.Charset.UTF_8)}?=`;
+  const sanitizeHeader = str => String(str || '').replace(/[\r\n]+/g, ' ').trim();
+  const encodeHeader = str => `=?UTF-8?B?${Utilities.base64Encode(sanitizeHeader(str), Utilities.Charset.UTF_8)}?=`;
+  const encodeMimeAddress = addr => {
+    const clean = sanitizeHeader(addr);
+    const m = clean.match(/^"([^"]+)"\s*(<[^>]+>)$/);
+    if (m && /[^\x20-\x7E]/.test(m[1])) {
+      return `${encodeHeader(m[1])} ${m[2]}`;
+    }
+    return clean;
+  };
   const encodeBody = str => Utilities.base64Encode(String(str || ''), Utilities.Charset.UTF_8);
 
   const headers = ['MIME-Version: 1.0'];
   if (opts.name) {
     const myEmail = getCurrentUserEmail_();
     if (myEmail) {
-      headers.push(`From: ${formatRecipientAddress_(opts.name, myEmail)}`);
+      headers.push(`From: ${encodeMimeAddress(formatRecipientAddress_(opts.name, myEmail))}`);
     }
   }
-  headers.push(`To: ${recipientTo}`);
-  if (opts.cc) headers.push(`Cc: ${opts.cc}`);
-  if (opts.replyTo) headers.push(`Reply-To: ${opts.replyTo}`);
+  headers.push(`To: ${encodeMimeAddress(recipientTo)}`);
+  if (opts.cc) headers.push(`Cc: ${sanitizeHeader(opts.cc)}`);
+  if (opts.replyTo) headers.push(`Reply-To: ${sanitizeHeader(opts.replyTo)}`);
   headers.push(`Subject: ${encodeHeader(subject)}`);
-  if (inReplyTo) headers.push(`In-Reply-To: ${inReplyTo}`);
-  if (references) headers.push(`References: ${references}`);
+  if (inReplyTo) headers.push(`In-Reply-To: ${sanitizeHeader(inReplyTo)}`);
+  if (references) headers.push(`References: ${sanitizeHeader(references)}`);
   headers.push(`Content-Type: multipart/alternative; boundary="${boundary}"`);
 
   const parts = [
@@ -862,11 +871,17 @@ function sendOrDraftThreadReply_(thread, studentEmail, recipientTo, subject, tex
 
 /**
  * Counts how many reminders/replies have already been logged in a Date Sent cell.
+ * By default counts only sent reminders (excluding "Draft Reminder" entries so drafts
+ * do not consume `maxReminders`); pass `{ includeDrafts: true }` when numbering the next line.
  */
-function countRemindersSent_(dateSentVal) {
+function countRemindersSent_(dateSentVal, opts) {
   const prev = String(dateSentVal || '').trim();
   if (!prev) return 0;
-  const matches = prev.match(/(?:^|\n|\|\s*)(?:draft\s+)?(?:reminder\s*\d*|reply)\s*:/gi) || [];
+  const includeDrafts = Boolean(opts && opts.includeDrafts);
+  const pattern = includeDrafts
+    ? /(?:^|\n|\|\s*)(?:draft\s+)?(?:reminder\s*\d*|reply)\s*:/gi
+    : /(?:^|\n|\|\s*)(?:reminder\s*\d*|reply)\s*:/gi;
+  const matches = prev.match(pattern) || [];
   return matches.length;
 }
 
@@ -879,7 +894,7 @@ function countRemindersSent_(dateSentVal) {
  */
 function formatDateSentWithReply_(existingVal, isDraft, timestamp) {
   const prev = String(existingVal || '').trim();
-  const nextNum = countRemindersSent_(prev) + 1;
+  const nextNum = countRemindersSent_(prev, { includeDrafts: true }) + 1;
   const prefix = isDraft ? `Draft Reminder ${nextNum}` : `Reminder ${nextNum}`;
   const newLine = `${prefix}: ${timestamp}`;
   return prev ? `${prev}\n${newLine}` : newLine;

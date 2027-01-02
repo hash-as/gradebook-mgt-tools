@@ -747,12 +747,20 @@ function updatePresetConfig(payload) {
     } catch (e) {}
     if (!parsed.presets || typeof parsed.presets !== 'object') parsed.presets = {};
     if (!parsed.presets[tool] || typeof parsed.presets[tool] !== 'object') parsed.presets[tool] = {};
+    if (!parsed.presetMeta || typeof parsed.presetMeta !== 'object') parsed.presetMeta = {};
+    if (!parsed.presetMeta[tool] || typeof parsed.presetMeta[tool] !== 'object') parsed.presetMeta[tool] = {};
 
     if (oldName !== newName) {
       delete parsed.presets[tool][oldName];
+      delete parsed.presetMeta[tool][oldName];
     }
+    const nowIso = new Date().toISOString();
     parsed.presets[tool][newName] = config;
-    parsed.exportedAt = new Date().toISOString();
+    parsed.presetMeta[tool][newName] = {
+      updatedAt: nowIso,
+      sourceWorkbook: getCurrentWorkbookName_(),
+    };
+    parsed.exportedAt = nowIso;
     file.setContent(JSON.stringify(parsed, null, 2));
     return getPresetHubData();
   }
@@ -882,26 +890,49 @@ function savePresetsToDrive(payload) {
   }
 
   const localBundle = JSON.parse(exported.json);
+  const allLocal = getAllToolPresets();
   const mergedPresets = {};
-  PRESET_TOOLS_.forEach(tool => (mergedPresets[tool] = {}));
+  const mergedMeta = {};
+  let mergedQuickComments = readLocalQuickCommentsMap_();
+  PRESET_TOOLS_.forEach(tool => {
+    mergedPresets[tool] = {};
+    mergedMeta[tool] = {};
+  });
 
   const existingFile = findDrivePresetsFile_();
-  if (existingFile && !opts.replaceExisting) {
+  if (existingFile) {
     try {
       const prev = JSON.parse(existingFile.getBlob().getDataAsString() || '{}');
-      if (prev && prev.presets && typeof prev.presets === 'object') {
-        PRESET_TOOLS_.forEach(tool => {
-          const prevTool = prev.presets[tool];
-          if (prevTool && typeof prevTool === 'object' && !Array.isArray(prevTool)) {
-            Object.keys(prevTool).forEach(name => {
-              mergedPresets[tool][name] = prevTool[name];
-            });
-          }
-        });
+      if (prev && prev.quickComments && typeof prev.quickComments === 'object' && !Array.isArray(prev.quickComments)) {
+        mergedQuickComments = Object.assign({}, prev.quickComments, mergedQuickComments);
+      }
+      if (!opts.replaceExisting) {
+        if (prev && prev.presets && typeof prev.presets === 'object') {
+          PRESET_TOOLS_.forEach(tool => {
+            const prevTool = prev.presets[tool];
+            if (prevTool && typeof prevTool === 'object' && !Array.isArray(prevTool)) {
+              Object.keys(prevTool).forEach(name => {
+                mergedPresets[tool][name] = prevTool[name];
+              });
+            }
+          });
+        }
+        if (prev && prev.presetMeta && typeof prev.presetMeta === 'object') {
+          PRESET_TOOLS_.forEach(tool => {
+            const prevMeta = prev.presetMeta[tool];
+            if (prevMeta && typeof prevMeta === 'object' && !Array.isArray(prevMeta)) {
+              Object.keys(prevMeta).forEach(name => {
+                mergedMeta[tool][name] = prevMeta[name];
+              });
+            }
+          });
+        }
       }
     } catch (e) {}
   }
 
+  const nowIso = new Date().toISOString();
+  const sourceWbName = getCurrentWorkbookName_();
   let savedCount = 0;
   PRESET_TOOLS_.forEach(tool => {
     const localTool = localBundle.presets[tool];
@@ -909,6 +940,11 @@ function savePresetsToDrive(payload) {
     Object.keys(localTool).forEach(name => {
       if (selectionSet && !selectionSet[`${tool}::${name}`]) return;
       mergedPresets[tool][name] = localTool[name];
+      const localEntry = allLocal[tool] && allLocal[tool].presets && allLocal[tool].presets[name];
+      mergedMeta[tool][name] = {
+        updatedAt: (localEntry && localEntry.updatedAt) || nowIso,
+        sourceWorkbook: sourceWbName,
+      };
       savedCount++;
     });
   });
@@ -920,34 +956,40 @@ function savePresetsToDrive(payload) {
   let totalInDrive = 0;
   let toolsInDrive = 0;
   const cleanPresets = {};
+  const cleanMeta = {};
   PRESET_TOOLS_.forEach(tool => {
     const names = Object.keys(mergedPresets[tool]);
     if (names.length === 0) return;
     cleanPresets[tool] = {};
+    cleanMeta[tool] = {};
     toolsInDrive++;
     names.sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
     names.forEach(name => {
       cleanPresets[tool][name] = mergedPresets[tool][name];
+      if (mergedMeta[tool][name]) cleanMeta[tool][name] = mergedMeta[tool][name];
       totalInDrive++;
     });
   });
 
-  const finalJson = JSON.stringify(
-    {
-      format: 'workbook-tools-presets',
-      version: 1,
-      exportedAt: new Date().toISOString(),
-      presets: cleanPresets,
-    },
-    null,
-    2
-  );
+  const payloadObj = {
+    format: 'workbook-tools-presets',
+    version: 1,
+    exportedAt: nowIso,
+    presets: cleanPresets,
+    presetMeta: cleanMeta,
+  };
+  if (Object.keys(mergedQuickComments).length > 0) {
+    payloadObj.quickComments = mergedQuickComments;
+  }
+  const finalJson = JSON.stringify(payloadObj, null, 2);
 
   if (existingFile) {
     existingFile.setContent(finalJson);
+    cacheDrivePresetsFileId_(existingFile);
   } else {
     const folder = resolveDrivePresetsFolder_();
-    folder.createFile(SHARED_PRESETS_FILENAME_, finalJson, 'application/json');
+    const created = folder.createFile(SHARED_PRESETS_FILENAME_, finalJson, 'application/json');
+    cacheDrivePresetsFileId_(created);
   }
 
   return {
@@ -1054,6 +1096,12 @@ function deleteDrivePreset(payload) {
     delete parsed.presets[tool][name];
     if (Object.keys(parsed.presets[tool]).length === 0) {
       delete parsed.presets[tool];
+    }
+    if (parsed.presetMeta && parsed.presetMeta[tool]) {
+      delete parsed.presetMeta[tool][name];
+      if (Object.keys(parsed.presetMeta[tool]).length === 0) {
+        delete parsed.presetMeta[tool];
+      }
     }
     parsed.exportedAt = new Date().toISOString();
     file.setContent(JSON.stringify(parsed, null, 2));

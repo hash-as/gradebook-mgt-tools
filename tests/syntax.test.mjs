@@ -133,6 +133,47 @@ test('ToolsSidebar.html DOM IDs are unique and every getElementById and callBack
   assert.deepEqual(unknownActions, [], `Unknown backend actions called by ToolsSidebar: ${unknownActions.join(', ')}`);
 });
 
+test('all modal HTML files have unique DOM IDs and valid getElementById / runAction references', () => {
+  const ctx = vm.createContext({});
+  for (const file of fs.readdirSync(SRC_DIR).filter(f => f.endsWith('.js'))) {
+    vm.runInContext(fs.readFileSync(path.join(SRC_DIR, file), 'utf8'), ctx, { filename: file });
+  }
+  const registry = vm.runInContext('ACTION_REGISTRY', ctx);
+  const modalFiles = ['ReviewDeckModal.html', 'PresetHubModal.html', 'SheetSyncHubModal.html', 'EmailPreviewModal.html'];
+
+  for (const file of modalFiles) {
+    const html = fs.readFileSync(path.join(SRC_DIR, file), 'utf8');
+    const scriptStart = html.indexOf('<script>');
+    assert.ok(scriptStart > 0, `${file} must have a <script> block`);
+    const markup = html.slice(0, scriptStart);
+    const script = html.slice(scriptStart);
+
+    const declaredIds = new Set();
+    const duplicateIds = [];
+    for (const m of markup.matchAll(/\bid="([^"]+)"/g)) {
+      if (declaredIds.has(m[1])) duplicateIds.push(m[1]);
+      declaredIds.add(m[1]);
+    }
+    // Also collect dynamically created element IDs in script (e.g., el.id = 'deck-emptyBox')
+    for (const m of script.matchAll(/\.id\s*=\s*['"]([^'"]+)['"]/g)) {
+      declaredIds.add(m[1]);
+    }
+    assert.deepEqual(duplicateIds, [], `${file} has duplicate IDs: ${duplicateIds.join(', ')}`);
+
+    const missingIds = [];
+    for (const m of script.matchAll(/getElementById\(\s*['"]([^'"]+)['"]\s*\)/g)) {
+      if (!declaredIds.has(m[1])) missingIds.push(m[1]);
+    }
+    assert.deepEqual(missingIds, [], `${file} references missing DOM IDs: ${missingIds.join(', ')}`);
+
+    const unknownActions = [];
+    for (const m of script.matchAll(/(?:callBackend|runAction)\(\s*['"]([^'"]+)['"]/g)) {
+      if (!registry[m[1]]) unknownActions.push(m[1]);
+    }
+    assert.deepEqual(unknownActions, [], `${file} calls unknown actions: ${unknownActions.join(', ')}`);
+  }
+});
+
 test('appsscript.json and templates are valid JSON', () => {
   JSON.parse(fs.readFileSync(path.join(SRC_DIR, 'appsscript.json'), 'utf8'));
   JSON.parse(fs.readFileSync(path.join(REPO_ROOT, '.clasp.json.example'), 'utf8'));

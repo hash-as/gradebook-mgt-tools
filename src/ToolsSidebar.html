@@ -2971,6 +2971,9 @@ Here is a summary of what I currently have recorded for your work in the course.
               const r = results[k];
               if (r && r.success) {
                 successCount++;
+                if (r.errors && r.errors.length) {
+                  errors = errors.concat(r.errors);
+                }
               } else if (r && r.errors && r.errors.length) {
                 errors = errors.concat(r.errors);
                 failedItems.push(item);
@@ -3123,7 +3126,15 @@ Here is a summary of what I currently have recorded for your work in the course.
             colSaveSettings();
           }
 
-          await Promise.allSettled([fbLoadColumns(), csLoadColumns(), emLoadColumns(), colLoadColumns()]);
+          rvTemplateMetaLoaded = false;
+          await Promise.allSettled([
+            rvLoadColumns(),
+            rvLoadTemplateMeta(false),
+            fbLoadColumns(),
+            csLoadColumns(),
+            emLoadColumns(),
+            colLoadColumns()
+          ]);
           presetRenderAll();
           const rosterNote = defaults.rosterSheetName ? ` + Central Roster ("${escapeHtml(defaults.rosterSheetName)}")` : '';
           status.innerHTML = `<span style="color:#137333;"><strong>Saved!</strong> Applied defaults${rosterNote} across tabs.</span>`;
@@ -4905,11 +4916,19 @@ Here is a summary of what I currently have recorded for your work in the course.
         callBackend('saveEmailSettings', emCollectOptions()).catch(() => {});
       }
 
+      function getCalendarPresetNames() {
+        const collectPresets = (presetState.collect && presetState.collect.presets) || {};
+        return Object.keys(collectPresets).filter(name => {
+          const cfg = collectPresets[name] && collectPresets[name].config;
+          return cfg && cfg.collectMode === 'calendar';
+        });
+      }
+
       function emPopulatePreSyncCalDropdown(selectedValue) {
         const sel = document.getElementById('em-preSyncCalPreset');
         if (!sel) return;
         const target = selectedValue !== undefined ? selectedValue : sel.value;
-        const names = Object.keys((presetState.collect && presetState.collect.presets) || {});
+        const names = getCalendarPresetNames();
         sel.innerHTML = '<option value="">(None — don\'t auto-sync)</option>';
         names.forEach(n => {
           const opt = document.createElement('option');
@@ -5471,7 +5490,9 @@ Here is a summary of what I currently have recorded for your work in the course.
           if (saved.remainingQuota !== undefined) {
             emUpdateQuotaDisplay(saved.remainingQuota);
           } else {
-            callBackend('getEmailQuota').then(q => emUpdateQuotaDisplay(q && q.remaining)).catch(() => {});
+            callBackend('getEmailQuota')
+              .then(q => emUpdateQuotaDisplay(q && (q.remainingQuota !== undefined ? q.remainingQuota : q.remaining)))
+              .catch(() => {});
           }
           await emApplyConfig(saved, { saveAfter: false, defaultUserEmail: saved.userEmail || '' });
         } catch (err) {
@@ -5747,7 +5768,7 @@ Here is a summary of what I currently have recorded for your work in the course.
         container.innerHTML = '';
         const jobs = (schState && schState.config && schState.config.jobs) || [];
         const emailNames = Object.keys((presetState.email && presetState.email.presets) || {});
-        const collectNames = Object.keys((presetState.collect && presetState.collect.presets) || {});
+        const collectNames = getCalendarPresetNames();
 
         if (jobs.length === 0) {
           container.innerHTML =
