@@ -1,3 +1,83 @@
+    <!-- ==================== QUICK START HOME LAUNCHER ==================== -->
+    <div id="tab-home" class="panel">
+      <div class="panel-body">
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">What do you want to do?</div>
+            <button type="button" class="mini-btn subtle" onclick="closeHomePanel()">&#x2190; Back</button>
+          </div>
+          <div class="home-task-list">
+            <button type="button" class="home-task-btn" onclick="openStudentProfileModal()">
+              <div class="home-task-main">
+                <div class="home-task-title">Look up one student (360&#xb0;)</div>
+                <div class="home-task-sub">View all tabs for a student &amp; export PDF</div>
+              </div>
+              <span class="home-task-tag">Modal</span>
+            </button>
+            <button type="button" class="home-task-btn" onclick="homeGoTo('review', 'pull_review')">
+              <div class="home-task-main">
+                <div class="home-task-title">Review weekly reflections</div>
+                <div class="home-task-sub">Pull answers &rarr; Review Deck &rarr; Push feedback</div>
+              </div>
+              <span class="home-task-tag">Review</span>
+            </button>
+            <button type="button" class="home-task-btn" onclick="homeGoTo('feedback')">
+              <div class="home-task-main">
+                <div class="home-task-title">Push feedback to workbooks</div>
+                <div class="home-task-sub">One-way push of feedback columns already in your sheet</div>
+              </div>
+              <span class="home-task-tag">Push</span>
+            </button>
+            <button type="button" class="home-task-btn" onclick="homeGoTo('collect', 'calendar')">
+              <div class="home-task-main">
+                <div class="home-task-title">Sync calendar &amp; nudge unbooked</div>
+                <div class="home-task-sub">Import bookings &rarr; 1-click email unbooked students</div>
+              </div>
+              <span class="home-task-tag">Pull</span>
+            </button>
+            <button type="button" class="home-task-btn" onclick="homeGoTo('email', 'new')">
+              <div class="home-task-main">
+                <div class="home-task-title">Email progress or reminders</div>
+                <div class="home-task-sub">Send tables, notes, follow-up replies, or auto-reminders</div>
+              </div>
+              <span class="home-task-tag">Email</span>
+            </button>
+            <button type="button" class="home-task-btn" onclick="homeGoTo('generator', 'create')">
+              <div class="home-task-main">
+                <div class="home-task-title">Create or share workbooks</div>
+                <div class="home-task-sub">Generate new workbooks, late adds, or update Drive access</div>
+              </div>
+              <span class="home-task-tag">Setup</span>
+            </button>
+            <button type="button" class="home-task-btn" onclick="homeGoTo('copysheet')">
+              <div class="home-task-main">
+                <div class="home-task-title">Copy a new tab to students</div>
+                <div class="home-task-sub">Distribute template tabs into all student workbooks</div>
+              </div>
+              <span class="home-task-tag">Setup</span>
+            </button>
+            <button type="button" class="home-task-btn" onclick="callBackend('showSheetSyncHubModal')">
+              <div class="home-task-main">
+                <div class="home-task-title">Sync tabs with another workbook</div>
+                <div class="home-task-sub">Compare &amp; push/pull tabs between course workbooks</div>
+              </div>
+              <span class="home-task-tag">Sync Hub</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Your Saved Presets</div>
+            <button type="button" class="mini-btn subtle" onclick="openToolGuideModal()">? Cheat Sheet</button>
+          </div>
+          <div id="home-presetsList">
+            <div class="sub-label">Loading saved presets&#x2026;</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- ==================== SETTINGS VIEW: COURSE DEFAULTS & PRESETS ==================== -->
     <div id="tab-settings" class="panel">
       <div class="panel-body">

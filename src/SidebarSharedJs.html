@@ -185,6 +185,8 @@
           localStorage.setItem('wbTools.lastActiveTab', target);
         } catch (e) {}
         document.getElementById('settingsToggleBtn').classList.remove('active');
+        const homeBtn = document.getElementById('homeToggleBtn');
+        if (homeBtn) homeBtn.classList.remove('active');
         const isSetup = target === 'generator' || target === 'copysheet';
         document.querySelectorAll('.tab-btn').forEach(btn => {
           const isMatch = isSetup ? btn.dataset.tab === 'setup' : btn.dataset.tab === target;
@@ -220,12 +222,107 @@
         if (subbar) subbar.classList.remove('visible');
         document.getElementById('tab-settings').classList.add('active');
         document.getElementById('settingsToggleBtn').classList.add('active');
+        const homeBtn = document.getElementById('homeToggleBtn');
+        if (homeBtn) homeBtn.classList.remove('active');
         cfgRefreshDriveSummary();
         cfgRefreshRunHistory();
       }
 
       function closeSettingsPanel() {
         switchTab(lastActiveTab || 'generator');
+      }
+
+      function toggleHomePanel() {
+        const panel = document.getElementById('tab-home');
+        if (!panel) return;
+        const isOpen = panel.classList.contains('active');
+        if (isOpen) {
+          closeHomePanel();
+          return;
+        }
+        document.querySelectorAll('.tab-btn').forEach(btn => {
+          btn.classList.remove('active');
+          btn.setAttribute('aria-selected', 'false');
+        });
+        document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+        const subbar = document.getElementById('setupSubbar');
+        if (subbar) subbar.classList.remove('visible');
+        document.getElementById('settingsToggleBtn').classList.remove('active');
+        panel.classList.add('active');
+        const homeBtn = document.getElementById('homeToggleBtn');
+        if (homeBtn) homeBtn.classList.add('active');
+        homeRenderPresets();
+      }
+
+      function closeHomePanel() {
+        switchTab(lastActiveTab || 'generator');
+      }
+
+      function homeGoTo(tabId, subMode) {
+        switchTab(tabId);
+        if (tabId === 'generator' && subMode) genSwitchMode(subMode);
+        else if (tabId === 'review' && subMode) rvSetMode(subMode);
+        else if (tabId === 'collect' && subMode) colSwitchSubMode(subMode);
+        else if (tabId === 'email' && subMode) emSwitchMode(subMode);
+      }
+
+      function homeRenderPresets() {
+        const container = document.getElementById('home-presetsList');
+        if (!container) return;
+        const toolLabels = {
+          review: 'Review',
+          email: 'Email',
+          collect: 'Pull',
+          feedback: 'Push',
+          copysheet: 'Copy Tabs',
+          generator: 'Generate'
+        };
+        const items = [];
+        ['review', 'email', 'collect', 'feedback', 'copysheet', 'generator'].forEach(tool => {
+          const presets = (presetState[tool] && presetState[tool].presets) || {};
+          Object.keys(presets).forEach(name => {
+            items.push({ tool, name, label: toolLabels[tool] || tool });
+          });
+        });
+
+        if (items.length === 0) {
+          container.innerHTML =
+            '<div class="sub-label" style="margin:0;">No saved presets yet. Save a preset on any tab (<code>+</code>) and it will appear here for 1-click launch.</div>';
+          return;
+        }
+
+        container.innerHTML = items
+          .map(it => {
+            const tArg = JSON.stringify(it.tool).replace(/"/g, '&quot;');
+            const nArg = JSON.stringify(it.name).replace(/"/g, '&quot;');
+            return `<button type="button" class="home-preset-item" onclick="homeLaunchPreset(${tArg}, ${nArg})">
+              <span class="home-preset-name">${escapeHtml(it.name)}</span>
+              <span class="home-task-tag">${escapeHtml(it.label)}</span>
+            </button>`;
+          })
+          .join('');
+      }
+
+      async function homeLaunchPreset(tool, name) {
+        const entry = presetState[tool] && presetState[tool].presets && presetState[tool].presets[name];
+        const cfg = (entry && entry.config) || {};
+        switchTab(tool);
+        if (tool === 'review') {
+          rvSetMode(cfg.reviewMode === 'review_push' ? 'review_push' : 'pull_review', { skipSave: true });
+        } else if (tool === 'email') {
+          emSwitchMode(cfg.emailMode === 'reply' ? 'reply' : 'new');
+        } else if (tool === 'collect') {
+          colSwitchSubMode(cfg.collectMode === 'calendar' ? 'calendar' : 'workbooks');
+        } else if (tool === 'generator' && cfg.mode) {
+          genSwitchMode(cfg.mode === 'share' ? 'share' : 'create');
+        }
+        const adapter = getPresetAdapter(tool);
+        if (!adapter) return;
+        const sel = document.getElementById(adapter.prefix + '-presetSelect');
+        if (sel) {
+          sel.value = name;
+          await presetSelectChanged(tool);
+        }
       }
 
       function formatRangeMeta(sheetName, startRow, endRow, extra) {
