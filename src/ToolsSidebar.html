@@ -3320,24 +3320,27 @@ Here is a summary of what I currently have recorded for your work in the course.
       };
       const presetIsApplying = {};
       const presetRowMode = {};
+      const activePresetBySubMode = {};
 
       function getPresetAdapter(tool) {
         const adapters = {
-          generator: { prefix: 'gen', hasTemplate: true, collect: genCollectSettings, apply: genApplyConfig },
+          generator: { prefix: 'gen', hasTemplate: true, collect: genCollectSettings, apply: genApplyConfig, subMode: () => 'default' },
           review: {
             prefix: 'rv',
             hasTemplate: false,
             collect: rvCollectConfig,
             apply: rvApplyConfig,
+            subMode: () => rvCurrentMode,
             matchesMode: cfg => ((cfg && cfg.reviewMode) === 'review_push' ? 'review_push' : 'pull_review') === rvCurrentMode
           },
-          feedback: { prefix: 'fb', hasTemplate: true, collect: fbCollectOptions, apply: fbApplyConfig },
-          copysheet: { prefix: 'cs', hasTemplate: true, collect: csCollectSettings, apply: csApplyConfig },
+          feedback: { prefix: 'fb', hasTemplate: true, collect: fbCollectOptions, apply: fbApplyConfig, subMode: () => 'default' },
+          copysheet: { prefix: 'cs', hasTemplate: true, collect: csCollectSettings, apply: csApplyConfig, subMode: () => 'default' },
           email: {
             prefix: 'em',
             hasTemplate: false,
             collect: emCollectOptions,
             apply: emApplyConfig,
+            subMode: () => emCurrentMode,
             matchesMode: cfg => ((cfg && cfg.emailMode) === 'reply' ? 'reply' : 'new') === emCurrentMode
           },
           collect: {
@@ -3345,10 +3348,34 @@ Here is a summary of what I currently have recorded for your work in the course.
             hasTemplate: true,
             collect: colCollectOptions,
             apply: colApplyConfig,
+            subMode: () => colCurrentMode,
             matchesMode: cfg => ((cfg && cfg.collectMode) === 'calendar' ? 'calendar' : 'workbooks') === colCurrentMode
           }
         };
         return adapters[tool];
+      }
+
+      function getSubModeStorageKey(tool) {
+        const adapter = getPresetAdapter(tool);
+        return `${tool}::${adapter && adapter.subMode ? adapter.subMode() : 'default'}`;
+      }
+
+      function getActivePresetNameForCurrentMode(tool) {
+        const adapter = getPresetAdapter(tool);
+        const state = presetState[tool] || { activePreset: '', presets: {} };
+        const presets = state.presets || {};
+        const subKey = getSubModeStorageKey(tool);
+        const isAllowed = name => {
+          if (!name || !presets[name]) return false;
+          if (adapter && typeof adapter.matchesMode === 'function') {
+            return adapter.matchesMode(presets[name].config);
+          }
+          return true;
+        };
+        if (activePresetBySubMode[subKey] !== undefined) {
+          return isAllowed(activePresetBySubMode[subKey]) ? activePresetBySubMode[subKey] : '';
+        }
+        return isAllowed(state.activePreset) ? state.activePreset : '';
       }
 
       function stableStringify(val) {
@@ -3404,7 +3431,8 @@ Here is a summary of what I currently have recorded for your work in the course.
           selectEl.appendChild(opt);
         });
 
-        selectEl.value = state.activePreset && names.includes(state.activePreset) ? state.activePreset : '';
+        const activeForMode = getActivePresetNameForCurrentMode(tool);
+        selectEl.value = activeForMode && names.includes(activeForMode) ? activeForMode : '';
         renameBtn.disabled = !selectEl.value;
         delBtn.disabled = !selectEl.value;
         presetUpdateDirtyState(tool);
@@ -3421,7 +3449,7 @@ Here is a summary of what I currently have recorded for your work in the course.
         const p = adapter.prefix;
         const saveBtn = document.getElementById(p + '-presetSaveBtn');
         const state = presetState[tool] || { activePreset: '', presets: {} };
-        const activeName = state.activePreset;
+        const activeName = getActivePresetNameForCurrentMode(tool);
         const savedEntry = activeName && state.presets ? state.presets[activeName] : null;
 
         if (!savedEntry) {
@@ -3447,7 +3475,9 @@ Here is a summary of what I currently have recorded for your work in the course.
         const name = selectEl.value;
         const state = presetState[tool] || { activePreset: '', presets: {} };
 
+        const subKey = getSubModeStorageKey(tool);
         if (!name || !state.presets || !state.presets[name]) {
+          activePresetBySubMode[subKey] = '';
           state.activePreset = '';
           callBackend('setActiveToolPreset', { tool, name: '' }).catch(() => {});
           presetRenderBar(tool);
@@ -3457,6 +3487,7 @@ Here is a summary of what I currently have recorded for your work in the course.
         presetIsApplying[tool] = true;
         selectEl.disabled = true;
         try {
+          activePresetBySubMode[subKey] = name;
           state.activePreset = name;
           callBackend('setActiveToolPreset', { tool, name }).catch(() => {});
           await adapter.apply(state.presets[name].config || {});
@@ -3470,8 +3501,7 @@ Here is a summary of what I currently have recorded for your work in the course.
       async function presetSaveActive(tool) {
         const adapter = getPresetAdapter(tool);
         if (!adapter) return;
-        const state = presetState[tool] || { activePreset: '', presets: {} };
-        const activeName = state.activePreset;
+        const activeName = getActivePresetNameForCurrentMode(tool);
         if (!activeName) return;
 
         const saveBtn = document.getElementById(adapter.prefix + '-presetSaveBtn');
@@ -3481,6 +3511,7 @@ Here is a summary of what I currently have recorded for your work in the course.
           const config = normalizePresetConfig(tool, adapter.collect());
           const res = await callBackend('saveToolPreset', { tool, name: activeName, config });
           presetState[tool] = { activePreset: res.activePreset, presets: res.presets };
+          activePresetBySubMode[getSubModeStorageKey(tool)] = activeName;
           presetRenderBar(tool);
           if (res.driveSynced) {
             saveBtn.textContent = '☁ ✓';
@@ -3500,9 +3531,9 @@ Here is a summary of what I currently have recorded for your work in the course.
         const row = document.getElementById(p + '-presetNewRow');
         const input = document.getElementById(p + '-presetNewName');
         const confirmBtn = document.getElementById(p + '-presetConfirmNewBtn');
-        const state = presetState[tool] || { activePreset: '', presets: {} };
+        const activeName = getActivePresetNameForCurrentMode(tool);
 
-        if (mode === 'rename' && !state.activePreset) return;
+        if (mode === 'rename' && !activeName) return;
 
         const isVisible = row.style.display !== 'none';
         if (isVisible && presetRowMode[tool] === mode) {
@@ -3513,7 +3544,7 @@ Here is a summary of what I currently have recorded for your work in the course.
         presetRowMode[tool] = mode;
         confirmBtn.textContent = mode === 'rename' ? 'Rename' : 'Add';
         row.style.display = 'flex';
-        input.value = mode === 'rename' ? state.activePreset : '';
+        input.value = mode === 'rename' ? activeName : '';
         input.focus();
         if (mode === 'rename') input.select();
       }
@@ -3542,9 +3573,19 @@ Here is a summary of what I currently have recorded for your work in the course.
         const state = presetState[tool] || { activePreset: '', presets: {} };
         const existing = state.presets || {};
         const isRename = presetRowMode[tool] === 'rename';
+        const isOtherModeCollision =
+          Boolean(existing[name]) &&
+          typeof adapter.matchesMode === 'function' &&
+          !adapter.matchesMode(existing[name].config);
+
+        if (isOtherModeCollision) {
+          alert(`A preset named "${name}" already exists in the other mode of this tool. Choose a different name so it doesn't overwrite that mode's preset.`);
+          input.focus();
+          return;
+        }
 
         if (isRename) {
-          const oldName = state.activePreset;
+          const oldName = getActivePresetNameForCurrentMode(tool);
           if (!oldName || name === oldName) {
             presetCloseNewRow(tool);
             return;
@@ -3556,6 +3597,7 @@ Here is a summary of what I currently have recorded for your work in the course.
           try {
             const res = await callBackend('renameToolPreset', { tool, oldName, newName: name });
             presetState[tool] = { activePreset: res.activePreset, presets: res.presets };
+            activePresetBySubMode[getSubModeStorageKey(tool)] = name;
             presetCloseNewRow(tool);
             presetRenderBar(tool);
           } catch (err) {
@@ -3575,6 +3617,7 @@ Here is a summary of what I currently have recorded for your work in the course.
           const config = normalizePresetConfig(tool, adapter.collect());
           const res = await callBackend('saveToolPreset', { tool, name, config });
           presetState[tool] = { activePreset: res.activePreset, presets: res.presets };
+          activePresetBySubMode[getSubModeStorageKey(tool)] = name;
           presetCloseNewRow(tool);
           presetRenderBar(tool);
         } catch (err) {
@@ -3587,8 +3630,7 @@ Here is a summary of what I currently have recorded for your work in the course.
       async function presetDeleteActive(tool) {
         const adapter = getPresetAdapter(tool);
         if (!adapter) return;
-        const state = presetState[tool] || { activePreset: '', presets: {} };
-        const name = state.activePreset;
+        const name = getActivePresetNameForCurrentMode(tool);
         if (!name) return;
         if (!confirm(`Delete preset "${name}"?`)) return;
 
@@ -3597,6 +3639,7 @@ Here is a summary of what I currently have recorded for your work in the course.
         try {
           const res = await callBackend('deleteToolPreset', { tool, name });
           presetState[tool] = { activePreset: res.activePreset, presets: res.presets };
+          activePresetBySubMode[getSubModeStorageKey(tool)] = '';
           presetRenderBar(tool);
         } catch (err) {
           alert('Failed to delete preset: ' + err.message);
