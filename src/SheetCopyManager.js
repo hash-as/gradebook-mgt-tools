@@ -307,44 +307,41 @@ function copySingleSheetIntoOpenWorkbook_(templateSheet, studentSs, originalName
       .find(s => s.getSheetId() === targetGid || s.getName() === originalName);
 
     if (existingSheet) {
-      // OVERWRITE MODE: Try in-place overwrite first (preserves existing GID),
-      // with automatic fallback to native tab replace if Sheets rejects in-place copy
-      // (e.g. tabs containing Google Sheets Tables, Pivot Tables, or complex merges).
+      // OVERWRITE MODE: Shrink target sheet to 1x1 (A1) for fast, spotless cleanup
+      // (preserves existing GID), expand to exact template size, copy all content & formats,
+      // then apply non-default widths/heights, hidden rows/cols, and protections.
       let tempSheet = null;
       try {
         existingSheet.setName(originalName);
 
-        // Remove stale filter, conditional format rules, bandings, merges, and validations
+        // Unfreeze first (Sheets blocks deleting frozen rows/cols), remove stale sheet-level rules
+        existingSheet.setFrozenRows(0);
+        existingSheet.setFrozenColumns(0);
         const oldFilter = existingSheet.getFilter();
         if (oldFilter) oldFilter.remove();
         existingSheet.clearConditionalFormatRules();
         existingSheet.getBandings().forEach(b => b.remove());
-        const existingFullRange = existingSheet.getRange(
-          1,
-          1,
-          Math.max(1, existingSheet.getMaxRows()),
-          Math.max(1, existingSheet.getMaxColumns())
-        );
-        if (typeof existingFullRange.breakApart === 'function') existingFullRange.breakApart();
-        if (typeof existingFullRange.clearDataValidations === 'function') existingFullRange.clearDataValidations();
-        existingSheet.clear();
 
-        existingSheet.showRows(1, existingSheet.getMaxRows());
-        existingSheet.showColumns(1, existingSheet.getMaxColumns());
+        // Shrink to 1x1 (A1) — wipes all stale merges, hidden rows/cols, custom widths/heights & data in 2 calls
+        const oldCols = existingSheet.getMaxColumns();
+        if (oldCols > 1) existingSheet.deleteColumns(2, oldCols - 1);
+        const oldRows = existingSheet.getMaxRows();
+        if (oldRows > 1) existingSheet.deleteRows(2, oldRows - 1);
+
+        const a1 = existingSheet.getRange(1, 1);
+        if (typeof a1.breakApart === 'function') a1.breakApart();
+        if (typeof a1.clearDataValidations === 'function') a1.clearDataValidations();
+        existingSheet.clear();
+        existingSheet.setColumnWidth(1, 100);
+        existingSheet.setRowHeight(1, 21);
 
         tempSheet = templateSheet.copyTo(studentSs);
 
-        // 1. Sync exact dimensions
-        const maxRows = tempSheet.getMaxRows();
-        const maxCols = tempSheet.getMaxColumns();
-
-        const curCols = existingSheet.getMaxColumns();
-        if (curCols < maxCols) existingSheet.insertColumnsAfter(curCols, maxCols - curCols);
-        else if (curCols > maxCols) existingSheet.deleteColumns(maxCols + 1, curCols - maxCols);
-
-        const curRows = existingSheet.getMaxRows();
-        if (curRows < maxRows) existingSheet.insertRowsAfter(curRows, maxRows - curRows);
-        else if (curRows > maxRows) existingSheet.deleteRows(maxRows + 1, curRows - maxRows);
+        // 1. Expand cleanly from 1x1 to exact template dimensions (all new rows/cols start at 21px/100px visible)
+        const maxRows = Math.max(1, tempSheet.getMaxRows());
+        const maxCols = Math.max(1, tempSheet.getMaxColumns());
+        if (maxCols > 1) existingSheet.insertColumnsAfter(1, maxCols - 1);
+        if (maxRows > 1) existingSheet.insertRowsAfter(1, maxRows - 1);
 
         // 2. Sync view (frozen rows/cols, gridlines, tab color)
         existingSheet.setFrozenRows(tempSheet.getFrozenRows());
@@ -352,7 +349,7 @@ function copySingleSheetIntoOpenWorkbook_(templateSheet, studentSs, originalName
         existingSheet.setHiddenGridlines(tempSheet.hasHiddenGridlines());
         syncTabColor_(templateSheet, existingSheet);
 
-        // 3. Copy all data, formats, data validations, and merges
+        // 3. Copy all data, formats, data validations, and merges in one call
         tempSheet.getRange(1, 1, maxRows, maxCols).copyTo(existingSheet.getRange(1, 1));
 
         // 4. Re-apply conditional formatting rules & basic filter from template
@@ -364,16 +361,24 @@ function copySingleSheetIntoOpenWorkbook_(templateSheet, studentSs, originalName
           } catch (e) {}
         }
 
-        // 5. Copy column widths (batched by consecutive identical widths) & hidden columns
+        // 5. Copy ONLY non-default (!= 100px) column widths (batched) & hidden columns
         let startHiddenCol = -1;
-        let runStartCol = 1;
-        let runWidth = maxCols >= 1 ? tempSheet.getColumnWidth(1) : 100;
+        let wRunStart = -1;
+        let wRunVal = 100;
         for (let c = 1; c <= maxCols; c++) {
-          const w = c === 1 ? runWidth : tempSheet.getColumnWidth(c);
-          if (w !== runWidth) {
-            applyColumnWidthRun_(existingSheet, runStartCol, c - runStartCol, runWidth);
-            runStartCol = c;
-            runWidth = w;
+          const w = tempSheet.getColumnWidth(c);
+          if (w !== 100) {
+            if (wRunStart === -1) {
+              wRunStart = c;
+              wRunVal = w;
+            } else if (w !== wRunVal) {
+              applyColumnWidthRun_(existingSheet, wRunStart, c - wRunStart, wRunVal);
+              wRunStart = c;
+              wRunVal = w;
+            }
+          } else if (wRunStart !== -1) {
+            applyColumnWidthRun_(existingSheet, wRunStart, c - wRunStart, wRunVal);
+            wRunStart = -1;
           }
           if (tempSheet.isColumnHiddenByUser(c)) {
             if (startHiddenCol === -1) startHiddenCol = c;
@@ -382,17 +387,14 @@ function copySingleSheetIntoOpenWorkbook_(templateSheet, studentSs, originalName
             startHiddenCol = -1;
           }
         }
-        if (maxCols >= 1) {
-          applyColumnWidthRun_(existingSheet, runStartCol, maxCols - runStartCol + 1, runWidth);
+        if (wRunStart !== -1) {
+          applyColumnWidthRun_(existingSheet, wRunStart, maxCols - wRunStart + 1, wRunVal);
         }
         if (startHiddenCol !== -1) {
           existingSheet.hideColumns(startHiddenCol, maxCols - startHiddenCol + 1);
         }
 
-        // 6. Reset row heights to default in one call, then copy custom row heights (batched)
-        if (maxRows > 0) {
-          existingSheet.setRowHeights(1, maxRows, 21);
-        }
+        // 6. Copy ONLY non-default (!= 21px) row heights (batched; rows already default to 21px)
         const maxDataRow = tempSheet.getLastRow();
         let hRunStart = -1;
         let hRunVal = 21;
@@ -416,7 +418,7 @@ function copySingleSheetIntoOpenWorkbook_(templateSheet, studentSs, originalName
           existingSheet.setRowHeights(hRunStart, maxDataRow - hRunStart + 1, hRunVal);
         }
 
-        // 7. Copy hidden rows (batched, bounded to used rows + buffer instead of scanning 1,000 empty rows!)
+        // 7. Copy hidden rows (batched, bounded to used rows + buffer)
         const hiddenScanLimit = Math.min(maxRows, Math.max(maxDataRow + 10, 50));
         let startHidden = -1;
         for (let i = 1; i <= hiddenScanLimit; i++) {
