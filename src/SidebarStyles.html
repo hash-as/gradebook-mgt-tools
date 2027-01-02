@@ -307,6 +307,42 @@
         white-space: nowrap;
       }
 
+      /* ==================== COMPACT PRESET READY-TO-RUN MODE ==================== */
+      .preset-ready-card {
+        background: #eef8f0;
+        border: 1px solid #b7dfc1;
+        border-radius: 7px;
+        padding: 7px 9px;
+        margin-bottom: 8px;
+      }
+      .preset-ready-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        margin-bottom: 3px;
+      }
+      .preset-ready-title {
+        font-size: 11px;
+        font-weight: 700;
+        color: #137333;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .preset-ready-summary {
+        font-size: 11px;
+        color: #2c4a34;
+        line-height: 1.4;
+      }
+      .panel.preset-compact .panel-body > .card,
+      .panel.preset-compact .panel-body > .collapse-card,
+      .panel.preset-compact .panel-body > .tool-guide,
+      .panel.preset-compact .panel-body > div > .card,
+      .panel.preset-compact .panel-body > div > .collapse-card {
+        display: none !important;
+      }
+
       .card {
         background: #ffffff;
         border: 1px solid #e1e5eb;

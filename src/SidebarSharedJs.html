@@ -1171,6 +1171,79 @@
       const presetIsApplying = {};
       const presetRowMode = {};
       const activePresetBySubMode = {};
+      const presetCompactMode = {};
+
+      function presetSummarizeConfig(tool) {
+        try {
+          const adapter = getPresetAdapter(tool);
+          const cfg = adapter ? adapter.collect() : {};
+          const parts = [];
+          const sheet = cfg.masterSheetName || cfg.studentSheetName || cfg.sheetName || '';
+          if (sheet) parts.push(`Sheet: ${sheet}`);
+          if (tool === 'review') {
+            if (cfg.studentSheetName) parts.push(`Tab: ${cfg.studentSheetName}`);
+            if (cfg.weekLabel) parts.push(`Row: ${cfg.weekLabel}`);
+          } else if (tool === 'feedback') {
+            if (cfg.destSheetName) parts.push(`Tab: ${cfg.destSheetName}`);
+            const cnt = Array.isArray(cfg.pushItems) ? cfg.pushItems.length : 0;
+            if (cnt) parts.push(`${cnt} col${cnt === 1 ? '' : 's'}`);
+          } else if (tool === 'copysheet') {
+            const cnt = Array.isArray(cfg.templateSheets) ? cfg.templateSheets.length : (cfg.templateSheetName ? 1 : 0);
+            if (cnt) parts.push(`${cnt} template tab${cnt === 1 ? '' : 's'}`);
+          } else if (tool === 'collect') {
+            if (colCurrentMode === 'calendar') {
+              if (cfg.titleFilter) parts.push(`Event: "${cfg.titleFilter}"`);
+              if (cfg.startDate || cfg.endDate) parts.push(`${cfg.startDate || ''}–${cfg.endDate || ''}`);
+            } else {
+              if (cfg.sourceSheetName) parts.push(`Tab: ${cfg.sourceSheetName}`);
+              if (cfg.extractMode) parts.push(`Mode: ${cfg.extractMode}`);
+            }
+          } else if (tool === 'email') {
+            parts.push(emCurrentMode === 'reply' ? 'Follow-up Reply' : 'New Email');
+            if (cfg.subject) parts.push(`"${String(cfg.subject).slice(0, 32)}"`);
+          } else if (tool === 'generator') {
+            parts.push(genCurrentMode === 'share' ? 'Share Access' : 'Create Workbooks');
+          }
+          if (cfg.selectedRowsOnly || cfg.selectedOnly) parts.push('Selected rows only');
+          return parts.join(' · ') || 'Configured and ready to run.';
+        } catch (_) {
+          return 'Configured and ready to run.';
+        }
+      }
+
+      function presetRenderReadyCard(tool) {
+        const adapter = getPresetAdapter(tool);
+        if (!adapter) return;
+        const p = adapter.prefix;
+        const card = document.getElementById(p + '-readyCard');
+        const panel = document.getElementById('tab-' + tool);
+        if (!card || !panel) return;
+
+        const activeName = getActivePresetNameForCurrentMode(tool);
+        if (!activeName) {
+          card.style.display = 'none';
+          panel.classList.remove('preset-compact');
+          return;
+        }
+
+        const isCompact = Boolean(presetCompactMode[tool]);
+        panel.classList.toggle('preset-compact', isCompact);
+        card.style.display = 'block';
+        const tArg = JSON.stringify(tool).replace(/"/g, '&quot;');
+        const btnLabel = isCompact ? 'Edit setup &#x25BE;' : 'Compact view &#x25B4;';
+        card.innerHTML = `
+          <div class="preset-ready-top">
+            <span class="preset-ready-title">&#x2713; Ready: ${escapeHtml(activeName)}</span>
+            <button type="button" class="mini-btn subtle" onclick="presetToggleCompact(${tArg})">${btnLabel}</button>
+          </div>
+          <div class="preset-ready-summary">${escapeHtml(presetSummarizeConfig(tool))}</div>
+        `;
+      }
+
+      function presetToggleCompact(tool) {
+        presetCompactMode[tool] = !presetCompactMode[tool];
+        presetRenderReadyCard(tool);
+      }
 
       function getPresetAdapter(tool) {
         const adapters = {
@@ -1286,6 +1359,7 @@
         renameBtn.disabled = !selectEl.value;
         delBtn.disabled = !selectEl.value;
         presetUpdateDirtyState(tool);
+        presetRenderReadyCard(tool);
       }
 
       function presetRenderAll() {
@@ -1339,6 +1413,7 @@
         try {
           activePresetBySubMode[subKey] = name;
           state.activePreset = name;
+          presetCompactMode[tool] = true;
           callBackend('setActiveToolPreset', { tool, name }).catch(() => {});
           await adapter.apply(state.presets[name].config || {});
         } finally {
